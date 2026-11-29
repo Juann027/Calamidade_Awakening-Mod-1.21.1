@@ -864,8 +864,8 @@ public final class Trail {
          * alpha curve stays the opacity, the emission's {@link Emission.Builder#along} curve is the independent
          * head-to-tail decay; {@link #intensity} keeps its 0.16.0 meaning (display brightness) and scales everything.
          * An outer halo ({@code spread > 0}) widens the drawn ribbon by {@code 1 + spread} around the same center
-         * line (one quad per segment, as before; bounds and culling include it); the body, its texture and a sweep's
-         * real surface keep their exact place. With {@link Blend#ALPHA} or {@link Blend#PREMULTIPLIED} the body still
+         * line, and a sweep past its tip only (one quad per segment, as before; bounds and culling include it); the
+         * body, its texture and a sweep's real surface keep their exact place. With {@link Blend#ALPHA} or {@link Blend#PREMULTIPLIED} the body still
          * covers (ink, smoke, dark energy) and the core and halo add light on top; {@link Emission#body()} is then
          * ignored. Null (default) keeps the 0.16.0 path unchanged.
          */

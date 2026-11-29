@@ -137,8 +137,12 @@ final class TrailScript implements Runnable {
     private void demos() throws Exception {
         // Sword: armor stand 6 ahead; capture right after a swing (cycle 40, swing on 0..8).
         place(0, 1, -2, 0, -8);
+        int swordStart = onServer(() -> server().getTickCount());
         command("vfxsample trail sword");
-        ticks(40 + 10);
+        // The arm pose follows the stand's server tickCount: wait on the server clock (under llvmpipe the integrated
+        // server can lag the client), then let the client render the swing.
+        until(swordStart + 40 + 10);
+        ticks(2);
         capture("trail_sword");
         long[] c = counters();
         check("sword: captured rig sweep drawn", c[RENDERED] >= 1 && c[SEGMENTS] > 8 && c[DRAWS] >= 1, info(c));

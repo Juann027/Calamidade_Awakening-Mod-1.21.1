@@ -50,8 +50,9 @@ public final class TrailMesher {
         /** Most segments emitted. */
         public int segmentLimit = Integer.MAX_VALUE;
         /**
-         * (0.16.1) Geometry width multiplier around the center line (1 + outer halo spread of an emissive trail; 1
-         * otherwise). The across coordinate stays -1..1 over the widened quad.
+         * (0.16.1) Geometry width multiplier (1 + outer halo spread of an emissive trail; 1 otherwise): around the
+         * center line for motion and path ribbons, past the tip only for sweeps (base edge fixed). The across
+         * coordinate stays -1..1 over the widened quad.
          */
         public double halo = 1;
     }
@@ -282,10 +283,10 @@ public final class TrailMesher {
                 lx[i] = cx + (px[i] - cx) * scale; ly[i] = cy + (py[i] - cy) * scale; lz[i] = cz + (pz[i] - cz) * scale;
                 ex[i] = cx + (qx[i] - cx) * scale; ey[i] = cy + (qy[i] - cy) * scale; ez[i] = cz + (qz[i] - cz) * scale;
                 if (s.halo != 1) {
-                    // Outer halo: widen around the middle of the drawn span (the body keeps its exact place).
-                    double mx = (lx[i] + ex[i]) * .5, my = (ly[i] + ey[i]) * .5, mz = (lz[i] + ez[i]) * .5;
-                    lx[i] = mx + (lx[i] - mx) * s.halo; ly[i] = my + (ly[i] - my) * s.halo; lz[i] = mz + (lz[i] - mz) * s.halo;
-                    ex[i] = mx + (ex[i] - mx) * s.halo; ey[i] = my + (ey[i] - my) * s.halo; ez[i] = mz + (ez[i] - mz) * s.halo;
+                    // Outer halo of a sweep: past the tip only. The base edge stays (a halo past the hilt would cross
+                    // the pivot and fold consecutive quads over each other); the body keeps its exact place.
+                    ex[i] = lx[i] + (ex[i] - lx[i]) * s.halo; ey[i] = ly[i] + (ey[i] - ly[i]) * s.halo;
+                    ez[i] = lz[i] + (ez[i] - lz[i]) * s.halo;
                 }
                 valid[i] = true;
                 continue;

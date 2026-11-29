@@ -41,7 +41,7 @@ existing scripts and tests do not break. New documentation, examples and scripts
 
 Keys: **F7** diagnostics pages (since 0.16.0 a fourth page: trails), **F8** cycles the quality mode (AUTO, LOW, BALANCED, HIGH, ULTRA).
 
-## Example addon: `/vfxsample` (VFX Sample 1.15.0)
+## Example addon: `/vfxsample` (VFX Sample 1.15.1)
 
 | Command | What it does |
 |---|---|
@@ -72,6 +72,12 @@ Keys: **F7** diagnostics pages (since 0.16.0 a fourth page: trails), **F8** cycl
 | `/vfxsample trail stress <4..192> [spread \| clustered]` | `n` trails, 4 per instance (script source). |
 | `/vfxsample trail example projectile \| ribbon \| timeline \| weapon` | The compiled examples of `docs/TRAILS-0.16.md`. |
 | `/vfxsample trail stop` | Stops the trail scenes and removes the lab's armor stands. |
+| `/vfxsample emission neon \| plasma \| fire \| dark` | (1.15.1) Emission Laboratory: three identical copies (0.16.0 path, emission, emission + bloom) — saturated neon, white-hot plasma, textured fire, ink with a luminous rim. |
+| `/vfxsample emission sharp \| gradients \| mask \| sweep` | Sharp vs soft; longitudinal and transverse linear-light gradients; animated emission masks; asymmetric weapon sweep. |
+| `/vfxsample emission timeline` | Emission parameters on timeline tracks (neon heating into white-hot plasma). |
+| `/vfxsample emission beam \| cookie \| combined` | Emissive beams; neon light cookies (×4 legacy / ×4 / ×8); trail, beam and environmental light together. |
+| `/vfxsample emission example trail \| beam \| cookie` | The compiled examples of `docs/EMISSION-0.16.1.md`. |
+| `/vfxsample emission stress <4..192>` · `list` · `stop` | Emissive trails with bloom (4 per instance); list the demos; stop. |
 | `/vfxsample event eclipse start \| release \| stop` | Server-wide persistent eclipse (World Events). |
 | `/vfxsample sky <state>` | Changes the sky state of the test dimension (5 s transition). |
 | `/vfxsample dimension` · `dimension back` | Goes to the test dimension; back to the Overworld. |
@@ -158,7 +164,8 @@ English task names are canonical; the Portuguese names stay operational.
 | `testOrphans` | `testeOrfaos` | Orphan effects. |
 | `testLight` | `testeLuz` | Light lab; run `testGame` first (it builds the world). |
 | `testTrails` | — | (0.16.0) Pure trail checks; no game launch; also part of `checkBudget`. |
-| `testTrailsGame` | — | (0.16.0) Trail Laboratory in game (`xvfb-run -a`); run `testGame` first. `-Ptrails.cases=…`, `-Ptrails.debug=true`. |
+| `testTrailsGame` | — | (0.16.0) Trail Laboratory in game (`xvfb-run -a`); run `testGame` first. `-Ptrails.cases=…`, `-Ptrails.debug=true`. Since 0.16.1 the `emission` case (Emission Laboratory captures, counters, night-sky probe). |
+| `testEmission` | — | (0.16.1) Pure Emission checks; also inside `checkBudget`. |
 | `checkSkyReference` | `checkCeuReferencia` | Sky visual reference (Node, Playwright). |
 | `checkBackdropComposition` · `checkObjectComposition` | `checkFundoComposicao` · `checkObjetosComposicao` | Pixel probes. |
 

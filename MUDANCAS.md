@@ -1,6 +1,41 @@
 # Mudanças
 
-**Status (English): last published release 0.14.0 (v0.14.0); 0.16.0 experimental (Combat VFX phase 1, trails) on top of the unpublished 0.15.0 stabilization, see the first two entries. Estado: 0.15.0 experimental (Light Engine) no branch `claude/great-pascal-pq0xtj`, não publicada; 0.14.0 candidata ao release, não publicada (seção abaixo). Último release publicado: 0.13.0 (release v0.13.0, tag no commit `2c90f60`). Release anterior: 0.12.0 compilada (motor; vfx-sample 1.9.0), coberta pelos testes de build (`checkBudget` com `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck`; 173 casos GLSL), pela prévia fora do jogo (`node scripts/previa_passes.cjs ceu`) e pelos testes em jogo `./gradlew testeJogo` (eventos globais e céu por dimensão no servidor dedicado, com reinício) e `xvfb-run ./gradlew testeCeu` (cliente). Pendentes: GPU física, dois jogadores em dimensões diferentes vendo o mesmo eclipse.** Veja docs/VALIDACAO.md e o roteiro em docs/TESTE-REAL.md (parte 10).
+**Status (English): last published release 0.14.0 (v0.14.0); 0.16.1 experimental (emissive rendering hotfix part A) on top of 0.16.0 experimental (Combat VFX phase 1, trails) and the unpublished 0.15.0 stabilization, see the first entries. Estado: 0.15.0 experimental (Light Engine) no branch `claude/great-pascal-pq0xtj`, não publicada; 0.14.0 candidata ao release, não publicada (seção abaixo). Último release publicado: 0.13.0 (release v0.13.0, tag no commit `2c90f60`). Release anterior: 0.12.0 compilada (motor; vfx-sample 1.9.0), coberta pelos testes de build (`checkBudget` com `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck`; 173 casos GLSL), pela prévia fora do jogo (`node scripts/previa_passes.cjs ceu`) e pelos testes em jogo `./gradlew testeJogo` (eventos globais e céu por dimensão no servidor dedicado, com reinício) e `xvfb-run ./gradlew testeCeu` (cliente). Pendentes: GPU física, dois jogadores em dimensões diferentes vendo o mesmo eclipse.** Veja docs/VALIDACAO.md e o roteiro em docs/TESTE-REAL.md (parte 10).
+
+# 0.16.1 — emissive rendering hotfix, part A (experimental, not published)
+
+Branch `claude/elegant-davinci-pe8a54`, on top of 0.16.0 (`ca499e3`); VFX Sample 1.15.1. **No network channel added or
+changed** (still run the same engine version on the server and every client). Public API: additive only
+(`checkApiCompat` green). Chapter: `docs/EMISSION-0.16.1.md`.
+
+- **Emission API:** `Emission` (core color, intensity, width and falloff; inner and outer halo colors, intensity,
+  spread and falloff; body intensity; `along`, `across`, `offset`, multi-stop `gradient`; `whiteHot`; `backdrop`;
+  `bloom`; texture `Mask` ALPHA / LUMINANCE / CHANNELS; timeline tracks), `Emission.none/neon/plasma` starting points;
+  `Trail.Builder.emission`, `Beam.Builder.emission`, `Light.Builder.emission`. Linear-light composition, hue-preserving
+  tone with a Reinhard shoulder, explicit white-hot. Without an emission every effect keeps its exact previous path.
+- **Trails:** UV2 vertex attribute (emission row and age; `TrailBudget.VERTEX_BYTES` 28 → 32), per-trail emission rows
+  in a data texture (`TrailEmission`, constant tables cached), halo geometry in the same quad (bounds and culling include
+  it; sweeps widen past the tip only), emissive trails on the premultiplied blend (alpha 0 = additive, `backdrop`
+  darkens), covering ink and smoke bodies keep covering with glowing rims.
+- **Selective bloom (trails):** `EmissionGlow`: one RGBA16F glow buffer sharing the frame depth, 13-tap downsample chain,
+  one B-spline composite per frame; LOW none, BALANCED 4 levels, HIGH 5, ULTRA 6; nothing allocated before use,
+  released after 600 idle frames, on reload and logout. Not an HDR pipeline.
+- **Beams and lights:** emissive branches in `beams.fsh` (core, colored body, halo past the halo width, longitudinal tint,
+  backdrop, linear composition) and `lights.fsh` (profile across the projection, EMISSIVE toned per light before the
+  cookie coverage, OVERRIDE toned target). Light, beam and trail budgets unchanged.
+- **Shared GLSL:** `calamidade_emission.glsl` (identical copies in `shaders/include` and `shaders/fx`, checked by the
+  build), mirrored by `EmissionMath`.
+- **F7 page 4:** emissive, blooming, glow draw calls, composites, glow buffer. `ClientHooks.trailCounters()` gains
+  indices 18..22.
+- **Tests:** `EmissionCheck` in `checkBudget` (new task `testEmission`); `testTrailsGame` case `emission` (captures at
+  night and day, counters, night-sky pixel probe, profiles, occlusion, stress); `scripts/emission_preview.cjs`
+  (WebGL before/after of the real trail and bloom shaders); `previa_passes.cjs` scenes `emissao_feixes` and
+  `emissao_cookie`.
+- **VFX Sample 1.15.1:** Emission Laboratory `/vfxsample emission …` (three identical copies per demo), compiled examples
+  `NeonTrail`, `EmissiveBeam`, `NeonCookie`, original mask texture (`scripts/make_emission_textures.py`).
+- **Fixed during validation:** the bloom composite sampled the block atlas (`drawWithShader` resets `Sampler0..11`);
+  emissive lights read the light color as linear and toned before attenuation; the exponential tone shoulder flattened
+  bright beams; symmetric sweep halos folded at the hilt.
 
 # 0.16.0 — Combat VFX phase 1: Trail & Ribbon API (experimental, not published)
 

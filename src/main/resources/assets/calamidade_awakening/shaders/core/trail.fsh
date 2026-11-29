@@ -75,12 +75,13 @@ void main() {
     }
     vec4 p0 = row(0), p1 = row(1), p2 = row(2), p3 = row(3), p4 = row(4);
     float spread = p1.w;
-    // Body coordinate: -1..1 across the trail itself, beyond it the outer halo.
-    float b = trailData.x * (1.0 + spread);
+    int codes = int(p3.z + 0.5);
+    // Body coordinate: -1..1 across the trail itself, beyond it the outer halo (sweeps: past the tip only).
+    bool tipOnly = ((codes >> 8) & 8) != 0;
+    float b = tipOnly ? -1.0 + (trailData.x + 1.0) * (1.0 + spread) : trailData.x * (1.0 + spread);
     float ab = abs(b);
     float vb = (clamp(b, -1.0, 1.0) + 1.0) * 0.5;
     vec4 tex = texture(Sampler0, vec2(texCoord0.x, mix(p4.x, p4.y, vb)));
-    int codes = int(p3.z + 0.5);
     int coreMode = codes & 7, haloMode = (codes >> 3) & 7, maskMode = (codes >> 6) & 3, flags = codes >> 8;
     bool alongSet = (flags & 1) != 0, covering = (flags & 2) != 0, premultTex = (flags & 4) != 0;
     float soft = clamp(trailData.y, 0.0, 1.0);

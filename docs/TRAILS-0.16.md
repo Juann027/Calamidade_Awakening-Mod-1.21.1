@@ -23,6 +23,11 @@ Contents: [Combat VFX roadmap](#combat-vfx-roadmap) · [Architectural review](#a
 
 ![Trail Laboratory, HIGH profile, llvmpipe](trail-previews/lab-0160.jpg)
 
+
+> **0.16.1:** the luminous look of trails (core, colored body, inner and outer halo, head-to-tail emission decay,
+> texture-driven emission, white-hot control, selective bloom) is `Trail.Builder.emission(Emission)`; see
+> [EMISSION-0.16.1.md](EMISSION-0.16.1.md). Trails without an emission draw exactly as described here.
+
 ## Combat VFX roadmap
 
 Combat VFX is the next expansion of the engine, in five phases. **Only phase 1 is implemented.**

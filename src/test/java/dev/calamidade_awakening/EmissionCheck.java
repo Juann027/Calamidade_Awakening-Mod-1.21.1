@@ -282,7 +282,8 @@ public final class EmissionCheck {
         require(sp.v.size() == sw2.v.size() && !sp.v.isEmpty(), "sweep halo adds no segment");
         for (int i = 0; i < sp.v.size(); i += 4) {
             double w0 = dist(sp.v.get(i), sp.v.get(i + 1)), w1 = dist(sw2.v.get(i), sw2.v.get(i + 1));
-            require(Math.abs(w1 / w0 - 1.5) < 1e-4, "sweep span widened by 1 + spread around its middle");
+            require(Math.abs(w1 / w0 - 1.5) < 1e-4, "sweep span widened by 1 + spread");
+            for (int k = 0; k < 3; k++) require(Math.abs(sp.v.get(i)[k] - sw2.v.get(i)[k]) < 1e-5, "sweep base edge fixed (halo past the tip only)");
         }
     }
 

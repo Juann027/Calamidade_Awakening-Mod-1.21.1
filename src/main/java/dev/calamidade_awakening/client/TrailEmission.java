@@ -46,7 +46,8 @@ final class TrailEmission {
         float gain = es.gain() * st.intensity();
         float bodyGain = es.gain() * EmissionMath.linearIntensity(st.intensity());
         boolean covering = tr.blend() != Trail.Blend.ADDITIVE;
-        int flags = (em.along() != null ? 1 : 0) | (covering ? 2 : 0) | (tr.blend() == Trail.Blend.PREMULTIPLIED ? 4 : 0);
+        int flags = (em.along() != null ? 1 : 0) | (covering ? 2 : 0) | (tr.blend() == Trail.Blend.PREMULTIPLIED ? 4 : 0)
+            | (tr.kind() == Trail.Kind.SWEEP ? 8 : 0);
         Emission.linear(em.coreColor(), c);
         k = put(k, c[0] * es.coreIntensity() * gain, c[1] * es.coreIntensity() * gain, c[2] * es.coreIntensity() * gain, es.coreWidth());
         Emission.linear(em.haloInner(), c);

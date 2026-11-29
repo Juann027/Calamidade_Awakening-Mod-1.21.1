@@ -527,7 +527,7 @@ final class TrailFrame {
                     double spread = Math.min(e.emission.haloSpread(), EmissionMath.maxSpread(profile));
                     if (e.trail.kind() == Trail.Kind.SWEEP) {
                         double span = e.history.maxSpan() * Math.max(1, e.trail.widthCurve().max()) * Math.max(1, e.state.width());
-                        pad += span * spread * .5;
+                        pad += span * spread; // past the tip only
                     } else pad = (pad - .1) * (1 + spread) + .1;
                 }
                 AABB bounds = new AABB(box[0] - pad, box[1] - pad, box[2] - pad, box[3] + pad, box[4] + pad, box[5] + pad);

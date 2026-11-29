@@ -1,6 +1,6 @@
 ---
 name: calamidade-efeitos
-description: Creates or changes visual effects of Calamidade_Awakening (a VFX engine for Minecraft 1.21.1, NeoForge, RimuLib) and its addons — definition, HERO priority, Timeline, Atmosphere (sky, fog, exposure), Beam, Light (light on the world, cookies, spotlights, projectors), Trails and ribbons (0.16: projectile, sword and weapon trails, swept arcs, procedural ribbons), Terrain API (craters, trenches, burnt edge, a meteor that becomes a block, a falling structure), Sky API, bosses, post-processing passes with GLSL shaders, world meshes, camera, server gameplay cues and tests with F7 and bench. Use it when asked for an effect, ability, attack, shader, beam, trail, ribbon, slash, sword trail, ring, bubble, impact frame, sky, fog, crater or terrain destruction for Calamidade, or for an addon that uses the dev.calamidade_awakening.api.v1 API.
+description: Creates or changes visual effects of Calamidade_Awakening (a VFX engine for Minecraft 1.21.1, NeoForge, RimuLib) and its addons — definition, HERO priority, Timeline, Atmosphere (sky, fog, exposure), Beam, Light (light on the world, cookies, spotlights, projectors), Trails and ribbons (0.16: projectile, sword and weapon trails, swept arcs, procedural ribbons), Emission (0.16.1: neon, plasma, glow, halo, bloom, luminous gradients on trails, beams and lights), Terrain API (craters, trenches, burnt edge, a meteor that becomes a block, a falling structure), Sky API, bosses, post-processing passes with GLSL shaders, world meshes, camera, server gameplay cues and tests with F7 and bench. Use it when asked for an effect, ability, attack, shader, beam, trail, ribbon, slash, sword trail, ring, bubble, impact frame, sky, fog, crater or terrain destruction for Calamidade, or for an addon that uses the dev.calamidade_awakening.api.v1 API.
 ---
 
 # Creating effects in Calamidade_Awakening
@@ -67,6 +67,15 @@ Start from the skeleton: `python3 scripts/novo_efeito.py <namespace> <name> --pr
 - Look: `width` × `widthCurve`/`taper`; sweeps scale their span about `pivot` (reach unchanged by default); `gradient` head→tail, `edgeColors`, `alpha(Curve)`/`fade`, `intensity` (not HDR: saturates), `softness`; `texture("ns:textures/trails/x.png")` with `STRETCH`, `REPEAT` (world-anchored), `REPEAT_FROM_HEAD`, `uvScale/uvOffset/uvScroll`, vertical sheets `frames(n, fps)`; `blend(ADDITIVE` energy/fire, `ALPHA` ink/smoke, `PREMULTIPLIED` cover+glow in one PNG`)`. Depth is respected; `throughWalls()` only on request.
 - Budget: own lane (not the effect cap), simplified before removed; mark secondary layers `priority(Light.Priority.DECORATIVE)` and gameplay telegraphs `CRITICAL`. Test with F7 page 4 and `/vfxsample trail stress <n>`.
 - Visual only: damage and hit detection stay in server cues (`RigAnchors.approximate` on the server); no new packet, each client builds history from what it sees.
+
+### 3c-ter. Luminous look: Emission (optional, 0.16.1, experimental)
+
+- For energy, neon, plasma, fire or glowing rims use `.emission(Emission...)` on the `Trail`, `Beam` or `Light` builder. Never stack copies of a trail, raise `intensity` until it clips, or write a custom shader for glow. Chapter `docs/EMISSION-0.16.1.md`; lab `/vfxsample emission <demo>`; examples `NeonTrail`, `EmissiveBeam`, `NeonCookie`.
+- Start from `Emission.builder()` (or `Emission.neon(argb)` / `Emission.plasma(argb)` and adjust): `core(color, intensity)` + `coreWidth` + `coreFalloff`; `halo(inner, outer, intensity, spread)` (+ `haloFalloff`); `body(intensity)` (the host's own color); `along(Trail.Curve)` head→tail decay (independent of the opacity), `across`/`offset` for asymmetric sweeps or bright edges (`across(Curve.points(1, .25f, 0, 0, 0, .25f, 1))` = luminous rims), `gradient(...)` longitudinal tint, `mask(LUMINANCE|CHANNELS)` for texture-driven regions, `track(Emission.Param..., "track")` for timeline animation.
+- White is a choice: `whiteHot(0)` keeps a saturated hue at any intensity, `whiteHot(.6..1)` overexposes the hottest part; a white core only with `core(0xffffffff, …)`.
+- Intensities are linear energy and the host intensity multiplies them: keep the trail/beam/light intensity near 1 with an emission. Daytime: `backdrop(.2f..5f)` keeps saturated colors from washing out (trails, beams).
+- Diffusion: the analytic halo is always available; `bloom(strength, radius)` adds the shared selective bloom (trails only; LOW drops it, BALANCED reduces it). Lights illuminate the world and are a separate, budgeted choice: an emissive trail never creates lights.
+- Ink, smoke, dark energy: keep `Trail.Blend.ALPHA` (or `PREMULTIPLIED`) — the body covers and the emission glows on top; or no emission at all.
 
 ### 3d. Orientation, sources and triggers (optional, 0.10.0)
 

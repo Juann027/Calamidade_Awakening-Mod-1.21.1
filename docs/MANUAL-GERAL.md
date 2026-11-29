@@ -1,4 +1,4 @@
-# Manual geral do Calamidade_Awakening 0.15.0
+# Manual geral do Calamidade_Awakening 0.16.1
 
 Minecraft Java 1.21.1 · NeoForge 21.1.267 · Java 21 · RimuLib 1.3.0
 
@@ -32,16 +32,18 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · Java 21 · RimuLib 1.3.0
 9. [Beam: feixes de luz](#cap9)
 10. [Light: luz visual sobre o mundo](#cap10)
 11. [Light Engine: cookies, holofotes, projetores e ciclo de vida (experimental)](#cap11)
-12. [Prioridade protagonista e orçamento por quadro](#cap12)
-13. [Integração com outros mods: orientação, fontes, limites e gatilhos](#cap13)
-14. [Terrain API: destruição, crateras e objetos que viram blocos reais](#cap14)
-15. [Céu fantástico, eventos globais e céu por dimensão](#cap15)
-16. [Chefes: Boss API, BossBar e Rig Anchors](#cap16)
-17. [Arquitetura do motor](#cap17)
-18. [Criar habilidades dentro do motor](#cap18)
-19. [Testes em GPU real e multiplayer](#cap19)
-20. [Validação, medições e limites](#cap20)
-21. [Histórico e evolução prevista](#cap21)
+12. [Trails & Ribbons (0.16.0, experimental)](#cap12)
+13. [Emission: shared emissive composition (0.16.1, experimental)](#cap13)
+14. [Prioridade protagonista e orçamento por quadro](#cap14)
+15. [Integração com outros mods: orientação, fontes, limites e gatilhos](#cap15)
+16. [Terrain API: destruição, crateras e objetos que viram blocos reais](#cap16)
+17. [Céu fantástico, eventos globais e céu por dimensão](#cap17)
+18. [Chefes: Boss API, BossBar e Rig Anchors](#cap18)
+19. [Arquitetura do motor](#cap19)
+20. [Criar habilidades dentro do motor](#cap20)
+21. [Testes em GPU real e multiplayer](#cap21)
+22. [Validação, medições e limites](#cap22)
+23. [Histórico e evolução prevista](#cap23)
 
 Leitura complementar, fora do manual: [estudo técnico da integração da SA Series](ESTUDO-SA-SERIES.md).
 
@@ -1041,7 +1043,7 @@ Receitas: [pilar](ai/receitas/08-pilar-de-luz.md), [laser](ai/receitas/09-laser.
 
 | Chamada | Regras |
 |---|---|
-| `Effects.lights(id, luzes...)` | 1 a 8 luzes, uma vez por efeito, só no seu namespace. Depois de `register`; depois de `timeline` se alguma luz lê trilhas ou fase; depois de `beams` se alguma segue um feixe (senão `IllegalArgumentException`, também no servidor dedicado). |
+| `Effects.lights(id, luzes...)` | 1 a 8 luzes (32 desde a 0.15 fase 3), uma vez por efeito, só no seu namespace. Depois de `register`; depois de `timeline` se alguma luz lê trilhas ou fase; depois de `beams` se alguma segue um feixe (senão `IllegalArgumentException`, também no servidor dedicado). |
 
 #### Consultas
 
@@ -1329,16 +1331,17 @@ atlas grande sai sozinho ao baixar para LOW, sem uso por ~1200 quadros, na recar
   o envio à GPU é de no máximo **uma imagem por quadro**. O atlas só existe depois do primeiro cookie usado: sem
   cookies, nenhum byte e nenhum custo. Ele é solto depois de ~1200 quadros sem cookies, na recarga de recursos e ao
   sair do mundo. Imagens sem uso por 60 quadros podem ser despejadas quando o atlas enche.
-- **Teto de cookies por quadro:** um quarto do teto de luzes, de 2 a 16 (LOW 2, BALANCED 8, HIGH e ULTRA 16). As
-  outras luzes com cookie usam o **fallback**.
+- **Teto de cookies por quadro (fase 3):** próprio e configurável, independente do teto de luzes e nunca acima dele:
+  LOW 16, BALANCED 48, HIGH 96, ULTRA 128 (antes: um quarto das luzes, 2/8/16/16). As luzes com cookie fora do teto
+  usam o **fallback**; quem fica com a imagem é decidido por prioridade e contribuição (veja "Fase 3").
 - **Fallback previsível:** `AVERAGE` (padrão) desenha a luz sem a imagem, com a intensidade multiplicada pela cobertura
   média da imagem (0,5 se ela nunca carregou), mantendo tamanho e energia; `NONE` não desenha. Durante a **primeira**
   carga a luz não aparece (alguns quadros), para não piscar do fallback para a imagem.
 - **Culling conservador:** cada luz tem uma esfera envolvente (alcance; projetor: a caixa inteira) testada contra o
   frustum da câmera e contra a distância em que a névoa do jogo já cobre tudo, **antes** do teto de luzes. Uma luz
   descartada não ilumina nenhuma superfície visível.
-- **Limites:** 8 luzes por efeito; até 64 por quadro (teto do perfil); PNG até 4096 de lado (reduzido à metade até
-  caber em 512; maior é recusado); folha até 64 × 64 com 256 quadros.
+- **Limites (fase 3):** 32 luzes por efeito (antes 8); até 192 por quadro (teto do perfil: 24/64/128/192); PNG até
+  4096 de lado (reduzido à metade até caber em 512; maior é recusado); folha até 64 × 64 com 256 quadros.
 - **PNG ausente ou inválido:** registrado **uma vez** no log, contado no F7, a luz usa o fallback; nada trava.
 - **F7:** a linha das luzes ganhou um detalhe: pedidas, descartadas, acima do teto, cookies amostrados/teto, fallbacks,
   quantos em alta resolução, imagens prontas/esperando/com falha, versões grandes prontas e carregando, uploads e MB
@@ -1346,6 +1349,393 @@ atlas grande sai sozinho ao baixar para LOW, sem uso por ~1200 quadros, na recar
 - **Fase 2:** EMISSIVE, OVERRIDE e o detalhe só calculam no caminho estendido (o sombreamento da superfície é feito na
   primeira luz estendida do pixel); sem luzes novas, nenhum texel, textura, passe ou conta a mais. Uma luz com modo
   novo lê 13 texels em vez de 4.
+
+### Fase 3: orçamento adaptativo de luzes
+
+A filosofia: **preservar o desenho da projeção antes de sacrificar seus detalhes**. Mais luzes e mais cookies por
+quadro, e, quando falta recurso, a perda de qualidade segue o gargalo real.
+
+#### Orçamentos
+
+| Perfil | Luzes (antes) | Cookies (antes) | Lado máx. de alta resolução |
+|---|---:|---:|---|
+| LOW | 24 (8) | 16 (2) | 512 |
+| BALANCED | 64 (32) | 48 (8) | 1024 |
+| HIGH | 128 (64) | 96 (16) | 2048 |
+| ULTRA | 192 (64) | 128 (16) | 2048 |
+
+Valores **propostos**, verificados em llvmpipe quanto a correção e tendência, não medidos em GPU real: a medida
+definitiva é a [Parte 11 do TESTE-REAL](TESTE-REAL.md#parte-11--benchmark-da-light-engine-0150-rtx-4060). Os dois
+tetos são editáveis por perfil (config `quality.<perfil>.lights` e `quality.<perfil>.cookies`, Atlas → Qualidade →
+ajuste fino); o aplicado é `min(cookies, luzes)`. Configurações antigas: um `lights` ainda igual ao padrão antigo do
+perfil (8/32/64/64) é levado ao padrão novo uma vez (`lightCapsVersion` = 2); qualquer valor que o jogador escolheu fica.
+Os demais orçamentos (efeitos desenhados, passes, feixes, vértices) não mudaram.
+
+O limite **por efeito** subiu de 8 para 32: com 8, uma arena de runas ou um anel de projeções precisava de várias
+instâncias só para existir, sem nenhum ganho de desempenho (o custo é por luz desenhada, e o teto do perfil continua
+valendo para a cena inteira).
+
+#### Os quatro gargalos, tratados separadamente
+
+| Gargalo | Onde aparece | O que o motor faz |
+|---|---|---|
+| **Processamento por pixel** | cada pixel percorria todas as luzes (até 192 × 3 leituras) | **tiles de tela**: com 17 luzes ou mais, a esfera envolvente de cada luz é projetada numa grade 16 × 9; cada tile recebe uma máscara de bits das luzes que o alcançam e o pixel pula as outras sem ler a linha delas. O pixel acha o seu tile projetando a posição reconstruída **com a mesma matriz** que a CPU usou (concordam por construção). Com muitas luzes sobre o mesmo tile, os tiles não ajudam: aí valem o teto, a prioridade e a simplificação abaixo |
+| **Amostras de textura** | cookies sobrepostos no mesmo tile | acima de 12 cookies num tile, cookies NORMAL e DECORATIVE leem só o quadro mais próximo da folha (sem misturar dois quadros: metade das amostras). SMOOTH, SHARP e PIXELATED custam a mesma única leitura, então a filtragem não é rebaixada |
+| **Capacidade do atlas** | muitos PNGs diferentes (16 células de 512) | **resolução efetiva adaptativa** (abaixo): a imagem desce para 256 ou 128 em vez de cair no fallback |
+| **VRAM e uploads** | atlas grande, imagens novas | o atlas padrão é fixo (~21,3 MB, nunca cresce); o grande (~21,3 MB) só existe quando uma luz que pediu alta resolução **cobre mais de 512 pixels na tela**; envios limitados a 4 MB por quadro (pelo menos uma imagem), uma imagem por PNG compartilhada por todas as luzes |
+
+Reduzir uma imagem de 2048 para 512 economiza memória, espaço no atlas e banda de envio; **não** reduz o custo de
+processar a luz no shader (continua uma luz, uma leitura). Por isso os dois problemas têm respostas diferentes.
+
+#### Ordem da degradação
+
+1. Descartar luzes fora da visão (frustum, névoa) e **sem contribuição visível** (intensidade × peso × cor abaixo de
+   meio degrau de 8 bits). Contadas à parte no F7 ("dark").
+2. Sob pressão do atlas, **reduzir a resolução efetiva** dos cookies (512 → 256 → 128), os de menor demanda primeiro.
+3. Sob pressão por pixel, **ler um só quadro** das folhas animadas de luzes NORMAL e DECORATIVE.
+4. Acima dos tetos, **manter as luzes mais importantes**: prioridade primeiro, depois contribuição na tela.
+5. **Fallback sem textura** só como último recurso, com a política escolhida pelo addon (`AVERAGE` ou `NONE`).
+
+#### Prioridade (opt-in)
+
+```java
+static final Light RETICULA = Light.projector(Point.center(0, 7, 0), 6, 6).cookie(ATAQUE)
+    .blend(Light.Blend.OVERRIDE).priority(Light.Priority.CRITICAL).build();
+static final Light BRILHO_DO_CHAO = Light.disc(Point.center(), 9).priority(Light.Priority.DECORATIVE).build();
+```
+
+`DECORATIVE` (ambiente), `NORMAL` (padrão), `IMPORTANT` (efeito relevante), `CRITICAL` (informação de combate:
+retículas, áreas de perigo). Reaproveita a prioridade que já existia: uma luz `NORMAL` de um efeito `HERO` conta como
+`IMPORTANT`. A escolha considera prioridade, depois a contribuição (brilho × cobertura angular da esfera, que já
+embute distância e tamanho na tela), só entre luzes visíveis; uma luz mantida no quadro anterior ganha 1,5 × no score
+(histerese), então duas luzes parecidas não ficam trocando a cada quadro. Abaixo do teto nada muda: todas entram, e o
+resultado não depende da ordem.
+
+Uma retícula `CRITICAL` não vira mancha porque decorativas gastaram o orçamento: os cookies vão primeiro para ela. No
+teste em jogo (LOW, 16 cookies, 2 luzes CRITICAL contra 28 DECORATIVE mais brilhantes), a retícula ficou texturizada em
+60 de 60 ticks.
+
+**Acessibilidade.** A luz é visual e o jogador pode reduzi-la ou desligá-la (intensidade dos efeitos de tela, perfil,
+shader packs). **Nunca use a iluminação como a única indicação de perigo**: acompanhe uma retícula `CRITICAL` de som,
+partículas, malha ou de um aviso de gameplay (animação de preparo, tempo) que continue legível com os efeitos desligados.
+
+#### Resolução efetiva adaptativa
+
+O addon entrega **um** PNG; nunca uma versão por perfil. Níveis efetivos: 128, 256, 512 (atlas padrão, células em
+quadtree 512 → 256 → 128, cada uma alinhada ao próprio tamanho, então os mipmaps nunca misturam células) e 1024, 2048
+(atlas grande). Imagens pequenas nunca são ampliadas.
+
+- **Demanda** de cada luz: o lado que ela precisa na tela (altura projetada da esfera envolvente; folhas: × colunas ou
+  linhas), × 2 para IMPORTANT/CRITICAL, ÷ 2 para DECORATIVE. A demanda de uma imagem é a maior entre as luzes que a usam.
+- **Sem pressão**, a versão padrão fica em 512 (comportamento e aparência da fase 2).
+- **Sob pressão** (atlas acima de 85% ou uma imagem sem lugar nos últimos 120 quadros), cada imagem desce até a sua
+  demanda, nunca abaixo de 256 para CRITICAL. A versão menor é decodificada numa thread de trabalho enquanto a atual
+  continua desenhando, e a troca acontece num quadro só (libera, aloca, envia): **nunca há um quadro sem desenho**.
+- Uma imagem nova que não acha lugar **entra reduzida** (a própria cadeia de mipmaps deslocada, sem decodificar de
+  novo) em vez de cair no fallback.
+- **Histerese:** descer depois de 30 quadros seguidos pedindo menos, subir depois de 240, nunca duas trocas em 600
+  quadros; subir só se o atlas continuar abaixo de 70% com a versão maior (sem ciclo sobe-desce).
+- Máscaras, transparência e cores são preservadas (a versão reduzida é exatamente um nível de mipmap da original);
+  quadros de folhas continuam separados (o nível máximo lido acompanha o tamanho do quadro).
+
+No teste em jogo (`/vfxsample luz adaptativa`: 32 PNGs de 512, 16 perto e 16 longe, que não cabem nas 16 células
+grandes), o atlas assentou em 17 imagens de 128, 6 de 256 e 9 de 512, nenhuma no fallback, memória fixa em 21,3 MB, e
+nenhuma troca nem upload nos 400 ticks seguintes.
+
+#### F7
+
+Além da linha da fase 2, três linhas:
+
+- `limits` — tetos efetivos de luzes e cookies; luzes descartadas sem contribuição; cookies mantidos, acima do
+  orçamento, carregando, lendo um só quadro (pressão por pixel); quantas luzes `CRITICAL` estão texturizadas.
+- `resolution` — distribuição 128/256/512/1024/2048, imagens reduzidas e se há pressão do atlas, trocas de
+  resolução (realocações), imagens que entraram reduzidas, uploads adiados, ocupação dos atlas, MB enviados.
+- `per pixel` — tiles ligados, luzes por tile (média e máximo), cookies no tile mais carregado.
+
+Assim cada perda de qualidade tem motivo: **fora da visão** (descartada), **sem contribuição** (dark), **acima do teto de
+luzes** (over cap), **acima do teto de cookies** (over budget → fallback), **carregando**, **resolução reduzida**
+(pressão do atlas) ou **um só quadro** (pressão por pixel).
+
+#### Laboratório
+
+`/vfxsample luz carga <16|32|64|96|128|192> <mesmo|varios|mista> [espalhado|sobreposto]` monta exatamente esse número
+de luzes (instâncias de 16; `mista` = metade convencionais, então 192 = 96 cookies + 96 convencionais; `varios` usa
+16 ou 32 PNGs diferentes). `/vfxsample luz adaptativa`, `prioridade`, `runas_atenuacao`, `runas_modos` e
+`runas_relevo`: receita 28. A/B do custo por pixel: `/calamidade_client lighttiles off|on`.
+
+#### Por que as runas ficavam fracas abaixo do nível original
+
+Não era a atenuação: é a combinação de projetor + POWER + profundidade. O projetor atenua por `z / profundidade` ao
+longo do eixo; com a fonte 6 blocos acima e profundidade 9, o chão recebia `(1 − 6/9)^0,6` ≈ 52%, um bloco abaixo 41%,
+três abaixo **zero** (z chega à profundidade). A semântica não mudou; a demo `runas` passou a usar profundidade 14 (71%
+no chão, 54% três blocos abaixo), e `runas_atenuacao` mostra lado a lado a profundidade antiga, a nova e `CONSTANT`.
+Para uma projeção que deve valer igual em qualquer altura (retícula), use `Attenuation.CONSTANT` ou uma profundidade
+bem maior que a distância até o chão mais baixo. ADD depende da cor da superfície (terra escura absorve); EMISSIVE não.
+
+#### Limitações e decisões
+
+- Os tiles são de CPU (16 × 9, máscara de 192 bits por tile) e não um *tiled/clustered lighting* com compute: o motor
+  tem um passe de pós-processamento sem compute shaders. Custo: projetar 8 cantos por luz na CPU e enviar 4,6 KB por
+  quadro. Em llvmpipe, 64 luzes caíram de ~205–250 ms para ~65–80 ms por quadro (tendência de software, não medida).
+- Os tiles não ajudam quando todas as luzes cobrem os mesmos pixels (sobrepostas): aí o custo é real e os tetos e a
+  prioridade decidem.
+- Uma imagem guarda uma versão no atlas padrão e no máximo uma grande; duas resoluções grandes do mesmo PNG ao mesmo
+  tempo continuam fora (fase 2).
+- A demanda usa a esfera envolvente, não a área exata projetada; é conservadora (pede mais resolução que o necessário).
+- Abaixo de 17 luzes o passe é o laço da fase 2, idêntico pixel a pixel (prévia, 30 cenas).
+
+### Fase 4: coverage first (integridade visual dos perfis)
+
+A filosofia: **a qualidade gráfica decide a fidelidade dos efeitos, não a existência deles.** LOW é a mesma cena com
+menos detalhe; BALANCED fica perto do HIGH; HIGH e ULTRA aumentam a fidelidade, sem serem os únicos perfis que mostram a
+composição real de uma arena, de um chefe ou de um evento.
+
+#### Por que partes da cena desapareciam
+
+O teste na RTX 4060 (192 luzes em 12 instâncias de 16: LOW mostrava uma ilha de luz, BALANCED uma fração da cena) não
+era o teto de luzes nem o de cookies. A perda acontecia **antes** do passe de luzes, em três estágios:
+
+| # | Estágio | O que cortava | Visível no F7 da fase 3? |
+|---|---|---|---|
+| 1 | `StageScene.frame` → `FrameBudget.select` (teto de **efeitos desenhados**, 3/8/16/32) | instâncias inteiras, com todas as suas luzes | não: o F7 só contava luzes das instâncias já selecionadas ("pedidas") |
+| 2 | `LightFrame.collect` lia só `plan.effects()` | as luzes das instâncias cortadas no estágio 1 nunca viravam candidatas | não |
+| 3 | `EnginePasses.pay`: o passe de luzes disputava a **vaga comum** de passes (LOW: 1) com feixes e terreno | todas as luzes, quando um feixe pagava primeiro | só como "pass no" |
+| 4 | teto de luzes e de cookies (fase 3) | as luzes menos importantes; acima do orçamento, o cookie virava fallback (a runa virava um disco) | sim |
+| 5 | seleção por prioridade e contribuição | concentrava o orçamento na região mais próxima da câmera | não |
+
+No arquivo de config do teste real, além disso, o BALANCED tinha `drawn = 6` e `lights = 24`: **padrões dos perfis
+provisórios da 0.11.2** (commit `42ca39d`), que a migração da fase 3 não reconhecia (ela só conhecia 8/32/64/64). O LOW
+com `drawn = 1` e o ULTRA com `drawn = 64` não são padrões de nenhuma versão: são ajustes do jogador e ficam. Com
+`drawn = 1`, o estágio 1 deixava uma instância: as 16 luzes "pedidas" do F7 eram as dela.
+
+#### Como a arquitetura foi corrigida
+
+1. **Faixa de luz desacoplada** (`StageScene.Plan.lit`). Toda instância elegível (dentro do alcance, envelope visível,
+   âncora carregada) entrega suas luzes ao passe de luzes, mesmo fora do teto de efeitos desenhados e mesmo com a caixa
+   de frustum da instância fora da tela (cada luz tem culling próprio). Uma instância **só de luz** não desenha mais
+   nada: nenhum passe de addon, shader de cartão, feixe, malha, volume ou partícula — esses continuam no teto de
+   efeitos. Ordem da faixa: as desenhadas (HERO primeiro), depois as outras, HERO primeiro e por peso. Teto de CPU:
+   `CoverageBudget.MAX_RESOLVED` (768) luzes resolvidas por quadro; acima disso, as instâncias menos importantes não são
+   resolvidas (contadas no F7).
+2. **Passe de luzes do motor** (`EnginePasses.Pool.ENGINE`). Como os passes de céu e atmosfera, o passe de luzes sai
+   do orçamento de passes de addon; ele já tem orçamento próprio (teto de luzes, teto de cookies, tiles). Um feixe no
+   LOW deixa de apagar todas as luzes, e as luzes deixam de tirar a vaga do shader de um efeito.
+3. **Distribuição espacial** (`CoverageBudget.select`). Acima do teto, dentro de cada prioridade, cada luz já mantida
+   na mesma célula de 8 blocos do mundo divide por 2 o score da próxima candidata dessa célula. A seleção começa pela
+   luz mais importante e não empilha o orçamento num canto. As células são fixas no mundo (a câmera andando não as
+   reembaralha) e a histerese de 1,5 × continua; `CRITICAL` nunca é trocada por cobertura.
+4. **Admissão por densidade** (`CoverageBudget.admit`). O custo real do passe com tiles é **luzes por tile**, não o
+   total. Depois do teto, as luzes que sobraram entram, por prioridade, enquanto todos os tiles que alcançam têm menos
+   que o limite por tile, até 192 no total. O limite é o maior entre a densidade do perfil (luzes: teto/3, entre 4 e
+   64 → 8/21/42/64; cookies: teto/4, entre 2 e 32 → 4/12/24/32) e **o tile mais carregado que o próprio teto já
+   aceitou naquele quadro**: a admissão completa as regiões mais vazias da tela e nunca aumenta o pior custo por pixel
+   do quadro. Luzes espalhadas voltam; luzes empilhadas não. Histerese temporal: uma luz nova só entra depois de caber
+   por 8 quadros seguidos, e uma luz já admitida tolera 25% acima do limite (sem piscar na borda de um tile quando a
+   câmera gira). Só vale com os tiles ligados e com 17 luzes ou mais (abaixo disso o pixel percorreria
+   todas). O custo total (soma de luzes por tile) cresce, limitado a tiles × limite.
+5. **Cookies preservam a forma.** A mesma seleção espalhada e a mesma admissão por densidade decidem quem amostra a
+   imagem; uma luz com `Fallback.NONE` (some sem a imagem) vai antes, dentro da sua prioridade.
+6. **Migração 3 da config** (`lightCapsVersion` = 3): qualquer limite ainda igual a um padrão anterior do seu perfil
+   (`QualityProfile.LEGACY`, de 0.11.2 provisória à fase 3) vai ao padrão atual uma vez; valores escolhidos ficam.
+   **Restaurar padrões** de um perfil sem tocar no resto: Atlas → Qualidade → ajuste fino → "Restaurar padrões", ou
+   `/calamidade_client quality defaults <low|balanced|high|ultra|all>`.
+7. **AUTO com alívio** (`AutoQuality`, `Change.RELIEF`/`RESTORE`): quando o quadro está lento e os extras da cobertura
+   estão em uso, o AUTO primeiro desliga a admissão por densidade e lê um quadro só das folhas de cookies NORMAL e
+   DECORATIVE, **no mesmo perfil**; só baixa o perfil se continuar lento. O alívio sai pela regra de subida, nunca antes
+   de 60 s (dobra a cada volta, até 10 min). Sem extras em uso, o AUTO age como na 0.11.2.
+
+Desligar tudo isso (comportamento da fase 3): config `quality.coverage = false` ou `/calamidade_client coverage off`.
+
+#### O que é automático e o que o addon controla
+
+| Simplificação | Automática? | Controle do addon |
+|---|---|---|
+| Luz de instância fora do teto de efeitos continua | sim | — |
+| Distribuição espacial acima do teto | sim | `Light.Priority` (acima de tudo) |
+| Admissão por densidade | sim | — |
+| Resolução efetiva do cookie (512 → 128) | sim, sob pressão do atlas | `Cookie.resolution` (pedido), `Priority` (CRITICAL nunca abaixo de 256) |
+| Um quadro só da folha (sem mistura) | sob pressão por pixel ou alívio do AUTO, só NORMAL e DECORATIVE | `Priority.IMPORTANT`/`CRITICAL` preservam a animação |
+| Fallback sem imagem | último recurso | `Cookie.Fallback.AVERAGE` (permite) ou `NONE` (nunca desenhar sem a forma, e ganha prioridade de cookie) |
+| Descartar luz sem contribuição | sim (< 1/512) | — |
+| Descartar luz | só acima do teto e sem espaço por tile | `Priority` |
+
+Não foi criada API nova: `Light.Priority` já diz a relevância para o gameplay, `Cookie.Fallback` diz se o fallback é
+aceitável, `Cookie.resolution` diz a resolução pedida. Addons antigos ganham a cobertura sem mudar nada. O motor
+**nunca** muda modo de composição (`OVERRIDE` continua `OVERRIDE`, `EMISSIVE` continua `EMISSIVE`), raio, forma, área,
+intensidade ou cor de uma luz para economizar; a imagem reduzida é um nível de mipmap da original (mesma máscara, cores,
+transparência e proporção).
+
+#### Resolução reduzida do passe (avaliada, não implementada)
+
+A RimuLib 1.3.0 encadeia os passes de pós (`FxApi.Frame.pass(programa, uniforms)`, `PostPass(program, setup)`) em
+tela cheia, com alvos próprios em ping-pong; não há resolução, alvo ou viewport por passe (conferido com `javap`).
+Iluminar em meia resolução exigiria um framebuffer e um programa GL do motor fora da RimuLib, uma cópia da profundidade,
+reconstrução guiada por profundidade (bilateral) e uma composição — um segundo pipeline de pós. Antes disso, o ganho
+maior e comprovado é não processar luzes que não alcançam o pixel (tiles, densidade). Fica documentado como próximo
+passo se a RTX 4060 mostrar o passe de luzes por pixel como gargalo depois da fase 4.
+
+#### Limites que continuam existindo
+
+- 192 luzes por quadro (linhas da textura de dados), 32 por efeito, densidade por tile do perfil, 768 resolvidas.
+- Cookies: teto do perfil + densidade; atlas padrão fixo (~21,3 MB).
+- Efeitos desenhados, passes de addon, feixes, vértices, raymarch: **sem mudança**. A cobertura não aumenta nenhum
+  orçamento de shaders, malhas ou partículas; só a luz das instâncias cortadas continua.
+- Instâncias fora do alcance de distribuição ou com âncora não carregada continuam sem luz (contadas como excluídas).
+
+#### F7
+
+F7 agora tem páginas: **F7** abre a página 1 (geral), aperte de novo para a 2 (cobertura e luzes), de novo para a 3
+(céu e terreno), de novo para fechar. Linhas longas quebram na largura da tela (qualquer escala de interface) e nada é
+desenhado abaixo dela. A página 2 começa com:
+
+- `Coverage first on · instâncias: R residentes · E elegíveis · D desenhadas (teto T) · L só luz · X excluídas`
+- `luzes declaradas N: nas desenhadas · nas só luz · nas excluídas (alcance, fade, âncora) · em instâncias fora da tela`
+- `passe: C candidatas (de instâncias só luz, acima do teto de CPU) · fora da visão · sem contribuição · pelo teto +
+  pela densidade (por tile) · acima do teto · desenhadas`
+- `cookies: pelo orçamento + pela densidade · em fallback · distribuição: K de N células do mundo mantidas · alívio do AUTO`
+- `limites PERFIL: desenhados · luzes · cookies · feixes · passes (padrões ...) · CUSTOM` — `CUSTOM` aparece quando algum
+  limite difere do padrão do perfil, com o comando para restaurar.
+
+Depois vêm as linhas da fase 3 (limites, resolução, por pixel). Leitura: "192 declaradas, 16 candidatas" com
+"11 excluídas" é alcance/âncora; com "0 só luz" e coverage off, é o teto de efeitos; "acima do teto" com "0 pela
+densidade" é luz empilhada no mesmo tile.
+
+#### Laboratório
+
+`/vfxsample cobertura arena|combate|mista|cinema|estresse <32..192> <grade|anel|aglomerado>|parar` (vfx-sample 1.14.0,
+receita 28). Todas as cenas ficam 18 blocos à frente do jogador; a mesma posição e o mesmo olhar repetem a imagem, e F8
+alterna os perfis (comparação de LOD). `cinema` tem volume do motor e feixes: no LOW, 3 instâncias desenham tudo e as
+outras 5 só a luz. Teste em jogo: `xvfb-run -a ./gradlew testeLuz -Pluz.modo=fase4` (a fase 3 continua em
+`-Pluz.modo=fase3`, agora com coverage desligado para provar o caminho antigo). Resultados: `docs/VALIDACAO.md`.
+
+![Arena de 192 luzes nos quatro perfis, fase 3 × fase 4](luz-previas/fase4-arena-perfis.jpg)
+
+![Caso real (LOW com 1 efeito desenhado), combate, cinema, mista e estresse](luz-previas/fase4-cenas.jpg)
+
+### Phase 5: final quality budgets (English)
+
+Phase 5 finalizes the light budgets without a new architectural expansion. Everything from phase 4 stays: the
+independent light lane, the engine lights pass, the spatial spread, the density admission, the temporal hysteresis,
+light priorities, adaptive cookie resolution, tiled lighting and AUTO relief.
+
+#### Budgets
+
+| Profile | Lights | Light cookies | Phase 4 (before) |
+|---|---:|---:|---|
+| LOW | 32 | 24 | 24 / 16 |
+| BALANCED | 80 | 60 | 64 / 48 |
+| HIGH | 176 | 132 | 128 / 96 |
+| ULTRA | 192 | 192 | 192 / 128 |
+
+- The absolute safety maximum stays 192 lights and 192 cookies (`FrameLimits.MAX_LIGHTS`, `MAX_COOKIES`); the applied
+  cookie budget never exceeds the applied light budget. Light and cookie caps are configured independently per profile
+  (`quality.<profile>.lights` and `.cookies` in the client config, the Atlas fine-tuning, F7 page 2).
+- These are the **requested defaults** after manual testing on an RTX 4060 that was satisfactory. They are not measured
+  performance targets for all hardware: formal GPU benchmarks have not been completed or submitted.
+- Shader, beam, particle, mesh and raymarching budgets are unchanged.
+- **ULTRA:** 192 cookies, as many as lights, so no light loses its image only because the cookie budget is smaller than
+  the light budget; cookie resolution up to 2048 (the large atlas of phase 2), colors, shapes and frame interpolation
+  are kept. Culling, accessibility, atlas capacity (adaptive resolution 512 → 256 → 128 under pressure) and the safety
+  maxima still apply; ULTRA is not an unlimited debugging profile.
+
+#### Config migration (version 4)
+
+`quality.lightCapsVersion` goes to 4. Once per file, every cap still equal to an earlier default of its profile moves to
+the current default: the phase 4 defaults (lights 24/64/128 for LOW/BALANCED/HIGH, cookies 16/48/96/128) are now in
+`QualityProfile.LEGACY` together with every older default (0.11.2 provisional profiles, phase 3). Any other value was
+chosen by the player and stays (for example LOW 20 lights, HIGH 100 cookies, ULTRA 64 cookies). A value a player set
+deliberately to a former default cannot be told apart and moves too. "Restore defaults" (Atlas,
+`/calamidade_client quality defaults <profile|all>`) applies the phase 5 values.
+
+#### Why combat and mixed kept fewer lights than the arena on LOW
+
+`ScenarioCheck` (pure, part of `checkBudget`) rebuilds the three vfx-sample scenes in front of a camera with the same
+geometry (`LaboratorioCobertura`) and runs the client selection (spread under the cap, density admission per tile, then
+the cookie budget with its own admission) until it settles:
+
+| Scene | Profile | Lights kept (phase 4 → 5) | Cookies sampled (phase 4 → 5) |
+|---|---|---|---|
+| arena (192 lights, 84 cookies) | LOW | 28 → 34 | 20 → 28 |
+| | BALANCED | 74 → 91 | 58 → 68 |
+| | HIGH | 141 → 182 | 84 → 84 |
+| | ULTRA | 192 → 192 | 84 → 84 |
+| combat (68 lights, 36 cookies) | LOW | 28 → 36 | 16 → 24 |
+| | BALANCED | 64 → 68 | 36 → 36 |
+| | HIGH, ULTRA | 68 → 68 | 36 → 36 |
+| mixed (64 lights, 48 cookies) | LOW | 29 → 34 | 18 → 22 |
+| | BALANCED, HIGH, ULTRA | 64 → 64 | 48 → 48 |
+
+The arena keeps a smaller **fraction** of its lights than combat on LOW, yet it looked more complete. The causes:
+
+1. **Light priorities (composition of the scene).** Each arena piece has one large NORMAL rune; the rest is DECORATIVE.
+   The cap always keeps the 12 NORMAL runes (one per instance), so every piece keeps its dominant shape. Combat has two
+   CRITICAL reticles (4 lights and 4 cookies taken first, as intended) and 64 DECORATIVE lights of equal weight, so the
+   remaining 20 (phase 4) decorative lights are spread thinly over the four rings and each ring looks incomplete.
+2. **Spatial concentration on screen (tile density).** Combat and mixed sit within about 14 blocks of the scene center,
+   so their lights overlap the central tiles. The density admission never raises the busiest tile the cap produced
+   (worst tile about 20 lights on LOW), so it could add only 2 to 4 lights. The arena's ring spreads across the screen,
+   but its cap-selected lights are just as concentrated in the middle tiles, so it gains little from admission too.
+3. **Cookie budget.** Mixed asks for 48 cookies in 64 lights and combat for 36; the LOW cookie cap of 16 (+ a per-tile
+   cookie density of 4) left most projections on their fallback. This is what "mixed removes projections" was.
+
+It was not caused by a fault in the CRITICAL handling (every CRITICAL light and cookie is kept in every profile, checked
+by `ScenarioCheck`), nor by atlas capacity. No priority was weakened, and no projection shape, color, area or
+composition was changed to hide the limits. The fix is the requested budget increase.
+
+#### "Reduced Visual Quality" notice
+
+When the player selects LOW (F8 or the Atlas), or AUTO moves into LOW, the chat shows:
+
+> **Reduced Visual Quality**
+> The LOW graphics profile prioritizes performance. Some visual effects, lighting and cinematic sequences may be
+> simplified or omitted. For a more complete visual experience, BALANCED or higher is recommended if your hardware
+> allows it.
+
+It is a chat message (no screen, no pause, no confirmation; LOW stays usable). `LowQualityNotice` (pure, tested by
+`NoticeCheck`) guards against spam: only a transition into LOW notifies (nothing repeats while LOW stays active); manual
+selections notify at most once a minute (cycling F8 passes LOW every lap); an AUTO transition notifies only after 30 s
+above LOW and 10 minutes since the previous notice, so AUTO oscillating around LOW during a fight stays quiet. Turn it
+off with the client config entry `quality.lowQualityWarning` (translation keys `notice.calamidade_awakening.low_quality.*`).
+
+#### Commands
+
+The light and coverage labs have English names since vfx-sample 1.14.1 (`/vfxsample light …`, `/vfxsample coverage
+arena|combat|mixed|cinematic|stress <n> <grid|ring|clustered>|stop`); the Portuguese names used in the sections above
+(`luz`, `cobertura`, `carga`, `mesmo`, `espalhado`…) remain deprecated aliases. Reference: [COMMANDS.md](COMMANDS.md).
+
+### Stabilization: light culling against the camera planes
+
+**Symptom.** The default `testLight` check "culling: a light outside the frustum is discarded before the cap" failed
+since phase 3 (`[1, 0, 0, 1, …]`: one runes projector requested, none culled, one textured). The scene: `/calamidade
+bench 1 vfxsample:luz_runas` while the player looks north (yaw 180, pitch 25) starts the runes 14 blocks ahead at eye
+height, the projector source 6 blocks above it; the player then turns south (yaw 0, pitch 25), so the runes are 14
+blocks behind the camera.
+
+**Root cause (an engine defect, not an invalid test).** `LightFrame` culled each light by the axis-aligned cube around
+its bounding sphere with the vanilla `Frustum.isVisible(AABB)`. That test checks each frustum plane separately against
+the most favorable corner of the box, so a large box near the apex of the frustum passes every plane without touching
+the view volume. Camera-relative numbers, depth 14 (phase 3): sphere center (0, −1, −14), radius √(7² + 5.5² + 5.5²) =
+10.46; the cube corner (±10.46, −11.46, −3.54) lies 1.64 blocks in front of the near plane (forward
+(0, −0.423, 0.906)), and other corners satisfy the side planes, so the cube was kept. The sphere itself lies 12.26 −
+10.46 = 1.80 blocks behind the camera plane, and a dense grid over the projector's lit box (11 × 11 × 14) has no point in
+view: the light reaches no visible surface. With depth 9 (phases 1 and 2) the nearest cube corner was still 1.36 blocks
+behind the camera, which is why the check passed then: raising the runes depth to 14 exposed the loose test, it did not
+make the scenario wrong. The scenario and its assertion are unchanged.
+
+**Fix.** `LightBudget.sphereVisible` tests the bounding sphere against the left, right, bottom, top and near planes
+extracted (Gribb–Hartmann) from this frame's camera-relative view-projection, the same matrix the screen tiles use, plus
+a 0.5-block margin (`LightFrame.CULL_SLACK`). A sphere is rejected only when it is wholly outside one plane, so the test
+is still conservative; the fog distance test is unchanged. The vanilla cube test remains the fallback when this frame's
+matrices did not arrive (another renderer, first frame). Bounding volumes, budgets, coverage, density admission and the
+tiled pass did not change: tiles still mark every tile for a sphere they cannot project.
+
+**Checks** (`checkFrustum`): the scene above is culled with depth 9 and 14 and its lit box has no visible point; the
+vanilla cube test keeps it at depth 14 (the old false positive) and culls it at depth 9; the same projector in front of
+the camera is kept; a projector whose source is above the screen but whose footprint is visible is kept; a 40 × 40
+projector around the camera is kept; a sphere crossing the screen edge is kept and one wholly beside it is culled;
+4000 random cameras and spheres never cull a sphere with a visible sample point; a 360° yaw sweep never culls the
+visible runes projector and enters and leaves the view exactly once (no popping). In game: `testLight` 17/17
+(`[1, 1, 0, 0, …]`), `fase3` 19/19, `fase4` 23/23.
 
 ### Light API ou GLSL próprio?
 
@@ -1427,7 +1817,991 @@ Medições: [VALIDACAO.md](VALIDACAO.md#015-light-engine).
 
 <a id="cap12"></a>
 
-## 12. Prioridade protagonista e orçamento por quadro
+## 12. Trails & Ribbons (0.16.0, experimental)
+
+**Status: experimental, not published** (branch `claude/elegant-davinci-pe8a54`, based on the stabilized 0.15.0 Light
+Engine, commit `da968eb`). VFX Sample 1.15.0. No network channel was added or changed; the public API change is
+additive (`checkApiCompat` green against the 0.12.0 and 0.13.0 baselines).
+
+0.16.0 adds a native, reusable trail system: addons declare trails next to their beams and lights, and the engine
+samples, stores, budgets and draws them as batched world-space geometry. Three fundamentally different kinds are
+supported:
+
+| Kind | Factory | Made of | Typical use |
+|---|---|---|---|
+| Motion trail | `Trail.motion(Point)` | history of one point | projectiles, dashes, orbs, beam tips, moving rig anchors |
+| Swept weapon trail | `Trail.sweep(Point base, Point tip)` / `Trail.blade(origin, base, tip)` | history of two points | swords, claws, scythes, axes, appendages, boss weapons |
+| Procedural ribbon | `Trail.path(Point, Path)` / `Trail.through(Point...)` | a path evaluated every frame | energy arcs, helices, orbit bands, curved slashes, cinematics |
+
+Contents: [Combat VFX roadmap](#combat-vfx-roadmap) · [Architectural review](#architectural-review) ·
+[Architectural decisions](#architectural-decisions) · [API](#api) · [Examples](#examples) ·
+[Budgets and quality](#budgets-and-quality) · [F7](#f7-page-4-trails) · [Trail Laboratory](#trail-laboratory) ·
+[Validation](#validation) · [Performance observations](#performance-observations) ·
+[Physical GPU procedure](#physical-gpu-procedure-rtx-4060) · [Known limitations](#known-limitations) ·
+[Future Combat VFX integration](#future-combat-vfx-integration)
+
+![Trail Laboratory, HIGH profile, llvmpipe](trail-previews/lab-0160.jpg)
+
+
+> **0.16.1:** the luminous look of trails (core, colored body, inner and outer halo, head-to-tail emission decay,
+> texture-driven emission, white-hot control, selective bloom) is `Trail.Builder.emission(Emission)`; see
+> [EMISSION-0.16.1.md](EMISSION-0.16.1.md). Trails without an emission draw exactly as described here.
+
+### Combat VFX roadmap
+
+Combat VFX is the next expansion of the engine, in five phases. **Only phase 1 is implemented.**
+
+1. **Trail & Ribbon API** — this chapter (0.16.0).
+2. Decal & Surface FX API — planned, not started.
+3. Impact & Distortion API — planned, not started.
+4. Particle Engine — planned, not started.
+5. Advanced Beam API — planned, not started.
+
+### Architectural review
+
+What each existing system offers and what the trail system took from it (nothing below was duplicated):
+
+| System | Reused for trails | Notes |
+|---|---|---|
+| Effects + `VisualKind` registry | `Effects.trails(id, Trail...)` registers like beams and lights (after the timeline, validated against it, immutable list) | same registration order and rules |
+| Timeline | phases gate emission (`emitPhase`), tracks animate `Param`s, markers clear (`clearAt`); sustain, release and the instance clock | no second timeline; `Trail.Motion`/`Trail.Path` functions receive the instance's `Timeline.Sampler` |
+| Point / Placement | every trail point is a `Point` (center, facing, world, anchor, caster, aim, **socket**) resolved by `StageScene.point`; offsets turn with the instance's `Placement` | procedural offsets use the instance frame |
+| RigAnchors / AnchorCapture | sockets resolve through `AnchorCache` (capture this frame → provider → carried capture → static spec) | trails sample after the entities render, so a capture is this frame's pose |
+| Boss API | boss phase effects are ordinary instances: a phase's `enter`/`sustain` effect can carry trails | ownership, orphan cleanup and `live_v1` reconciliation unchanged |
+| Beam / Light | priorities (`Light.Priority`), the HERO bump (NORMAL of a HERO effect counts as IMPORTANT), coverage-first lane idea | trails reuse `Light.Priority` instead of a new enum |
+| AddonLayers.world / `MeshRenderer` | same render stage (`AFTER_PARTICLES`) and GL state discipline | the addon mesh path is immediate-mode per effect and capped by the effect cap; trails need their own lane and texture runs, so they get a dedicated renderer |
+| AddonLayers.post / RimuLib `FxApi` | not used | a fullscreen pass per trail is the wrong tool; trails are geometry |
+| StageScene / FrameCoordinator | instance list, interpolated centers, bases, local ages; the profile in use | trails do not use `Plan.effects()` (the effect cap) |
+| FrameBudget / quality profiles / AUTO | LOW/BALANCED/HIGH/ULTRA/AUTO and the UNLIMITED test profile select `TrailBudget.Limits` | trail limits are separate from light and effect caps |
+| Resource management | the game's `TextureManager` (one texture per PNG, reloads, resource packs) | `TrailTextures` only maps names and remembers missing PNGs |
+| `SkySprites` (0.14) | the pattern: persistent `ByteBufferBuilder` + one `DYNAMIC` `VertexBuffer`, a core shader, one `glDrawElements` per run of quads sharing a texture | proven on the target drivers |
+| Networking | nothing new | clients rebuild history from synchronized instances (see [Networking](#networking-and-synchronization)) |
+
+### Architectural decisions
+
+1. **World-space batched geometry, not screen passes.** All trails of a frame go into one persistent dynamic vertex
+   buffer (format: position, UV, color, normal used as data; 28 bytes per vertex), uploaded once per frame, drawn
+   with one call per run of trails sharing texture, blend and depth state. A fullscreen pass per trail would cost a
+   full-screen fill per trail; ribbons only touch their own pixels and get depth testing for free.
+2. **An independent trail lane.** Every resident instance with trails is *sampled* every frame (so history stays
+   correct while an instance is off screen or over the effect cap), and trails compete only with trails for drawing
+   (`TrailBudget`). A cheap trail never disappears because an expensive unrelated effect used the effect cap.
+3. **History in world space, bounded.** `TrailHistory` is a fixed-capacity ring of primitive arrays per emitter
+   (capacity ≤ 256; ~16 KiB at 256), allocated once. Samples are committed by distance, by time while moving, and
+   early on direction changes (adaptive). Paths have no history; they are evaluated each frame.
+4. **Pure core, thin client.** `TrailHistory`, `TrailMesher` and `TrailBudget` (package `api`) have no Minecraft
+   types and are covered by `testTrails` (828 checks). `client/TrailFrame` resolves points, culls, budgets, uploads
+   and draws.
+5. **Stable orientation.** Camera-facing ribbons take `tangent × view`; when the motion turns parallel to the view they
+   blend toward the previous direction (no collapse, no flip). `AXIS` uses `tangent × axis` with the same fallback.
+   `TRANSPORT` is a rotation-minimizing frame stored with each sample, so it never twists, never flips and does not
+   swim when the camera moves. Sweeps are oriented by their two points: they are the real swept surface.
+6. **Culling by the whole trail.** Each trail is tested with the bounds of its entire history (or path) plus its half
+   width against the frame's frustum and the instance range: an off-screen anchor can still have a visible trail.
+   The test is conservative (an AABB): it may keep a trail slightly behind the camera, it never drops a visible one
+   (the opposite of the 0.15 cube-around-sphere mistake is not possible here because the bounds are the geometry).
+7. **No new packet.** See [Networking](#networking-and-synchronization). The `end_effect` packet is shared by stops,
+   natural ends, anchor removal and range exits, so the client classifies each end instead of clearing blindly.
+8. **No compute shaders, GPU simulation or new dependencies.** CPU meshing measured at ~0.19 µs per segment
+   (container CPU) is well within budget at the caps below.
+9. **Not a material engine.** One core shader (`calamidade_awakening:trail`): texture × vertex color, edge softness,
+   intensity, the game's fog, three blend modes. Custom looks come from the addon's PNG (including premultiplied
+   textures), gradients, curves and sprite sheets.
+
+### API
+
+All types are in `dev.calamidade_awakening.api.v1`. Exact signatures: [docs/ai/API-REFERENCIA.md](ai/API-REFERENCIA.md).
+
+#### Registration
+
+```java
+Effects.register(ID, definition);
+Effects.timeline(ID, timeline);            // when trails read phases, tracks or markers
+Effects.trails(ID, trail1, trail2, ...);   // 1..8 trails per effect, once
+```
+
+Common side (mod constructor). Validation errors are `IllegalArgumentException` with the reason (unknown track,
+phase or marker; width on a sweep; out-of-range values; texture not `ns:path.png`).
+
+#### Coordinate spaces and anchors
+
+- **History (motion, sweep, blade) is world space.** A moving entity does not drag its old trail; a teleport starts a
+  new strip.
+- **Points** resolve like beam ends: `Point.center`/`facing` (instance center, turned by the `Placement`),
+  `Point.world`, `Point.anchor`/`anchorEye`/`anchorAim` (the followed entity), `Point.caster*`, and
+  `Point.socket(name, right, up, forward)` (a rig anchor).
+- **Procedural functions are in the instance frame** (x left, y up, z forward, blocks): `Trail.Motion` (head offset
+  of a motion trail, base of a sweep), `Builder.tipMotion` (sweep tip), `Trail.Path` (ribbon points), `Builder.axis`.
+- **Track offsets** `OFFSET_X/Y/Z` move a motion head in the instance frame.
+
+#### Sampling
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `lifetime(ticks)` | 10 | a sample lives this long (1..200) |
+| `maxSamples(n)` | 64 | ring capacity (4..256); the oldest go first when full |
+| `sampling(minDistance, interval)` | 0.12, 1 | commit after moving `minDistance` blocks, and at least every `interval` ticks while moving (0 = distance only) |
+| `adaptive(degrees)` | 6 | a turn above this commits early (corners are kept), 0 = off |
+| `breakOn(distance, speed)` | 12, 16 | a jump longer than `distance` in one frame, or faster than `speed` blocks per tick, starts a new strip |
+| `smoothing(n)` | 3 | at most n centripetal Catmull-Rom subdivisions on curved segments (none on straight ones) |
+| `segments(n)` | 48 | paths only: evaluation density |
+
+Motion and blade functions are sampled at exact sub-steps between frames (up to 8, every ¼ tick), so orbits and
+procedural swings keep their shape at low frame rates. Entity points are sampled once per frame and smoothed.
+
+#### Trail age, width and color
+
+Every point has a **normalized age** 0..1 — history: `(now − sampleTime) / lifetime` (0 = live head, 1 = where the
+tail ends; the tail is interpolated exactly at age 1, so it recedes smoothly); paths: position inside the visible
+span (0 at `HEAD`, 1 at `HEAD − LENGTH`). Time is the game clock with the partial tick: lifetime and decay do not
+depend on the frame rate.
+
+- `width(blocks)` × `widthCurve(Curve)` (or `taper(head, tail)`) × the `WIDTH` track. Sweeps take their span from the
+  two points; `widthCurve` scales it about `pivot(0..1)` (0 base, 1 tip), so the reach never changes unless asked.
+- `color(argb)` or `gradient(argb...)` (1..8 stops head → tail) × `edgeColors(a, b)` (left/right, base/tip) ×
+  `colorRamp(...)` read by the `COLOR` track.
+- `alpha(Curve)` (default linear 1 → 0) or `fade(in, out)`, × the `ALPHA` track × `weightPhase` × `WEIGHT`.
+- `intensity(0..8)` brightens (`INTENSITY` track). The framebuffer is **not HDR**: above 1, additive trails saturate
+  toward white; there is no tone mapping of trails.
+- `Curve`: `constant`, `linear`, `smooth`, `points(...)`, `smoothPoints(...)`, `taper(head, tail)`.
+
+#### Texture mapping
+
+- `texture("ns:textures/trails/x.png")` from any resource pack; one PNG serves every profile. Without a texture, the
+  engine's soft ribbon (`calamidade_awakening:textures/trail/soft.png`). A missing PNG falls back to it and is logged
+  once. Smooth filtering by default, `pixelated()` for nearest texels.
+- U runs along the trail (head → tail), V across it (left → right).
+- `mapping(STRETCH)` (default): the texture spans the trail once. `REPEAT`: repeats every `width / uScale` blocks,
+  anchored to the world (the pattern stays where it was emitted). `REPEAT_FROM_HEAD`: repeats, anchored to the head.
+- `uvScale(u, v)`, `uvOffset(u, v)`, `uvScroll(perSecond)`, the `U_OFFSET` track.
+- Sprite sheets: `frames(count, fps)` with frames **stacked vertically** (so U can still repeat), or the `FRAME` track.
+- `softness(0..1)` fades the edges across the width in the shader (no extra texture needed).
+
+#### Composition
+
+| Blend | GL | Use |
+|---|---|---|
+| `ADDITIVE` (default) | `SRC_ALPHA, ONE` | energy, fire, lightning; order independent |
+| `ALPHA` | `SRC_ALPHA, ONE_MINUS_SRC_ALPHA` | ink, smoke, dark slashes |
+| `PREMULTIPLIED` | `ONE, ONE_MINUS_SRC_ALPHA` | one texture that both covers (alpha 1, dark) and glows (alpha 0, bright) |
+
+Trails respect world depth (depth test on, depth writes off, two-sided). `throughWalls()` is an explicit opt-in.
+Covering blends are drawn first (far to near inside a state group), then additive ones. Fog follows the game's
+terrain fog: alpha trails blend toward the fog color, additive and premultiplied ones fade out.
+
+**Extension point.** The look is driven by data (PNG, gradients, curves, blends, sheets). A custom shader per trail is
+not part of phase 1: the shared core shader is what keeps every trail in one batch. Addons that need their own
+material can still draw with `AddonLayers.world` or a post pass; a material hook is a candidate for the Advanced Beam
+phase, where the same need appears.
+
+#### Timeline integration, release and cancellation
+
+| What | How | Behavior |
+|---|---|---|
+| Emit during a phase | `emitPhase("swing")` | samples only while the phase has weight |
+| Emit while a track says so | `track(Param.EMIT, "emit")` | above 0.5 emits |
+| Stop emitting | phase or track ends | the history stays and decays by age |
+| Animate | `track(Param.WIDTH | ALPHA | INTENSITY | COLOR | HEAD | LENGTH | U_OFFSET | FRAME | OFFSET_* | WEIGHT, "track")` | clamped to the parameter range |
+| Clear instantly | `clearAt("marker")` | the history is cleared when the local age crosses the marker |
+| Natural end, `Handle.release()` | the instance ends | emission stops; histories fade over their lifetime (orphans, bounded to 128 instances) |
+| `Handle.stop()` (a cut) | `onStop(CLEAR)` default / `onStop(FADE)` | cleared at once / left to fade |
+| Anchor entity removed (projectile hit, boss death) | — | emission stops, history fades, never stretched to anything |
+| Replaced (a new instance of the same effect) | — | independent histories; the old one follows its own end |
+| Level / dimension change, logout, `trails` option off | — | every trail cleared |
+
+Example: a sword trail emits in `swing` (start of the swing), stops after the impact, and its remaining geometry
+disappears naturally over `lifetime` ticks.
+
+#### Rig anchors and bosses
+
+`Point.socket(name, ...)` uses the pose captured on this client this frame (`AnchorCapture.capture` in the
+renderer, as GeckoLib renderers do from a bone matrix), then a provider, a carried capture, then the static
+`RigAnchors` spec. **Server-side animated bone poses do not exist**: the server only has `RigAnchors.approximate`
+(static spec), and hit detection, damage and collision remain the addon's server code. Trails are purely visual: there
+is no client-authoritative damage. GeckoLib stays optional; the lab tests the generic mechanism with a vanilla model
+part (an armor stand arm), not GeckoLib.
+
+#### Networking and synchronization
+
+No vertex, sample or history is sent. Each client rebuilds history from the synchronized instance (`event_v2`) and
+the movement it observes (entity interpolation, captured poses, the deterministic instance clock for procedural
+motion). Consequences:
+
+- **Late joiners / entering range / tracking changes:** history starts when the client starts observing; nothing is
+  fabricated. Procedural ribbons and blades are deterministic from the clock, so they match immediately.
+- **Packet delay:** trails follow whatever the client sees (the same as every visual).
+- **Dimension change:** everything is cleared.
+- **`end_effect` classification:** a natural end (timeline at its end), an anchor gone (checked one frame later, so
+  the entity removal can arrive) or a player out of range fade; any other end is a cut (`StopMode`).
+- **Boss removal / orphan cleanup / `live_v1` reconciliation:** unchanged on the server; on the client they go
+  through the same classification.
+
+Guarantee: every client shows the same procedural trails at the same instance time; history trails of entities are
+consistent with what each client sees of the entity, not bit-identical between clients.
+
+#### Threads and sides
+
+Registration: common side, mod construction. `Trail.Motion` / `Trail.Path` functions run on the **client render
+thread**, several times per frame: keep them pure, allocation free and fast. The server never evaluates trails.
+
+#### Performance implications
+
+Opt-in: with no trail resident, `TrailFrame.render` returns after one pass over the resident instances — no buffer,
+upload, bind or draw (`testTrailsGame` "idle"). Cost scales with segments (CPU meshing ~0.19 µs/segment here, 112
+bytes per segment uploaded) and with state runs (one draw call each). Use few textures per scene, one blend per look,
+and `DECORATIVE` for secondary trails.
+
+### Examples
+
+Every example below is a real file of the VFX Sample, compiled with the sample and checked against this chapter by
+`./gradlew checkRecipes`; `/vfxsample trail example <projectile|ribbon|timeline|weapon>` runs them.
+
+#### 1. A simple projectile trail
+
+<!-- arquivo: examples/vfx-sample/src/main/java/example/vfxsample/trails/examples/ProjectileTrail.java -->
+```java
+package example.vfxsample.trails.examples;
+
+import dev.calamidade_awakening.api.v1.Effects;
+import dev.calamidade_awakening.api.v1.Point;
+import dev.calamidade_awakening.api.v1.Trail;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.projectile.Snowball;
+import net.minecraft.world.phys.Vec3;
+
+/** Example 1 (0.16.0): the simplest projectile trail. One call to register, one to follow the projectile. */
+public final class ProjectileTrail {
+    private ProjectileTrail() {}
+
+    public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("vfxsample", "example_projectile_trail");
+
+    /** Common mod constructor. */
+    public static void register() {
+        Effects.register(ID, new Effects.Definition(60, 2, 0xffffffff, Effects.Shape.NONE, Effects.Material.NONE, null, null));
+        // History of the projectile's position (world space), 12 ticks long, white head fading to blue.
+        Effects.trails(ID, Trail.motion(Point.anchor(0, 0, 0)).width(.3f).lifetime(12).taper(0, 1)
+            .gradient(0xffffffff, 0xff60b0ff, 0x002060ff).build());
+    }
+
+    /** Server: throws a snowball and attaches the trail to it. */
+    public static boolean throwFrom(ServerPlayer player) {
+        Snowball ball = new Snowball(player.serverLevel(), player);
+        ball.shootFromRotation(player, player.getXRot(), player.getYRot(), 0, 1.6f, 0);
+        player.serverLevel().addFreshEntity(ball);
+        return Effects.follow(ID, ball, Vec3.ZERO).isPresent();
+    }
+}
+```
+
+#### 2. A dual-anchor weapon trail
+
+<!-- arquivo: examples/vfx-sample/src/main/java/example/vfxsample/trails/examples/WeaponTrail.java -->
+```java
+package example.vfxsample.trails.examples;
+
+import dev.calamidade_awakening.api.v1.Effects;
+import dev.calamidade_awakening.api.v1.Light;
+import dev.calamidade_awakening.api.v1.Point;
+import dev.calamidade_awakening.api.v1.RigAnchors;
+import dev.calamidade_awakening.api.v1.Trail;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Example 2 (0.16.0): a dual-anchor weapon trail. Two rig sockets ("blade_base", "blade_tip") are resolved every frame;
+ * consecutive pairs form the surface the blade really swept. The client pose comes from {@link RigIntegration}
+ * (AnchorCapture in a render layer, iron golem arms); without a capture the engine uses the static spec below (it
+ * follows the body).
+ */
+public final class WeaponTrail {
+    private WeaponTrail() {}
+
+    public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("vfxsample", "example_weapon_trail");
+    public static final String BASE = "blade_base", TIP = "blade_tip";
+
+    /** Common mod constructor. */
+    public static void register() {
+        // Static fallback (also what server-side approximations use): right hand and a point ahead of it.
+        RigAnchors.define(EntityType.IRON_GOLEM, BASE, RigAnchors.Spec.body(.8, 1.0, .2));
+        RigAnchors.define(EntityType.IRON_GOLEM, TIP, RigAnchors.Spec.body(.8, 1.0, 1.4));
+        Effects.register(ID, new Effects.Definition(200, 3, 0xffffffff, Effects.Shape.NONE, Effects.Material.NONE, null, null));
+        Effects.trails(ID, Trail.sweep(Point.socket(BASE, 0, 0, 0), Point.socket(TIP, 0, 0, 0))
+            .lifetime(8).smoothing(4).gradient(0xffffffff, 0xffffc070, 0x00ff4000).build());
+        Effects.lights(ID, Light.point(Point.socket(TIP, 0, 0, 0)).color(0xffffa040).intensity(1).radius(4).build());
+    }
+
+    /** Server: the trail follows the mob for 10 seconds. */
+    public static boolean start(LivingEntity mob) { return Effects.follow(ID, mob, Vec3.ZERO).isPresent(); }
+}
+```
+
+#### 3. Procedural ribbons
+
+<!-- arquivo: examples/vfx-sample/src/main/java/example/vfxsample/trails/examples/RibbonPath.java -->
+```java
+package example.vfxsample.trails.examples;
+
+import dev.calamidade_awakening.api.v1.Effects;
+import dev.calamidade_awakening.api.v1.Placement;
+import dev.calamidade_awakening.api.v1.Point;
+import dev.calamidade_awakening.api.v1.Timeline;
+import dev.calamidade_awakening.api.v1.Timeline.Easing;
+import dev.calamidade_awakening.api.v1.Trail;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
+
+/**
+ * Example 3 (0.16.0): procedural ribbons. A curved slash revealed along an arc by the HEAD track (no entity travels
+ * along it), and a custom path function: an energy arc between two hands, bulging upward.
+ */
+public final class RibbonPath {
+    private RibbonPath() {}
+
+    public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("vfxsample", "example_ribbon_path");
+
+    /** Common mod constructor. */
+    public static void register() {
+        Effects.register(ID, new Effects.Definition(30, 4, 0xffffffff, Effects.Shape.NONE, Effects.Material.NONE, null, null));
+        Effects.timeline(ID, Timeline.builder(30).track("head", keyframe(0, 0f), keyframe(8, 1.5f, Easing.EASE_OUT)).build());
+        Effects.trails(ID,
+            // Instance frame: x left, y up, z forward. A 160-degree arc 3 blocks around the caster, at chest height.
+            Trail.path(Point.center(0, 1.2, 0), Trail.Paths.arc(3, 80, -160)).facing(Trail.Facing.AXIS)
+                .width(.8f).span(0, .5f).track(Trail.Param.HEAD, "head").gradient(0xffffffff, 0xffa0e0ff, 0x002080ff).build(),
+            Trail.path(Point.center(0, 1.2, 0), (s, t, out) -> {
+                out[0] = -1.5 + 3 * s;                      // from the right hand to the left hand
+                out[1] = Math.sin(s * Math.PI) * .8;        // bulging upward
+                out[2] = .6 + .1 * Math.sin(t.localAge() * .8 + s * 9);
+            }).segments(32).width(.15f).color(0xffd0a0ff).alpha(Trail.Curve.constant(1)).build());
+    }
+
+    /** Server: in front of the player, turned with their look. */
+    public static boolean start(ServerPlayer player) {
+        return Effects.start(ID, player.serverLevel(), Placement.at(player.position(), player.getYRot(), 0).withCaster(player)).isPresent();
+    }
+}
+```
+
+#### 4. A Timeline-controlled trail
+
+<!-- arquivo: examples/vfx-sample/src/main/java/example/vfxsample/trails/examples/TimelineTrail.java -->
+```java
+package example.vfxsample.trails.examples;
+
+import dev.calamidade_awakening.api.v1.Effects;
+import dev.calamidade_awakening.api.v1.Placement;
+import dev.calamidade_awakening.api.v1.Point;
+import dev.calamidade_awakening.api.v1.Timeline;
+import dev.calamidade_awakening.api.v1.Timeline.Easing;
+import dev.calamidade_awakening.api.v1.Trail;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
+
+/**
+ * Example 4 (0.16.0): a trail controlled by the timeline. Emission only in the "swing" phase, then the remaining
+ * history fades by itself; width, opacity and color animate with tracks; "reset" clears the history instantly. The
+ * blade is procedural ({@link Trail#blade}), so the arc is exactly in sync with the phases (the damage cue would use
+ * the same "impact" marker on the server).
+ */
+public final class TimelineTrail {
+    private TimelineTrail() {}
+
+    public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("vfxsample", "example_timeline_trail");
+
+    static final Timeline TIMELINE = Timeline.builder(60)
+        .phase("swing", 10, 18, 0, 1)
+        .track("angle", keyframe(0, 140f), keyframe(10, 150f), keyframe(18, -40f, Easing.EASE_OUT), keyframe(60, -40f))
+        .track("width", keyframe(10, .6f), keyframe(14, 1.2f, Easing.EASE_OUT), keyframe(18, 1f))
+        .track("heat", keyframe(10, 0f), keyframe(18, 1f))
+        .marker("impact", 16)
+        .marker("reset", 50)
+        .build();
+
+    /** Common mod constructor. */
+    public static void register() {
+        Effects.register(ID, new Effects.Definition(60, 4, 0xffffffff, Effects.Shape.NONE, Effects.Material.NONE, null, null));
+        Effects.timeline(ID, TIMELINE);
+        Trail.Motion base = blade(.4), tip = blade(2.8);
+        Effects.trails(ID, Trail.blade(Point.center(), base, tip).lifetime(20).emitPhase("swing").clearAt("reset")
+            .track(Trail.Param.WIDTH, "width").track(Trail.Param.COLOR, "heat")
+            .colorRamp(0xff80c0ff, 0xffffffff, 0xffff8040).fade(0, .8f).build());
+    }
+
+    /** A point at {@code distance} along a blade whose angle (degrees) comes from the "angle" track. */
+    static Trail.Motion blade(double distance) {
+        return (t, out) -> {
+            double a = Math.toRadians(t.value("angle"));
+            out[0] = distance * Math.cos(a);
+            out[1] = 1.4 + distance * Math.sin(a) * .8;
+            out[2] = .5 + distance * Math.sin(a) * .6;
+        };
+    }
+
+    /** Server. */
+    public static boolean start(ServerPlayer player) {
+        return Effects.start(ID, player.serverLevel(), Placement.at(player.position(), player.getYRot(), 0).withCaster(player)).isPresent();
+    }
+}
+```
+
+#### 5. GeckoLib-compatible rig integration (generic capture)
+
+<!-- arquivo: examples/vfx-sample/src/main/java/example/vfxsample/trails/examples/RigIntegration.java -->
+```java
+package example.vfxsample.trails.examples;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import dev.calamidade_awakening.api.v1.client.AnchorCapture;
+import net.minecraft.client.model.IronGolemModel;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.IronGolem;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+
+/**
+ * Example 5 (0.16.0), client only: feeding a trail with the real animated pose of a rig. The renderer reports where it
+ * drew the hand and the blade tip this frame with {@link AnchorCapture#capture}; {@link WeaponTrail}'s sockets then
+ * follow the actual animation (vanilla iron golem arms here, which swing as it walks and attacks).
+ *
+ * <p>GeckoLib is optional and not a dependency: in a GeoEntityRenderer, do the same in the bone callback of the
+ * weapon bone (after the bone's transforms are applied to the PoseStack), calling
+ * {@code AnchorCapture.capture(entity, "blade_tip", poseStack.last().pose())} for each socket, guarded by
+ * {@code AnchorCapture.wanted(entity, name)}. The pose is visual only; damage uses server data
+ * ({@code RigAnchors.approximate}).
+ */
+public final class RigIntegration {
+    private RigIntegration() {}
+
+    /** EntityRenderersEvent.AddLayers (client mod bus). */
+    @SuppressWarnings("unchecked")
+    public static void layers(EntityRenderersEvent.AddLayers event) {
+        var renderer = event.getRenderer(EntityType.IRON_GOLEM);
+        if (renderer instanceof LivingEntityRenderer<?, ?> living)
+            ((LivingEntityRenderer<IronGolem, IronGolemModel<IronGolem>>) living)
+                .addLayer(new Sockets((LivingEntityRenderer<IronGolem, IronGolemModel<IronGolem>>) living));
+    }
+
+    /** Draws nothing: captures the hand (blade base) and a point one block ahead of it (blade tip). */
+    static final class Sockets extends RenderLayer<IronGolem, IronGolemModel<IronGolem>> {
+        Sockets(LivingEntityRenderer<IronGolem, IronGolemModel<IronGolem>> parent) { super(parent); }
+
+        @Override
+        public void render(PoseStack pose, MultiBufferSource buffers, int light, IronGolem golem, float limbSwing,
+                           float limbAmount, float partial, float age, float headYaw, float headPitch) {
+            boolean base = AnchorCapture.wanted(golem, WeaponTrail.BASE), tip = AnchorCapture.wanted(golem, WeaponTrail.TIP);
+            if (!base && !tip) return;
+            pose.pushPose();
+            var root = getParentModel().root();
+            root.translateAndRotate(pose);
+            root.getChild("right_arm").translateAndRotate(pose);
+            pose.translate(0, 26 / 16f, 0);                        // model units: down the arm to the fist
+            if (base) AnchorCapture.capture(golem, WeaponTrail.BASE, pose.last().pose());
+            pose.translate(0, 0, -1.2f);                           // a blade 1.2 blocks ahead of the fist
+            if (tip) AnchorCapture.capture(golem, WeaponTrail.TIP, pose.last().pose());
+            pose.popPose();
+        }
+    }
+}
+```
+
+#### 6. A combined boss effect with trails and lights
+
+<!-- arquivo: examples/vfx-sample/src/main/java/example/vfxsample/trails/examples/BossCleave.java -->
+```java
+package example.vfxsample.trails.examples;
+
+import dev.calamidade_awakening.api.v1.Effects;
+import dev.calamidade_awakening.api.v1.Light;
+import dev.calamidade_awakening.api.v1.Point;
+import dev.calamidade_awakening.api.v1.Timeline;
+import dev.calamidade_awakening.api.v1.Trail;
+import net.minecraft.resources.ResourceLocation;
+import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
+
+/**
+ * Example 6 (0.16.0): a boss attack combining trails and lights. Use it as a phase's enter effect
+ * ({@code Boss.builder(...).phase("rage", p -> p.enter(BossCleave.ID))}) or start it with {@code Effects.follow(boss, ...)}:
+ * the trails follow the boss's weapon sockets, a CRITICAL light marks the danger area on the ground before the hit, and
+ * a decorative ember trail drops first under budget pressure. Damage stays in a server cue on "impact".
+ */
+public final class BossCleave {
+    private BossCleave() {}
+
+    public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("vfxsample", "example_boss_cleave");
+
+    /** Common mod constructor (after the boss's rig anchors are defined, see {@link WeaponTrail}). */
+    public static void register() {
+        Effects.register(ID, new Effects.Definition(50, 6, 0xffff3020, Effects.Shape.NONE, Effects.Material.NONE, null, null)
+            .withPriority(Effects.Priority.HERO));
+        Effects.timeline(ID, Timeline.builder(50).phase("telegraph", 0, 22, 4, 2).phase("cleave", 22, 30, 0, 2)
+            .track("danger", keyframe(0, 0f), keyframe(20, 1f), keyframe(24, 0f)).marker("impact", 27).build());
+        Point base = Point.socket(WeaponTrail.BASE, 0, 0, 0), tip = Point.socket(WeaponTrail.TIP, 0, 0, 0);
+        Effects.trails(ID,
+            Trail.sweep(base, tip).lifetime(12).emitPhase("cleave").priority(Light.Priority.IMPORTANT)
+                .gradient(0xffffffff, 0xffff6030, 0x00800000).intensity(1.8f).build(),
+            Trail.motion(tip).width(.25f).lifetime(30).emitPhase("cleave").priority(Light.Priority.DECORATIVE)
+                .gradient(0xffffa040, 0x00ff2000).build());
+        Effects.lights(ID,
+            Light.disc(Point.facing(0, 0, 3), 3).color(0xffff2010).intensity(1.5f).priority(Light.Priority.CRITICAL)
+                .track(Light.Param.WEIGHT, "danger").build(),
+            Light.point(tip).color(0xffff7030).intensity(2).radius(6).weightPhase("cleave").build());
+    }
+}
+```
+
+### Budgets and quality
+
+Trail limits are their own (`TrailBudget.Limits`), selected by the profile in use (AUTO included) and scaled by the
+client option `quality.trailDetail` (25..200 %, default 100). Absolute maxima: 256 trails, 32 768 segments, 96 draw
+calls.
+
+| Profile | Trails drawn | Segments | Draw calls | Max subdivisions | Simplify angle | CPU ceiling | Vertex buffer at cap |
+|---|---|---|---|---|---|---|---|
+| LOW | 64 | 2 500 | 16 | 1 | 6° | 1.0 ms | 273 KiB |
+| BALANCED | 128 | 6 000 | 32 | 2 | 3° | 1.5 ms | 656 KiB |
+| HIGH | 192 | 12 000 | 48 | 3 | 1.5° | 2.5 ms | 1.3 MiB |
+| ULTRA | 256 | 18 000 | 64 | 4 | 0.75° | 3.0 ms | 1.9 MiB |
+
+Per trail: ≤ 256 samples (~16 KiB), ≤ 2 048 polyline points after subdivision. Per instance: ≤ 8 trails. Orphans
+(fading after the instance ended): ≤ 128 instances.
+
+**How the defaults were derived.** Measured mesher cost ~0.19 µs per segment (`testTrails` MEASURE, container CPU)
+plus ~0.1 µs per segment for the buffer writes; the CPU ceilings of 1–3 ms therefore hold ~3 000–10 000 segments
+on this CPU and about twice that on a desktop CPU. A busy combat scene in the lab (sword + projectile + integration)
+uses 100–300 segments; the stress scene (192 trails) uses 3 000–7 000. Trail **counts** are generous because a trail
+costs its segments, not a draw call (runs are shared); the count cap protects the sampling cost of resident trails.
+The light budgets were not copied.
+
+**Coverage first — degradation order** (`TrailBudget.allocate`), applied to the lowest priority, farthest trails
+first: (1) fewer subdivisions; (2) no subdivision, straight runs simplified (corners and discontinuities kept);
+(3) stronger simplification — the retained history is not shortened, the reach and shape stay; (4) only then
+DECORATIVE trails are dropped, then NORMAL ones. IMPORTANT and CRITICAL trails are never dropped by the segment budget.
+Above the profile's trail **count** cap, the lowest-priority, farthest trails are not drawn (counted as rejected).
+A level rises at once and falls only after 30 calm frames (no oscillation); a CPU governor raises a floor level
+while the preparation time stays above the profile ceiling for 10 frames and lowers it after 120 calm frames.
+Texture animation costs nothing extra (UVs on the CPU), so it is never degraded.
+
+### F7 page 4: trails
+
+F7 now has four pages; the fourth shows: resident, rendered, culled, simplified, rejected by budget, orphans fading;
+ended naturally (total), rejected (total), cleared by stops, cleared at markers; samples, segments, vertices, draw
+calls, textures; buffer KiB, uploads (frame and total), CPU preparation time and the limits in use. With no trail:
+"Trails: none resident (no cost)".
+
+### Trail Laboratory
+
+`/vfxsample trail <demo>` (VFX Sample 1.15.0, `example.vfxsample.trails.TrailLab`); scenes start 8 blocks ahead of
+the player, facing them.
+
+| Command | Shows |
+|---|---|
+| `sword` | swept surface between two sockets captured every frame from a **real animated model part** (armor stand right arm, server-animated pose, 1.8 scale), with a light on the tip. Generic capture mechanism, **not GeckoLib** |
+| `projectile` | fire (additive, scrolling) and smoke (alpha, repeat) trails and a light following a real arrow |
+| `dash` | **simulated** anchor: a procedural zig-zag dash with an electric 4-frame sprite sheet |
+| `spiral` | two procedural helices revealed by the `HEAD` track, rotation-minimizing frame, scrolling runes |
+| `orbit` | three orbiting motion trails (exact sub-steps) and a procedural band |
+| `textured` | repeat-mapped runes with UV scrolling and a gradient, plus a premultiplied slash |
+| `fade` | ink style: emits 0–40 and 70–110 ticks, decays in between, cleared instantly at tick 95 (`clearAt`) |
+| `discontinuity` | an anchor that teleports 7 blocks every second: no ribbon joins the positions |
+| `integration` | a timeline-driven procedural blade (ink + energy), a CRITICAL light cookie and a beam at the impact |
+| `stress <4..192> [spread|clustered]` | 4 trails per instance (script source, so the player's limits are untouched) |
+| `example <projectile|ribbon|timeline|weapon>` | the compiled usage examples |
+| `stop` | ends the scenes and removes the armor stands |
+
+Textures are original and generated by `python3 scripts/make_trail_textures.py` (byte-identical): `ink.png`,
+`fire.png`, `electric.png` (4-frame sheet), `runes.png`, `slash.png` (premultiplied), and the engine's `soft.png`.
+
+| | |
+|---|---|
+| ![sword](trail-previews/sword.jpg) sword (captured rig) | ![projectile](trail-previews/projectile.jpg) projectile |
+| ![spiral](trail-previews/spiral.jpg) spiral | ![orbit](trail-previews/orbit.jpg) orbit |
+| ![textured](trail-previews/textured.jpg) textured | ![discontinuity](trail-previews/discontinuity.jpg) discontinuity |
+| ![fade](trail-previews/fade-emitting.jpg) fade, emitting (ink) | ![fade](trail-previews/fade-decaying.jpg) fade, decaying |
+| ![integration](trail-previews/integration.jpg) integration | ![dash](trail-previews/dash.jpg) dash (simulated anchor) |
+
+Quality profiles, same scene (stress 192, spread; llvmpipe):
+
+![profiles](trail-previews/profiles-stress.jpg)
+
+### Validation
+
+| Check | Command | Result (this branch) |
+|---|---|---|
+| Pure trail tests: geometry (straight, curved, rapid rotation, dual-anchor reconstruction, repeated points, zero-length segments, orientation, UV continuity, width and taper, finite output), sampling (frame-rate-independent lifetime, high speed, adaptive density, history limits, teleports, tick/frame-rate stability), life cycle, budget, mesher cost | `./gradlew testTrails` (also in `checkBudget`) | 828 checks pass |
+| In game, one client launch with the lab | `xvfb-run -a ./gradlew testTrailsGame` | 60 checks pass |
+| Build regressions: API compatibility, API docs, shaders (the trail core shader with the game's `fog.glsl`), recipes, version | `./gradlew build` | green |
+| Server and Terrain API regression | `./gradlew testGame` | 82 checks pass |
+| End-of-instance life cycle | `xvfb-run -a ./gradlew testOrphans` | 10 checks pass |
+| Light Engine compatibility | `xvfb-run -a ./gradlew testLight` | 17 checks pass |
+
+Software rendering (Mesa llvmpipe) proves correctness and trends only; no GPU performance is claimed.
+
+### Performance observations
+
+Measured on llvmpipe in a container (frame times are dominated by software rasterization; use them as trends):
+
+- Idle: zero uploads, zero draw calls, zero resident trails.
+- Single demos: 13–285 segments, 1–3 draw calls, 0.1–0.4 ms CPU preparation.
+- Stress, 192 trails in 48 instances: 1 draw call (one texture), ~820 (LOW) to ~7 600 (ULTRA) segments; CPU
+  preparation 0.8–2.9 ms. LOW and BALANCED draw 64 and 128 of the 192 (their count caps keep the highest-priority,
+  nearest trails); HIGH and ULTRA draw all 192. On this slow CPU the governor keeps the drawn trails simplified at
+  every profile rather than removing more of them.
+- Mesher: ~0.19 µs per segment; history: 16 KiB per 256-sample emitter; ULTRA buffer at cap: 1.9 MiB.
+
+### Physical GPU procedure (RTX 4060)
+
+Use the existing recording infrastructure (F7, `/calamidade_client record <s>` CSV, `docs/TESTE-REAL.md`):
+
+1. Build: `./gradlew dist` and `./gradlew -p examples/vfx-sample build`; install `calamidade_awakening-0.16.0.jar`,
+   `vfx-sample-1.15.0.jar` and RimuLib 1.3.0. 1920 × 1080, VSync off, render distance 12, flat creative world, night.
+2. Baseline: no effect, `/calamidade_client record 20` (idle cost must equal 0.15.0).
+3. For each profile (F8: LOW, BALANCED, HIGH, ULTRA), from the same spot and look:
+   `/vfxsample trail stress 192 spread`, wait 5 s, `/calamidade_client record 20`, F7 page 4 screenshot; repeat with
+   `clustered`; then `/vfxsample trail stop`.
+4. Combat scene: `/vfxsample trail sword`, `/vfxsample trail integration` (repeat every 4 s), `/vfxsample coverage arena`
+   together (trails + 192 lights), record 20 s per profile.
+5. Report p50/p95 frame time per profile, F7 trail CPU ms, segments, draw calls, and whether any trail flickered or
+   changed shape between profiles. Expected: no visible change of reach or shape; LOW simpler, never empty.
+
+### Known limitations
+
+- **Not HDR.** Brightness above 1 saturates; there is no bloom of trails unless an addon adds a post pass.
+- **Rig poses are client side.** Sockets use what the renderer captured; entities not rendered this frame use the
+  carried pose or the static spec. Server code never sees animated bone poses.
+- **History reflects what each client saw.** A client that joins late or regains an entity after tracking loss starts
+  a fresh history; pose updates at 20 Hz (like the armor stand arm) are smoothed, not reconstructed.
+- **Through walls is global per trail.** No partial occlusion effects (silhouettes) in phase 1.
+- **One shared shader.** No per-trail custom shader in phase 1 (see Extension point).
+- **Lights pass interaction.** The engine lights pass runs after world geometry and may tint the pixels behind a trail
+  (trails do not write depth); trails themselves are not lit.
+- **Translucency order** is per trail (far to near inside a state group), not per triangle; overlapping alpha trails of
+  different textures may sort imperfectly. Additive trails are order independent.
+- **The end classification** is a heuristic over the existing packet (natural end, anchor gone, out of range → fade).
+  A `Handle.stop()` issued in the last 3 ticks of an effect's timeline (non-sustained, or sustained and already
+  released) is treated as a natural end and fades.
+- **Physical GPU benchmarks of 0.16.0 are pending**; only llvmpipe trends were measured.
+
+### Future Combat VFX integration
+
+Reusable pieces already shaped by phase 1 needs (none extracted speculatively):
+
+| Need of a future phase | Phase 1 piece | Status |
+|---|---|---|
+| Dynamic geometry, batching, texture runs | `TrailFrame` buffer + run pattern (from `SkySprites`) | reusable as is for decals and particles; extract when phase 2 needs it |
+| Texture caching and animation (sheets, scrolling) | `TrailTextures` (game `TextureManager`), CPU UV animation | same |
+| Curves of a 0..1 parameter | `Trail.Curve` | public, usable by any API |
+| Priorities and coverage-first budgets with hysteresis | `TrailBudget` (levels, governor), `Light.Priority` | the pattern applies to particles and decals |
+| Life cycle (natural end vs cut, orphans) | `TrailFrame.stopped/classify` | the same classification will be needed by decals and particles |
+| Diagnostics | F7 pages | each phase adds a page |
+
+Not implemented: decals, surface FX, impact frames beyond the existing `Effects.Impact`, distortion, a particle
+engine, advanced beams. They remain phases 2–5.
+
+<a id="cap13"></a>
+
+## 13. Emission: shared emissive composition (0.16.1, experimental)
+
+Engine **0.16.1 Experimental** (hotfix part A on top of 0.16.0 Combat VFX phase 1), VFX Sample **1.15.1**, Minecraft
+1.21.1, NeoForge 21.1.267, RimuLib 1.3.0. Branch `claude/elegant-davinci-pe8a54`. Additive public API, no network
+change. Part B (celestial body removal and replacement) is separate and **not** part of this chapter.
+
+### 1. The problem and where it came from
+
+Trails, beams and lights were technically correct but often looked like flat colored geometry. The investigation found
+causes in the renderer itself, not only in the demonstration materials:
+
+| Where | What happened |
+|---|---|
+| `trail.fsh` (0.16.0) | `rgb = texture × vertexColor × intensity`, all in display (sRGB) space, then added. Above 1 each channel clipped on its own, so a saturated cyan `(0.33, 0.67, 1) × 3` became `(1, 1, 1)`: intensity bought white, not luminance. |
+| Trail vertices | Colors are 8-bit sRGB per vertex and interpolated in display space; a red→green gradient dips to a dark olive in the middle (the pure test measures a 50% luminance dip). |
+| Trail cross-section | One flat band with a soft edge (`smoothstep` on the edge distance): no core, no colored interior, no halo outside the geometry. |
+| `beams.fsh` | Fixed white core, `scene + light` then the 8-bit frame clips per channel; the only way to look brighter was to wash out. |
+| `lights.fsh` EMISSIVE | Light summed in display space, then the excess above white was always spilled into the other channels (`over × 0.5`): every strong projection turned white, and high intensity flattened the cookie's detail. |
+| RimuLib 1.3.0 | Its post chain ping-pongs in `RGBA16F` (values above 1 survive between passes) but the final composite writes the game's 8-bit frame. Its bloom is screen-wide (`ScreenFx.bloom`, prefilter by "light added by the passes"); it cannot select individual effects, and trails are drawn as world geometry before it, so they are part of the "original" image it compares against. |
+
+What did **not** cause it: the trail geometry, history, sampling and budgets (unchanged), and the quality profiles.
+
+### 2. Three separate concepts
+
+1. **Emissive appearance** — how the effect itself glows: the new `Emission` (this chapter). Drawn even when no light is
+   cast on the world.
+2. **Optical diffusion** — glow around bright things: the **analytic halo** of an `Emission` (always available, inside
+   the effect's own draw) and, for trails, the opt-in **shared selective bloom** (§6).
+3. **Illumination** of surrounding surfaces — only `Light` does it. An emissive trail never creates lights by itself;
+   lights stay a separate, budgeted choice (`Effects.lights`). No automatic light linking was added.
+
+### 3. API (actual signatures)
+
+```java
+public final class Emission {                       // dev.calamidade_awakening.api.v1
+    public static final float MAX_INTENSITY = 16f, MAX_SPREAD = 4f, MAX_BLOOM = 4f;
+    public static final int MAX_STOPS = 8;
+    public enum Falloff { SHARP, LINEAR, SMOOTH, GAUSSIAN, EXPONENTIAL, INVERSE_SQUARE }
+    public enum Mask { NONE, ALPHA, LUMINANCE, CHANNELS }
+    public enum Param { CORE_INTENSITY, CORE_WIDTH, HALO_INTENSITY, HALO_SPREAD, BODY, WHITE_HOT, BLOOM, OFFSET, GAIN, BACKDROP }
+    public record State(float coreIntensity, float coreWidth, float haloIntensity, float haloSpread, float body,
+                        float whiteHot, float bloom, float offset, float gain, float backdrop) {}
+
+    public static Builder builder();
+    public static Emission none();                 // body only: linear light + hue-preserving tone, nothing added
+    public static Builder neon(int argb);          // starting points, fully adjustable
+    public static Builder plasma(int argb);
+
+    public static final class Builder {
+        Builder core(int argb, float intensity);    // 0..16, linear light
+        Builder coreWidth(float fraction);          // 0..1 of the half-width
+        Builder coreFalloff(Falloff value);
+        Builder halo(int inner, int outer, float intensity, float spread);   // spread 0..4 half-widths past the edge
+        Builder haloFalloff(Falloff value);
+        Builder falloff(Falloff core, Falloff halo);
+        Builder body(float intensity);              // the host's own color, 0..16
+        Builder along(Trail.Curve curve);           // emission intensity head→tail / start→end (opacity independent)
+        Builder across(Trail.Curve curve);          // emission across: 0 left edge (sweep base) .. 1 right edge (tip)
+        Builder offset(float value);                // core moved across, -1..1
+        Builder gradient(int... argb);              // longitudinal tint of core and halo, 1..8 stops, linear light
+        Builder whiteHot(float amount);             // 0 hue preserving .. 1 overexposed
+        Builder backdrop(float amount);             // 0..1 darkening behind the body (trails, beams)
+        Builder bloom(float strength, float radius);// opt-in selective bloom (trails), 0..4, 0..1
+        Builder mask(Mask value);                   // what the trail texture controls
+        Builder track(Param param, String track);   // Timeline animation
+        Emission build();
+    }
+    // getters for every setting, sample(Timeline.Sampler), validate(Timeline), maxSpread(), blooms(),
+    // gradientLinear(t, out), and the color helpers toLinear(int), toDisplay(float), linear(int, float[]),
+    // linearRamp(int[], float, float[])
+}
+
+Trail.Builder emission(Emission value);   Trail.emission()      // null = the 0.16.0 path
+Beam.Builder  emission(Emission value);   Beam.emission()       // null = the 0.9 look
+Light.Builder emission(Emission value);   Light.emission()      // null = the 0.15 look
+```
+
+Every setter validates its range (`IllegalArgumentException` with the reason), like the rest of the API. Tracks are
+checked against the host effect's timeline by `Effects.trails/beams/lights` through the host's `validate`.
+
+#### Defaults and intent
+
+`Emission.builder().build()` and `Emission.none()` add nothing: body 1, no core, no halo, white-hot 0, no bloom, mask
+`ALPHA`. A white core is never imposed: `core(0xffffffff, …)` is a choice, `neon(argb)` uses a core of the same hue.
+Saturated, subtle, sharp, soft, asymmetric and non-emissive looks are all expressible; there is no fixed "neon" style.
+
+### 4. The composition model
+
+For a transverse coordinate `d` (0 on the core line, 1 at the visible edge of the shape, beyond for the outer halo),
+in **linear light**:
+
+```
+core  = coreColor × coreIntensity × falloff(d / coreWidth)
+halo  = mix(inner, outer, h) × haloIntensity × (d ≤ coreWidth ? 1 : falloff(h)),   h = (d − coreWidth) / (1 + spread − coreWidth)
+body  = hostColor × body                                    (inside the shape)
+light = (core + halo) × across(x) × along(t) × tint(t) + body
+```
+
+Falloffs all start at 1 and reach exactly 0 (`EmissionMath.falloff`, mirrored in GLSL); the pure tests check
+monotonicity and continuity (largest step per 1/1000 of the radius) and continuity of the whole profile across the core
+edge.
+
+**Tone (display).** Colors below 0.6 pass unchanged (the creator's exact colors at ordinary intensity). Brighter light
+is compressed by its **largest channel** with a Reinhard shoulder, so channel ratios — hue and saturation — are kept
+at any intensity (`(0, 0.5, 1) × 100` stays a pure azure). `whiteHot` then moves `w = whiteHot × (1 − e^(−1.5 × excess))`
+of the result toward neutral: 0 never washes out, 1 behaves like an overexposed camera. The shoulder keeps gradation at
+high energy (2× ≈ 0.91, 10× ≈ 0.98), so a hot core still reads brighter than its body. The result is converted to
+display with the exact sRGB transfer.
+
+**Intensities.** Core, halo and body intensities are linear energy. The host's own brightness (trail `intensity`, beam
+and light intensity and weight) multiplies core and halo linearly; the trail body keeps the 0.16.0 meaning of the trail
+intensity (a display brightness, applied as `intensity^2.2`). Practical rule: with an emission keep the host intensity
+near 1 and put the energy in the emission (a beam at intensity 4 *and* a core of 2.5 is ten times the energy and reads
+as a saturated flat band).
+
+**Backdrop.** Additive light can only brighten, so over a bright daytime sky any saturated color drifts toward white.
+`backdrop(0.2..0.5)` darkens what lies behind the body first; the outer halo never darkens.
+
+### 5. Trails
+
+* **Path selection.** A trail without an emission is meshed and drawn exactly as in 0.16.0 (same shader branch, same
+  blend). With an emission, each vertex carries its emission row and its normalized age in a new `UV2` attribute
+  (`TrailBudget.VERTEX_BYTES` 28 → 32), and the fragment shader reads the trail's row from a small `RGBA32F` texture
+  (`TrailEmission`, 41 texels per drawn emissive trail: parameters, linear colors × intensities, the across curve and two
+  16-entry tables — longitudinal tint × intensity and the body gradient in linear light). Rows are rebuilt every frame
+  (timeline tracks), the per-trail constant tables are cached. No trail gets its own draw call or shader.
+* **Halo geometry.** An outer halo widens the same quad by `1 + spread` around the center line (motion and path
+  ribbons) or past the tip only (sweeps: a halo past the hilt would cross the pivot and fold consecutive quads). The
+  shader maps the widened quad back to body coordinates, so the body, its texture (V is recomputed from the body
+  coordinate, frames included) and a sweep's real swept surface stay exactly where they were. Bounds and frustum
+  culling include the halo. LOW caps the spread at one half-width instead of dropping it.
+* **Blending.** Every emissive trail uses the premultiplied function (`ONE, ONE_MINUS_SRC_ALPHA`): an additive trail
+  writes alpha 0 (identical to additive light) or its backdrop; `ALPHA` and `PREMULTIPLIED` trails keep their covering
+  body (ink, smoke, dark energy) with core and halo added on top, so `across(Curve.points(1, .25f, 0, 0, 0, .25f, 1))`
+  gives a dark trail with luminous rims.
+* **Texture masks.** `ALPHA` (default): holes do not glow. `LUMINANCE`: bright texels glow. `CHANNELS`: red drives the
+  core, green the halo, blue the body (alpha = coverage); scrolling (`uvScroll`) or sprite sheets animate the luminous
+  regions (lab demo `mask`, texture generated by `scripts/make_emission_textures.py`).
+* **Longitudinal vs transverse.** The trail gradient is the body color along the lifetime; `Emission.gradient` tints
+  core and halo along it; `along` is the head-to-tail emission decay, independent of the opacity curve; `across` and
+  `offset` distribute emission across the width (asymmetric weapon sweeps).
+
+### 6. Selective bloom (trails)
+
+RimuLib 1.3.0 offers no per-effect render targets and its bloom is global, so the engine owns a small shared glow
+buffer (`EmissionGlow`):
+
+1. Only trails whose emission has `bloom > 0` contribute. Runs that contain at least one such trail are drawn a second
+   time into an `RGBA16F` buffer the size of the frame, with the frame's own depth attached read-only (the glow is
+   occluded exactly like the trail). Non-blooming rows discard there. Energy is tone-bounded before it spreads (a very
+   intense core blooms like a merely bright one), alpha carries luminance × radius.
+2. A 13-tap downsample chain (`emission_bloom_down`, one pass per mip level, each a quarter of the previous) builds a
+   stable, alias-free pyramid (a box `glGenerateMipmap` pulsed and lumped along moving lines; see §10).
+3. One full-screen composite (`emission_bloom`) reconstructs each level with a cubic B-spline, weights the levels
+   around the energy-weighted radius of the neighbourhood and adds the glow once (`ONE, ONE`).
+
+One buffer, one chain and one composite per frame whatever the number of glowing trails; no allocation before the first
+glowing trail; release after 600 idle frames, on resource reload and at logout. Levels per profile: LOW none (analytic
+halo only), BALANCED 4 (strength × 0.85), HIGH 5, ULTRA 6; × the screen-effects accessibility intensity.
+
+**What it is not:** this is genuinely selective, but it is not an HDR pipeline. The glow is computed in linear light and
+tone mapped before it is added to the game's 8-bit frame; beams use their analytic halo (they are already screen-space,
+distance-based glow), lights illuminate surfaces and never bloom.
+
+### 7. Beams
+
+`Beam.Builder.emission`: the beam keeps its widths (core width = core, halo width = visible edge), pulses, wave,
+noise, reveal and attached-to-viewer behavior. The emission gives the core its color and falloff, a colored body (the
+beam's halo color × `body`, smooth radial falloff), an inner-to-outer halo reaching `spread` past the halo width,
+longitudinal tint and intensity from start to end, `whiteHot` and `backdrop`. Emissive beams are summed separately and
+composed over the scene in linear light with the hue-preserving tone; pixels without emissive light are untouched.
+Emission core width, offset, across, mask and bloom do not apply to beams.
+
+### 8. Lights
+
+`Light.Builder.emission` is opt-in per light; the 0.15 Light Engine (five phases, budgets, tiles, atlases, coverage
+first, culling) is unchanged, and lights without an emission keep their exact path. The profile runs across the light:
+from the center of a spot or projector image to its edge, otherwise along the distance-gradient position. The body is the
+light's own color and distance gradient, linearized. **EMISSIVE** lights tone *color × attenuation* per light, then
+multiply by the cookie coverage, so the hue stays saturated, white appears only where `whiteHot` asks, and the cookie's
+detail survives any intensity; the emissive sum is then composed over the lit scene in linear light. **OVERRIDE** tones
+its target. ADD, SOFT and SUBTRACT keep their composition and only take the colored profile.
+
+Trade-off, measured in the preview and in game: where the 0.15 path made partial cookie strokes look bright by clipping
+them, the emissive path keeps them proportional to their coverage. The image keeps its detail; thin, low-coverage cookies
+read less bold at the same intensity (raise the cookie contrast or the intensity, which now stays meaningful up to 8).
+
+### 9. Quality, budgets and cost
+
+* Trail, light and beam budgets are **unchanged**. The vertex grows 4 bytes for every trail (the format is shared).
+* Emissive trails cost one data-texture row each (41 texels), a heavier fragment shader (about a dozen `texelFetch`)
+  and the halo's extra fill; blooming adds one draw per run that contains a blooming trail, one downsample chain and one
+  full-screen composite per frame.
+* Measured under llvmpipe (software rendering, 1280 × 720, trend only, not GPU performance), `testTrailsGame`:
+  64 non-emissive trails ~30 ms per frame; 64 emissive trails with bloom ~140 ms per frame, CPU preparation ~1–11 ms
+  (noisy: llvmpipe rasterizes on the same CPU). Per-pixel work dominates on a software rasterizer; physical GPU cost
+  is pending the maintainer's manual testing.
+* LOW keeps the composition and drops the bloom; BALANCED reduces the bloom before anything is removed.
+
+### 10. Rendering architecture decisions
+
+* **Shared GLSL, one source.** `shaders/include/calamidade_emission.glsl` (core shaders, `#moj_import`) and a
+  byte-identical `shaders/fx/calamidade_emission.glsl` (RimuLib passes, `#include`); `EmissionCheck` fails the build if
+  they differ, and `EmissionMath` mirrors the functions in Java for the pure tests.
+* **Rows, not uniforms or draw calls.** Per-trail styles live in a data texture indexed per vertex, so styles never break
+  batching.
+* **Selective bloom in the engine, not in RimuLib.** No dependency added; no pass per effect; idle cost zero.
+* **Lessons from the in-game run** (kept as regression checks): `BufferUploader.drawWithShader` resets `Sampler0..11`
+  from `RenderSystem`'s shader textures, so a texture set with `ShaderInstance.setSampler` before it is replaced (the
+  first run composited the block atlas over the screen); full-screen engine draws set `RenderSystem.setShaderTexture(0)`
+  and every bind goes through `GlStateManager`. `testTrailsGame` probes the night sky of every blooming capture.
+
+### 11. Laboratory and compiled examples
+
+`/vfxsample emission <demo>` (VFX Sample 1.15.1, `example.vfxsample.emission.EmissionLab`): comparison demos draw three
+identical copies of the same procedural geometry with the same timing — left the 0.16.0 path, center the emission,
+right bloom or a named variant — 9 blocks ahead of the player (12 for beams, cookies, combined and the examples).
+
+| Command | Shows |
+|---|---|
+| `neon`, `plasma`, `fire`, `dark` | saturated neon (no white), white-hot plasma, textured fire with a luminance mask, ink with a violet rim |
+| `sharp` | 0.16.0 / sharp blade / soft glow, same colors |
+| `gradients` | linear-light longitudinal gradient / plus a transverse gradient and an offset core |
+| `mask` | CHANNELS texture without emission / LUMINANCE on an animated sheet / scrolling CHANNELS + bloom |
+| `sweep` | procedural weapon sweep, asymmetric emission toward the tip |
+| `timeline` | emission tracks heating a neon into white-hot plasma (core, white-hot, spread, bloom) |
+| `beam` | 0.16.0 beam / saturated emissive beam / white-hot beam with backdrop |
+| `cookie` | 0.16.0 EMISSIVE projection ×4 / emission ×4 / emission ×8 |
+| `combined` | emissive sweep with bloom, emissive beam, independent environmental lights |
+| `example trail\|beam\|cookie` | the three compiled examples below |
+| `stress <count>` | `count` emissive trails with bloom (4 per instance) |
+| `list`, `stop` | |
+
+Day and night: `/time set day|night` (the in-game test captures both from the same place and look).
+
+Compiled examples (built with the sample, `examples/vfx-sample/src/main/java/example/vfxsample/emission/examples/`):
+
+```java
+// NeonTrail.java — a luminous trail without a custom shader
+public static final Emission NEON = Emission.builder()
+    .core(0xffff50d8, 3f).coreWidth(.35f)                 // saturated magenta core: no white imposed
+    .halo(0xffd040ff, 0xff5010c0, 1.2f, .9f)               // inner violet-pink to outer deep violet, 0.9 past the edge
+    .body(.6f)                                             // the trail's own gradient glows at 60%
+    .along(Trail.Curve.points(1, .6f, 0))                  // emission decays head to tail
+    .backdrop(.35f)                                        // keeps the hue over a bright sky
+    .bloom(.7f, .5f)                                       // shared selective bloom
+    .build();
+Effects.trails(ID, Trail.motion(Point.anchor(0, .2, 0)).width(.3f).lifetime(14).taper(0, 1)
+    .gradient(0xffff40d0, 0xffc030ff, 0x00600080).emission(NEON).build());
+
+// EmissiveBeam.java — saturated beam, white-hot only near its source
+Effects.beams(ID, Beam.builder(Point.center(0, 1, 0), Point.center(0, 14, 0)).width(.25f, 1.4f)
+    .color(0xffffffff, 0xff30ff80).intensity(1.4f).pulses(2, -1, 4)
+    .emission(Emission.builder().core(0xff90ffb0, 2.5f).coreFalloff(Emission.Falloff.GAUSSIAN)
+        .halo(0xff30ff80, 0xff006040, 1.1f, .6f).body(.5f)
+        .gradient(0xffffffff, 0xff80ffb0, 0xff20c080).along(Trail.Curve.points(1.6f, 1, .7f)).whiteHot(.35f).build())
+    .build());
+
+// NeonCookie.java — strong neon projection whose cookie keeps its detail
+Effects.lights(ID, Light.projector(Point.center(0, 6, 0), 5, 5).cookie("vfxsample:textures/lights/runas.png")
+    .color(0xff40e0ff).intensity(6).radius(10).blend(Light.Blend.EMISSIVE)
+    .emission(Emission.builder().core(0xff80f0ff, 1.5f).coreWidth(.3f)
+        .halo(0xff40e0ff, 0xff1030ff, .8f, .3f).whiteHot(.2f).build())
+    .build());
+```
+
+### 12. Before and after
+
+Same camera, same geometry, same timing, real game (llvmpipe), night | day; left column 0.16.0:
+[neon](emission-previews/ingame-neon.jpg), [plasma](emission-previews/ingame-plasma.jpg),
+[fire](emission-previews/ingame-fire.jpg), [dark](emission-previews/ingame-dark.jpg),
+[sharp](emission-previews/ingame-sharp.jpg), [gradients](emission-previews/ingame-gradients.jpg),
+[mask](emission-previews/ingame-mask.jpg), [sweep](emission-previews/ingame-sweep.jpg),
+[timeline](emission-previews/ingame-timeline.jpg), [beam](emission-previews/ingame-beam.jpg),
+[cookie](emission-previews/ingame-cookie.jpg), [combined](emission-previews/ingame-combined.jpg),
+[profiles LOW / BALANCED / ULTRA](emission-previews/ingame-profiles.jpg), [occlusion](emission-previews/ingame-occlusion.jpg),
+[stress 64](emission-previews/ingame-stress-64.jpg).
+
+WebGL (real shaders, synthetic scene, larger and sharper): [trail styles](emission-previews/webgl-trails-0161.jpg)
+(`node scripts/emission_preview.cjs`), [beams and cookies](emission-previews/webgl-beams-cookies-0161.jpg)
+(`node scripts/previa_passes.cjs emissao_feixes emissao_feixes_dia emissao_cookie emissao_cookie_dia`).
+
+### 13. Known limitations
+
+* Not an HDR pipeline: the frame stays 8-bit; additive light over a bright background still saturates (use `backdrop`).
+* Selective bloom is for trails only; beams rely on their analytic halo; lights never bloom.
+* The glow buffer is full resolution (8 bytes per pixel plus mips, ~9.4 MiB at 1280 × 720) while bloom is in use; it is
+  released after 600 idle frames.
+* Lights: the emission profile does not widen the light's mask (`spread` only stretches the halo color toward the edge);
+  partial cookie strokes are proportional to coverage (§8).
+* Emissive trails are about 4.5× the frame time of plain trails under llvmpipe with bloom on 64 trails; GPU cost and
+  final artistic approval are pending manual testing on physical hardware.
+* `Light.intensity` stays capped at 8 and `Trail.intensity` at 8; emission intensities go to 16.
+
+<a id="cap14"></a>
+
+## 14. Prioridade protagonista e orçamento por quadro
 
 Num servidor cheio, dezenas de efeitos disputam a mesma tela. O motor sempre limitou quanto desenha por quadro, e isso protege o FPS. Mas o limite não sabia qual efeito era o principal da cena: o golpe final de um chefe podia perder o lugar para seis faíscas mais perto da câmera. A 0.9 deixa o addon dizer **"este efeito é o protagonista"**.
 
@@ -1478,7 +2852,7 @@ Effects.register(ID, new Effects.Definition(240, 80, 0xffffb030, Effects.Shape.N
 | 4 | `beams` (0.9) | HERO se algum HERO desenhado tem feixes; senão comum, se algum NORMAL tem. |
 | 5 | `atmosphere` (0.8) | Fora dos orçamentos. |
 
-Os passes de feixes e de luzes **são pagos primeiro** (feixes, depois luzes), antes dos cartões e de `post.pass`, porque um único passe serve todos os efeitos do quadro. Um orçamento nunca paga pelo outro; uma vez pago, o passe desenha os feixes ou as luzes das duas classes (HERO primeiro), até o teto do quadro (16/48/128 feixes, 8/24/64 luzes).
+Os passes de feixes e de luzes **são pagos primeiro** (feixes, depois luzes), antes dos cartões e de `post.pass`, porque um único passe serve todos os efeitos do quadro. Um orçamento nunca paga pelo outro; uma vez pago, o passe desenha os feixes ou as luzes das duas classes (HERO primeiro), até o teto do quadro (16/48/128 feixes, 8/24/64 luzes; desde a 0.15 fase 3 os perfis usam 24/64/128/192 luzes e um teto próprio de cookies, 16/48/96/128, com seleção por `Light.Priority` e contribuição: `docs/LUZ-0.15.md`).
 
 Exemplos em BALANCED (2 comuns, 2 HERO):
 
@@ -1515,9 +2889,9 @@ O F7 ganha a linha **"Protagonistas (HERO): N desenhadas · X/Y passes"**: quant
 
 Coberto por testes puros no `checkBudget` (`PriorityCheck`: HERO nunca cortado, teto de 2, orçamento separado e seleção NORMAL idêntica à da 0.8 quando não há HERO; `BeamCheck`: pagamento dos passes compartilhados).
 
-<a id="cap13"></a>
+<a id="cap15"></a>
 
-## 13. Integração com outros mods: orientação, fontes, limites e gatilhos
+## 15. Integração com outros mods: orientação, fontes, limites e gatilhos
 
 A 0.10.0 prepara o Calamidade para ser usado por outros mods: o **RespectCraft** (Finisher Engine: finalizações entre dois participantes, com rigs GeckoLib, câmera própria e eventos por tick como `EVENT_HIT` de força 1 a 3 e `EVENT_FALL`), itens, blocos e ataques de mobs. Quatro peças novas, todas na API pública `dev.calamidade_awakening.api.v1`:
 
@@ -1784,9 +3158,9 @@ Orientação não custa nada a mais por quadro: é uma rotação por ponto no cl
 - `./gradlew build`: `OrientationCheck` (eixos, igual a `Vec3.directionFromRotation`, ortonormal, ida e volta, `Placement`, `Context`), `StageEventCheck` (o pacote `event_v2` leva orientação e fonte), `SourceCheck` (fontes, admissão, simulação aleatória, recarga), `TriggerCheck` (modos de bloco e validação dos gatilhos).
 - No jogo: receitas 14 a 17, F7 ("Fontes"), `/calamidade status`. Roteiro completo em [TESTE-REAL.md](TESTE-REAL.md), parte 5.
 
-<a id="cap14"></a>
+<a id="cap16"></a>
 
-## 14. Terrain API: destruição, crateras e objetos que viram blocos reais
+## 16. Terrain API: destruição, crateras e objetos que viram blocos reais
 
 Até a 0.10, o motor era cosmético: um meteoro do Calamidade caía, explodia em luz e deixava o chão intacto. Para cavar uma cratera, um addon teria de chamar `level.setBlock` milhares de vezes num cue (caro e sem desfazer) ou acender TNT (ainda mais caro: raios, drops, física, entidades e luz bloco a bloco, e nenhuma forma controlada). A 0.11 traz a **Terrain API**: o efeito declara uma escavação, uma borda queimada e o que fica no lugar, e o motor troca os blocos em massa, direto nas seções dos chunks, **dentro do impact frame**, como um `/fill` com ar, enquanto o clarão esconde o instante em que os blocos somem e as seções são reenviadas. Depois, um calor desenhado pelo cliente cobre a área por alguns segundos e esfria.
 
@@ -2424,9 +3798,9 @@ Dentro da área escrita nada é atualizado: tudo ali foi escrito pela edição, 
 
 Casos de uso, não configurações obrigatórias ([o papel de cada uma](#o-papel-das-receitas-18-a-21)): [18 — raio que abre uma trincheira](ai/receitas/18-raio-trincheira.md), [19 — meteoro que vira bloco real](ai/receitas/19-meteoro.md), [20 — cratera simples](ai/receitas/20-cratera-simples.md), [21 — torre que cai e fica](ai/receitas/21-torre-caindo.md). Testes: `TerrainCheck` no `checkBudget` (volumes, determinismo pela seed, vedação da casca, orientação da trincheira, ordem estável dos lotes, paleta, preenchimento, estrutura girada, registro) e os casos 63 a 74 de TESTE-REAL.md.
 
-<a id="cap15"></a>
+<a id="cap17"></a>
 
-## 15. Céu fantástico, eventos globais e céu por dimensão
+## 17. Céu fantástico, eventos globais e céu por dimensão
 
 Até a 0.11, o céu de um efeito era o gradiente da Atmosphere: cor, névoa, estrelas. Um buraco negro, um portal ou um eclipse exigiam um shader próprio de tela inteira, que gastava uma vaga do orçamento de addons, só valia para quem estava no alcance da instância e não sabia esconder o sol do jogo. A 0.12 traz três peças:
 
@@ -2572,9 +3946,9 @@ Sem o passo 3, `vanillaSun(false)` e `vanillaMoon(false)` funcionam em qualquer 
 - No Nether, o teto esconde o céu: um eclipse global aparece acima dele e, debaixo, só o escurecimento.
 - Coberto por `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck` no `checkBudget`, 34 casos no `testar_glsl.cjs`, a prévia (`node scripts/previa_passes.cjs ceu`) e os testes em jogo `testeJogo` (eventos e perfis no servidor dedicado, com reinício) e `testeCeu` (cliente). Roteiro manual: TESTE-REAL.md, parte 10.
 
-<a id="cap16"></a>
+<a id="cap18"></a>
 
-## 16. Chefes: Boss API, BossBar e Rig Anchors
+## 18. Chefes: Boss API, BossBar e Rig Anchors
 
 > **0.15 (experimental):** instâncias sustentadas com fonte `EffectSource.boss` pertencem ao controlador e são soltas quando ele acaba, mesmo sem handle; diagnóstico com `/calamidade fx list`. Veja [LUZ-0.15.md, Ciclo de vida](LUZ-0.15.md#ciclo-de-vida-fonte-âncora-e-dono-015).
 
@@ -2959,9 +4333,9 @@ providers (`api.v1.client`, nunca carregadas no servidor dedicado). Servidor e c
 | Chefe que troca de dimensão (portal, `tp` entre dimensões) | revisão estática (NeoForge 21.1.267): o estado vai com a entidade (`restoreFrom` copia o attachment); a cópia antiga sai com `CHANGED_DIMENSION`; ao entrar a nova, o controlador antigo é encerrado (sustain, evento de fase e sequência soltos, barra removida para quem via) e um novo é retomado na nova dimensão, só para jogadores dela. Sequência em andamento termina na chegada. Handle antigo deixa de valer. **Sem teste automatizado** (roteiro manual: TESTE-REAL.md, caso 109) |
 | Jogador que troca de dimensão ou renasce | a barra é revista a cada 10 ticks: no outro mundo ela pode continuar visível (e receber atualização de progresso) por até 0,5 s antes de sumir; ao renascer perto, pode faltar por até 0,5 s. Limitação conhecida, não bloqueante |
 
-<a id="cap17"></a>
+<a id="cap19"></a>
 
-## 17. Arquitetura do motor
+## 19. Arquitetura do motor
 
 ```mermaid
 flowchart TD
@@ -3061,9 +4435,9 @@ O Atlas interpola coordenadas locais na abertura e usa a mesma função de posi�
 
 PerfOverlay (tecla F7) mostra o renderizador OpenGL, FPS, mediana e percentil 95 dos últimos 240 quadros, perfil de qualidade, sequências residentes, efeitos e volumes desenhados, vértices emitidos e passes de pós-processamento. Os renderizadores escrevem os contadores durante o quadro e o painel publica os valores no início do quadro seguinte, então ele sempre mostra o último quadro completo. `/calamidade_client record <segundos>` grava os mesmos dados por quadro em `calamidade_bench/frames-*.csv` na pasta do jogo. No servidor, `/calamidade bench <n> [efeito]` cria uma carga reproduzível e `/calamidade status` informa as instâncias ativas. O roteiro de uso está em [TESTE-REAL.md](TESTE-REAL.md).
 
-<a id="cap18"></a>
+<a id="cap20"></a>
 
-## 18. Criar habilidades dentro do motor
+## 20. Criar habilidades dentro do motor
 
 Para publicar uma habilidade em um JAR separado, use o [tutorial de criação de addons 0.4](ADDONS-0.4.md).
 
@@ -3142,9 +4516,9 @@ Para consumidores da 0.3.x, comece pelo [guia da API pública](API-0.3.md) e pel
 
 Ao documentar uma nova camada, inclua o registro completo, o evento que a inicia, as unidades e os limites dos parâmetros, o comportamento para observadores e um comando para reproduzir o resultado. Para eventos luminosos, descreva também o resultado com a redução de clarões ligada. Faça o exemplo compilar contra o JAR que será distribuído.
 
-<a id="cap19"></a>
+<a id="cap21"></a>
 
-## 19. Testes em GPU real e multiplayer
+## 21. Testes em GPU real e multiplayer
 
 Até a 0.4.0, toda a validação gráfica usou Mesa llvmpipe (renderização por software) com servidor integrado. Este roteiro cobre o que faltava: desempenho em placa de vídeo física e sincronização entre dois clientes. Ele usa as ferramentas da 0.5.0 e leva cerca de 40 minutos.
 
@@ -3448,12 +4822,368 @@ Verificação funcional e capturas da fase 2 na GPU real (~8 min): `./gradlew te
 movimento não sai numa captura: depois, em `runClient`, rode `/vfxsample luz filtros` e `/vfxsample luz resolucoes`,
 ande e gire a câmera e confira que `SHARP` não cintila e que a mandala em ULTRA não tem moiré parado.
 
+**Fase 3 (orçamento adaptativo, os números definitivos dos perfis):** os orçamentos 24/64/128/192 luzes e 16/48/96/128
+cookies são **propostos**; esta medida decide se ficam. Prepare como acima (`./gradlew testeJogo dist` e
+`./gradlew -p examples/vfx-sample build`, que agora gera o `vfx-sample-1.13.0.jar`).
+
+1. Verificação funcional na GPU real (~6 min; deve dar só PASS):
+
+```bash
+./gradlew testeLuz -Pluz.modo=fase3 -Pluz.largura=1920 -Pluz.altura=1080
+```
+
+2. Benchmark da fase 3 nos quatro perfis (~60 min com 5 repetições; `-Pluz.reps=2 -Pluz.amostra=8` para conferir antes):
+
+```bash
+./gradlew testeLuz -Pluz.modo=bench -Pluz.reps=5 -Pluz.largura=1920 -Pluz.altura=1080 -Pluz.perfis=LOW,BALANCED,HIGH,ULTRA -Pluz.cenarios=vazio,convencionais_24,cookie_estresse_32,f3_carga_32_mesmo,f3_carga_64_varios,f3_carga_128_mesmo,f3_carga_128_mesmo_sem_tiles,f3_carga_128_varios,f3_carga_192_mista,f3_carga_192_mista_sem_tiles,f3_sobreposta_64,f3_sobreposta_64_sem_tiles,f3_adaptativa_32_png,f3_prioridade_30
+```
+
+Como ler (mediana das medianas no `RESUMO`, diferenças menores que o IQR são empate):
+
+- **Teto de luzes por perfil:** em `f3_carga_192_mista` cada perfil desenha o seu teto (a coluna "luzes min-max" das
+  `JANELA` mostra 24/64/128/192). Critério: ULTRA abaixo de ~6,9 ms de quadro (144 Hz) com folga, HIGH com folga maior.
+  Se ULTRA passar, baixe `quality.ultra.lights` (Atlas → Qualidade → ajuste fino) até caber e anote o valor.
+- **Teto de cookies:** compare `f3_carga_128_mesmo` (1 PNG) e `f3_carga_128_varios` (32 PNGs, atlas sob pressão): a
+  diferença é o custo das imagens distintas e da redução de resolução; os cookies amostrados aparecem em "cookies min-max".
+- **Tiles:** `..._sem_tiles` × o mesmo cenário com tiles é o ganho real por pixel na GPU. Espalhadas devem ganhar
+  bastante; `f3_sobreposta_64` × `..._sem_tiles` deve empatar (todas as luzes no mesmo tile: o custo é real).
+- **Prioridade e adaptativa:** `f3_prioridade_30` e `f3_adaptativa_32_png` não devem custar mais que `f3_carga_32_mesmo`.
+- Durante a medida, F7 aberto numa segunda passada manual (`runClient`): linhas `limits`, `resolution` e `per pixel`
+  precisam bater com o que as `JANELA` registram.
+
+Em `runClient`, confira também à mão: `/vfxsample luz prioridade` com F8 em LOW (a retícula vermelha continua nítida
+enquanto parte das decorativas vira mancha), `/vfxsample luz adaptativa` andando de perto para longe (sem piscar nem
+trocar de resolução a cada passo; F7 `swaps` só sobe ao assentar), `/vfxsample luz runas_relevo` e `runas_atenuacao`.
+
 **Limite:** o tempo medido é o do quadro inteiro na CPU (o jogo espera a GPU no `swap`), não o tempo do passe de luzes
 na GPU; para isolar o passe, compare um cenário com e sem as luzes. Envie o arquivo `calamidade-luz.txt` inteiro.
 
-<a id="cap20"></a>
+### Parte 12 — coverage first (0.15.0 fase 4, RTX 4060)
 
-## 20. Validação, medições e limites
+O que mudou e precisa de olho humano e GPU real: no LOW e no BALANCED a cena tem de continuar a **mesma cena** (mais
+simples), não uma fração dela. Capítulo: [LUZ-0.15.md](LUZ-0.15.md#fase-4-coverage-first-integridade-visual-dos-perfis).
+
+**Preparar:** `./gradlew testeJogo dist` e `./gradlew -p examples/vfx-sample build` (gera o `vfx-sample-1.14.0.jar`).
+Se você usava a branch antes, **não apague** o `config/calamidade_awakening-client.toml`: a migração 3 tem de levar
+`balanced.drawn = 6` e `balanced.lights = 24` aos padrões (8 e 64) sozinha e manter o seu `low.drawn = 1` e
+`ultra.drawn = 64`. Confira no F7 página 2 a linha `limites` (`CUSTOM` aparece enquanto houver ajuste seu); restaure
+com `/calamidade_client quality defaults all` (ou por perfil) quando quiser.
+
+1. **Funcional na GPU real** (~8 min; só PASS esperado; capturas `f3_arena_*` × `f4_arena_*`, `f4_combate_*`,
+   `f4_mista_*`, `f4_cinema_*`, `f4_estresse_*`, `f4_f7_cobertura` em `run/teste-luz/screenshots/`):
+
+```bash
+./gradlew testeLuz -Pluz.modo=fase4 -Pluz.largura=1920 -Pluz.altura=1080
+```
+
+2. **Benchmark** (~50 min com 5 repetições; `-Pluz.reps=2 -Pluz.amostra=8` para conferir antes):
+
+```bash
+./gradlew testeLuz -Pluz.modo=bench -Pluz.reps=5 -Pluz.largura=1920 -Pluz.altura=1080 -Pluz.perfis=LOW,BALANCED,HIGH,ULTRA -Pluz.cenarios=vazio,f3_carga_192_mista,f4_arena,f4_arena_sem_coverage,f4_estresse_192_grade,f4_estresse_192_aglomerado,f4_cinema
+```
+
+Como ler (mediana das medianas no `RESUMO`; diferenças menores que o IQR são empate):
+
+- `f4_arena` × `f4_arena_sem_coverage` no mesmo perfil = custo da cena inteira contra o da cena cortada. Critério
+  proposto: LOW e BALANCED dentro de 60 FPS na 4060 com folga (p95 < 16,7 ms); se não, baixe a densidade reduzindo
+  `quality.low.lights` (a densidade é teto/3) e anote.
+- `f4_estresse_192_aglomerado` é o pior caso por tile: o custo tem de ficar perto do `f3_carga_192_mista` do mesmo
+  perfil (a densidade não admite luzes em tiles cheios).
+- `f4_cinema` em LOW: 3 instâncias com volume e feixes, 5 só com luz; não deve custar mais que o mesmo cenário em BALANCED.
+- Tiles: repita `f3_carga_192_mista` × `f3_carga_192_mista_sem_tiles` (fase 3) para validar o ganho real por pixel com
+  luzes espalhadas, sobrepostas e animadas (`vfxsample luz carga 64 mista sobreposto`, `vfxsample luz selo`), em
+  1280 × 720 e 1920 × 1080 (`-Pluz.largura/-Pluz.altura`).
+
+3. **À mão (`runClient`)**, mesma posição e mesmo olhar, F8 em LOW → BALANCED → HIGH → ULTRA:
+   - `/vfxsample cobertura arena`: as 12 peças do anel em todos os perfis; no LOW parte das peças fica só com a runa e
+     alguns pontos, nenhuma some inteira. Ande e gire: luzes não devem piscar nem aparecer em ondas.
+   - `/vfxsample cobertura combate`: as duas retículas vermelhas nítidas no LOW.
+   - `/vfxsample cobertura mista`: vitral continua colorido, neon continua emissivo, a grade continua sobrescrita.
+   - `/vfxsample cobertura cinema`: no LOW, 3 pilares com anéis; os outros 5 pontos da cena mantêm a luz no chão.
+   - F7 (três páginas, F7 para avançar) legível em escala de interface 2, 3 e automática, sem linha cortada.
+   - AUTO: com `autoTargetFps` acima do que a máquina faz na arena, a linha de qualidade mostra primeiro `alívio`
+     (mesmo perfil) e só depois a descida de perfil.
+
+Envie `run/teste-luz/calamidade-luz.txt` e as capturas `f3_arena_*`/`f4_arena_*`.
+
+### Part 13 — Trail & Ribbon API (0.16.0, RTX 4060) (English)
+
+Native trails (Combat VFX phase 1). Full chapter and the reasoning behind each step:
+[TRAILS-0.16.md](TRAILS-0.16.md#physical-gpu-procedure-rtx-4060). Software-rendering results already recorded in
+[VALIDACAO.md](VALIDACAO.md) prove correctness only; this part measures a physical GPU.
+
+1. Install `calamidade_awakening-0.16.0.jar`, `vfx-sample-1.15.0.jar` and RimuLib 1.3.0. 1920 × 1080, VSync off,
+   render distance 12, Fancy graphics, a flat creative world at night (`/time set 18000`).
+2. **Idle:** no effect active; F7 page 4 must say "none resident (no cost)"; `/calamidade_client record 20` and compare
+   with the same run on 0.15.0 (expected: identical within noise).
+3. **Demos (visual):** `/vfxsample trail sword`, `projectile`, `dash`, `spiral`, `orbit`, `textured`, `fade`,
+   `discontinuity`, `integration`; check: the sword trail follows the arm and covers the swept area, the projectile
+   trail fades after the arrow lands, the discontinuity shows no ribbon across the jump, the fade clears at once at
+   tick 95. Screenshot each with F1.
+4. **Profiles:** from one spot and look, for F8 = LOW, BALANCED, HIGH, ULTRA: `/vfxsample trail stress 192 spread`,
+   wait 5 s, `/calamidade_client record 20`, F7 page 4 screenshot; then `clustered`; `/vfxsample trail stop`.
+5. **Combat mix:** `/vfxsample coverage arena` + `/vfxsample trail sword` + `/vfxsample trail integration` every 4 s;
+   record 20 s per profile.
+6. Record per run: p50/p95 frame time, F7 trail CPU ms, segments, draw calls, simplified/rejected, and whether any
+   trail flickered, popped or changed reach between profiles (expected: LOW simpler, never empty; no oscillation).
+
+<a id="cap22"></a>
+
+## 22. Validação, medições e limites
+
+### 0.16.0 Combat VFX phase 1 — Trail & Ribbon API (English)
+
+Branch `claude/elegant-davinci-pe8a54` (from `da968eb`, 0.15.0 stabilization). Environment: the Calamidade Cloud
+container, Java 21, Mesa llvmpipe under Xvfb (software rendering: correctness and trends, never GPU performance).
+
+**Executed in this session**
+
+| Check | Result |
+|---|---|
+| `./gradlew build` (checkBudget with `TrailCheck`, checkFrustum, checkShaders incl. the new `trail` core shader with the game's `fog.glsl`, checkApiDocs, checkApiCompat, checkRecipes, checkModVersion) | green |
+| `./gradlew testTrails` | 828 checks pass (geometry, sampling, life cycle, budget); MEASURE mesher ~0.19 µs/segment, 16 640 B per 256-sample history, ULTRA buffer 1 968 KiB at cap |
+| `./gradlew -p examples/vfx-sample build` (1.15.0 against `dist/calamidade_awakening-0.16.0.jar`) | green |
+| `./gradlew testGame` (server, Terrain API, two runs) | 82 checks pass |
+| `xvfb-run -a ./gradlew testTrailsGame` | 60 checks pass (final code; captures in `docs/trail-previews/`); MEASURE lines below |
+| `xvfb-run -a ./gradlew testOrphans` | 10 checks pass |
+| `xvfb-run -a ./gradlew testLight` | 17 checks pass (functional script + captures + short measure) |
+
+`testTrailsGame` MEASURE (stress 192 trails in 48 instances, llvmpipe; trends only):
+
+| Profile | spread: rendered / rejected by count cap / segments / draws / CPU prep | clustered |
+|---|---|---|
+| LOW | 64 / 128 / 818 / 1 / 0.80 ms | 64 / 128 / 819 / 1 / 1.19 ms |
+| BALANCED | 128 / 64 / 1 664 / 1 / 1.04 ms | 128 / 64 / 1 664 / 1 / 1.73 ms |
+| HIGH | 192 / 0 / 3 120 / 1 / 1.57 ms | 192 / 0 / 3 168 / 1 / 2.86 ms |
+| ULTRA | 192 / 0 / 7 536 / 1 / 2.38 ms | 192 / 0 / 7 584 / 1 / 2.61 ms |
+
+All drawn trails were simplified (level ≥ 1) at every profile on this CPU: the governor reacts to the slow container
+CPU, as designed; a desktop CPU is expected to stay at level 0 at HIGH/ULTRA (to be confirmed on the RTX 4060).
+
+**Findings fixed during validation**
+
+- `end_effect` is sent for stops, natural ends, anchor removal and range exits; clearing on every `end_effect` cut a
+  projectile's trail the moment the arrow was removed. The client now classifies the end (natural end, anchor gone
+  one frame later, out of range → fade; otherwise a cut).
+- A sustained effect stopped while its loop was in its last ticks would have been taken for a natural end; the
+  classification now requires a release for sustained effects.
+- The first in-game run reported placed scenes as "culled": the test player fell to the ground after the teleport,
+  so scenes placed at y = 6 were above a camera pitched 25° down. The culling was right (debug log of bounds and
+  camera, `-Ptrails.debug=true`); the test framing was fixed.
+- The stress command counted against the player's 16-instance source limit (only 16 instances); it now uses the script
+  source (48 instances, 192 trails).
+
+**Not executed / pending:** physical GPU benchmark (procedure: `TESTE-REAL.md` part 13), Sodium/Iris, Fabulous
+graphics, two clients on a dedicated server, GeckoLib (the generic capture mechanism was validated with vanilla model
+parts: armor stand and iron golem arms). Other in-game suites (`testSky`, `testBackdrop`, `testStars`, `testImages`,
+`testBoss`, `testAtlas`, `testMeasure`, `checkSkyReference`) were not rerun: the phase does not change sky, atmosphere,
+post shaders, Atlas or boss code; their last results stay as recorded below for 0.15.0.
+
+### 0.15 Light Engine — stabilization (English)
+
+Same branch, Mesa llvmpipe under xvfb (software rendering). **No physical GPU benchmark and no multiplayer test were
+run**; the user's manual RTX 4060 testing was satisfactory, formal GPU benchmarks remain pending. Results below are from
+this session, on the final code unless noted.
+
+| Test | Result |
+|---|---|
+| `./gradlew build` (includes `check`) | green |
+| `checkBudget` | green (all pure checks, including `LimitsCheck`, `CoverageCheck`, `ScenarioCheck`, `NoticeCheck`) |
+| `checkFrustum` | green, with 14 new light culling checks (see `docs/LUZ-0.15.md`, "Stabilization") |
+| `checkApiCompat` | green: 0.12.0 base 89 classes / 1038 members, 0.13.0 base 113 / 1242; nothing removed |
+| `checkShaders` | 21 shaders compiled with glslangValidator |
+| `checkApiDocs` | green after `apiDocs` (one Javadoc line: `Bosses.Handle.alive()`) |
+| `checkRecipes` | green |
+| `checkModVersion` | engine 0.15.0, vfx-sample 1.14.2 requires `[0.15.0,0.16.0)` |
+| `./gradlew -p examples/vfx-sample build` | green (1.14.2) |
+| `xvfb-run -a ./gradlew testGame` | **82/82** |
+| `xvfb-run -a ./gradlew testLight` (default) | **17/17** (was 16/17): culling check `[1, 1, 0, 0, …]` (requested 1, culled 1, nothing textured) |
+| `xvfb-run -a ./gradlew testLight -Pluz.modo=fase3` | **19/19** |
+| `xvfb-run -a ./gradlew testLight -Pluz.modo=fase4` | **23/23** |
+| `xvfb-run -a ./gradlew testOrphans` | **10/10** on the final code. Before the fixture fix: 8 pass, 1 fail ("dono: Sentinela na fúria", 3 of 3 runs with the 1.14.2 sample); the reference commit `f1d1c29` and the culling fix with the 1.14.1 sample passed 10/10. A diagnostic run showed the fixture picking the Sentinel killed by the previous case, still attached in its `derrota` (death) phase |
+
+**Commands.** A standalone Brigadier parse over the real command tree of the built `vfx-sample-1.14.2.jar` resolved 17
+paths, English and legacy: `light runes` / `luz runas`, `light load 128 same spread` / `luz carga 128 mesmo espalhado`,
+`light stop`, `coverage arena` / `cobertura arena`, `coverage stress 64 grid`, `recipe stop` / `receita stop`,
+`event eclipse start` / `evento eclipse start`, `boss` / `chefe`, `boss crater on` / `chefe cratera on`, `sky normal`.
+The in-game tests above drive the legacy aliases (`luz`, `cobertura`, `chefe`, `evento`, `ceu`, `receita`, `dimensao`).
+`./gradlew tasks --all` lists the English tasks and their Portuguese aliases.
+
+**LOW notice.** Automated: `NoticeCheck` (manual LOW, cooldowns, no repeat while LOW, AUTO entry, oscillation, re-arm,
+opt-out path). Code paths: F8 (`cycleQuality`) and the Atlas buttons both call `FrameCoordinator.select`, AUTO goes
+through `FrameCoordinator.frame`; the opt-out `quality.lowQualityWarning` is read before any message; the notice is
+three chat lines (no screen, no pause). **Visual check in a real client: pending.**
+
+**Integration audit (focused).** Budgets unchanged and consistent with the shader (24 mask bits × 8 words = 192 =
+`FrameLimits.MAX_LIGHTS` = light rows); atlas released on resource reload (`testLight`) and on logout
+(`ClientHooks.loggedOut`); no repeated uploads (`testLight`); missing cookie falls back without a crash (`testLight`);
+CRITICAL reticles kept (`fase4`). No other concrete defect found; no refactoring done.
+
+**Known, not changed:** `docs/MANUAL-GERAL.md` is stale (regenerating it changes ~950 lines of earlier chapters); it is
+left for a separate docs pass. Not run: `testClient`, `testSky`, `testStars`, `testImages`, `testBackdrop`, `testBoss`
+(sky, terrain and boss code did not change), GPU benchmarks, two-player tests, shaderpacks and alternative renderers.
+
+### 0.15 Light Engine — phase 5: final quality budgets, English, rebranding preparation (English)
+
+Same branch and environment as phase 4 (**Mesa llvmpipe, software rendering; no physical GPU measurement in this
+phase**). The user's manual tests on an RTX 4060 were satisfactory and are enough to continue development, but formal
+GPU benchmarks have not been completed or submitted: the phase 5 budgets are requested defaults, not validated
+performance targets. Focused validation only; sky, terrain writer, boss and shader code did not change (only text in
+`scripts/novo_efeito.py`'s generated shader), so `checkSkyReference`, `testSky`, `testStars`, `testImages`,
+`testBackdrop`, `testBoss`, `testOrphans` and `testClient` were not repeated (earlier results reused).
+
+| Test | Result |
+|---|---|
+| `./gradlew build` | green: `checkBudget` (with the new `ScenarioCheck` and `NoticeCheck`, updated `LimitsCheck` and `CoverageCheck`), `checkFrustum`, `checkShaders` (21 shaders), `checkApiCompat` (0.12.0: 89 classes / 1038 members; 0.13.0: 113 / 1242; nothing removed), `checkApiDocs` (regenerated with English headings), `checkRecipes`, `checkModVersion` (engine 0.15.0, vfx-sample 1.14.1) |
+| `./gradlew -p examples/vfx-sample build` | green (1.14.1) |
+| `checkShaders` with a freshly scaffolded effect (`novo_efeito.py vfxsample solar_ray --card`, then removed) | 22 shaders compiled; the scaffolded Java compiled against the 0.15.0 JAR without edits |
+| `./gradlew testGame` (`testeJogo`) | **82/82** (run here; needed network once to resolve `DevLaunch`); includes `/calamidade world list` showing the translated `loop` state |
+| `xvfb-run -a ./gradlew testLight -Pluz.modo=fase4` | **23/23** with the phase 5 budgets (in-game caps LOW 32/24 read back from the config); arena in four profiles with and without coverage, LOW with 1 drawn effect, restore defaults, stability, memory, CRITICAL reticles 60/60 ticks, mixed lighting LOW and ULTRA (ULTRA: 48 of 48 cookies sampled), cinematic, clustered overload, life cycle, F7. Uses the Portuguese command aliases throughout (`luz carga`, `cobertura arena`, `evento eclipse`…), so it also proves legacy command compatibility in game |
+| `xvfb-run -a ./gradlew testLight` (default mode) | **16/17**: LOW budget check passes with the new values (24 cookies sampled at most, lights over 32 dropped); **FAIL** "culling: a light outside the frustum is discarded before the cap" (`[1, 0, 0, 1, …]`: the runes projector behind the camera is not culled). The **same check fails on the phase 4 commit `9dbe7ff`** (16/17, `[1, 0, 0, 1, 0, 96, …]`), run in a separate worktree in this session: it predates phase 5 (this mode was last recorded passing at phase 1) and is left open; it was not hidden or changed |
+
+**Budgets.** `LimitsCheck`: LOW 32/24, BALANCED 80/60, HIGH 176/132, ULTRA 192/192; safety maxima 192/192; cookies applied
+never above lights. **Migration.** `CoverageCheck`: phase 4 lights (24/64/128) and cookies (16/48/96/128) are earlier
+defaults; LOW 20 lights, LOW 12 cookies, HIGH 100 cookies, ULTRA 64 cookies and ULTRA 160 lights are not (they stay);
+`CAPS_VERSION` 4; no current default is an earlier one. **ULTRA 192 cookies.** `ScenarioCheck`: 192 spread textured
+lights keep all 192 cookies (phase 4: 142). **Coverage scenes** (`ScenarioCheck`, settled selection, phase 4 → 5,
+lights / cookies): arena LOW 28→34 / 20→28, combat LOW 28→36 / 16→24, mixed LOW 29→34 / 18→22; BALANCED and above keep
+all of combat and mixed; ULTRA keeps every light and cookie of the three scenes; every CRITICAL light and cookie kept in
+every profile; phase 5 never keeps less than phase 4. Analysis: `docs/LUZ-0.15.md`, "Phase 5".
+
+**LOW notice.** `NoticeCheck`: manual LOW notifies, other profiles never; no repeat while LOW stays; manual cooldown 60 s;
+AUTO entering LOW notifies once, 120 s in LOW without repeats, 200 oscillations BALANCED↔LOW without any notice, a new
+notice only after re-arm (30 s above LOW) and cooldown (10 min); a manual notice also holds the AUTO cooldown; forced
+profiles never produce an AUTO notice. In game, the notice is a chat message (not verified visually in this phase).
+
+**Commands.** A standalone Brigadier check (brigadier 1.3.10, the version in the game) ran the `Cmd` alias helper:
+`light runes`, `luz runas`, `luz runes soltar`, `light runas release`, `light load 128 same spread`,
+`luz carga 128 mesmo espalhado`, `luz carga 64 same`, `chefe` and `boss` reach the same commands with the same arguments.
+A first version based on Brigadier `redirect` lost the `<n>` argument after an alias (`carga <n> mesmo`); it was replaced
+by shared child nodes before any commit.
+
+**Localization.** `en_us.json` and `pt_br.json` of the engine have the same keys (no key missing in `en_us`); the
+vfx-sample `en_us.json` has every key used by the code (new keys are English only; `pt_br` falls back to English). A scan
+of string literals in `src/main/java` found no remaining Portuguese user-facing text; remaining Portuguese literals are
+legitimate: command aliases (`último`, `ultimo`, vfx-sample aliases), persistent identifiers (effect IDs like
+`vfxsample:luz_runas`, timeline track names like `entrada`/`giro`, sky state names), optional `pt_br` values and the
+historical in-game test mod `src/testeJogo` (Portuguese report text, unchanged except for the strings it matches).
+**Docs.** Every relative link and anchor in the edited documents resolves. Chapters still in Portuguese are listed in
+the README, "Documentation status".
+
+**Gradle aliases.** `./gradlew tasks --all` lists `testGame`, `testLight`, `testBoss`, `testSky`, `testOrphans`,
+`checkSkyReference`…; each depends on its Portuguese task; registration fails the build if an English name collides with
+an existing task.
+
+**Not done in this phase:** physical GPU benchmarks; a visual check of the LOW notice and of the Atlas in a real client;
+two-player tests; translation of the remaining Portuguese chapters (Timeline, Atmosphere, Beams, Light 0.9, Terrain, Sky,
+Custom Sky, Bosses, Integration, recipe pages, this file's history, TESTE-REAL).
+
+
+### 0.15 Light Engine — fase 4: coverage first (integridade visual dos perfis)
+
+Mesma branch, mesmo ambiente (**Mesa llvmpipe, software, 1280 × 720; nenhuma medida em GPU física**). Testes
+direcionados; nada de céu, terreno, chefes ou shaders mudou, então `checkCeuReferencia`, `testeCeu`, `testeEstrelas`,
+`testeImagens`, `testeBackdrop` e `testeChefe` não foram repetidos (resultados anteriores reaproveitados; nenhum shader
+`.fsh` foi alterado nesta fase).
+
+| Teste | Resultado |
+|---|---|
+| `./gradlew build` (`checkBudget` com `CoverageCheck` novo: arena de 12 grupos — fase 3 empilha 24 luzes em ≤ 2 grupos, fase 4 cobre os 12 com o mesmo teto; CRITICAL nunca trocada por cobertura; 200 quadros com scores oscilando 10% sem nenhuma troca; densidade: 192 espalhadas admitidas sem passar do limite por tile, empilhadas não, o tile mais carregado do teto nunca sobe, teto total, histerese temporal de 8 quadros; migração 3 reconhece BALANCED 6/24/32, HIGH 12, ULTRA 24, LOW 8 e preserva LOW 1 e ULTRA 64; AUTO: alívio antes da descida, alívio mantido no bloqueio e retirado depois, sem a flag igual à 0.11.2; `checkApiCompat`, `checkShaders`, `checkApiDocs`, `checkRecipes`) | verde |
+| `./gradlew testeJogo` | **82/82** (servidor; nenhuma mudança de rede ou servidor) |
+| `xvfb-run -a ./gradlew testeLuz -Pluz.modo=fase4` | **23/23** (abaixo) |
+| `xvfb-run -a ./gradlew testeLuz -Pluz.modo=fase3` (coverage desligado: o caminho da fase 3) | **19/19**; o A/B de tiles agora repete a captura quando o controle (sem tiles × sem tiles) acusa cena em movimento: espalhado 3 tentativas (controle 6, 152, 64; on × off 0, 16, 0), sobreposto 3 (controle 1, 14, 29; on × off 0, 17, 0). Quando o controle é 0 a diferença é 0; o ruído vem da cena (chunks, entidades), não dos tiles |
+
+**Por que a cena sumia** (reprodução do teste na RTX 4060, arena de 192 luzes = 12 instâncias × 16, 84 cookies):
+
+| Perfil | Fase 3: instâncias que iluminam | candidatas | desenhadas | células da cena | Fase 4: instâncias que iluminam | candidatas | desenhadas | cookies | células |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| LOW | 3 de 12 | 48 | 24 | 8 | **12** (3 + 9 só luz) | **192** | 43 (+19 densidade) | 26 de 84 (+10) | 17 de 24 |
+| BALANCED | 8 de 12 | 128 | 64 | 15 | **12** (8 + 4) | **192** | 80 (+16) | 56 de 84 (+8) | **24 de 24** |
+| HIGH | 12 | 192 | 128 | 24 | 12 | 192 | 142 (+14) | **84 de 84** | 24 de 24 |
+| ULTRA | 12 | 192 | 192 | 24 | 12 | 192 | 192 | 84 de 84 | 24 de 24 |
+
+"Luzes eliminadas antes do passe" (declaradas − candidatas): fase 3 LOW 144, BALANCED 64; fase 4: **0 em todos os
+perfis**. Com o config do teste real (LOW com 1 efeito desenhado): fase 3 **16 candidatas** (as 16 de uma instância —
+exatamente o F7 relatado), fase 4 **192 candidatas, 38 desenhadas**, tile mais carregado 16 (o teto de 24 do LOW não é
+ultrapassado). Capturas: `docs/luz-previas/fase4-arena-perfis.jpg` (os quatro perfis, mesma câmera, fase 3 × fase 4) e
+`docs/luz-previas/fase4-cenas.jpg` (caso real, combate, cinema, mista, estresse).
+
+Outras verificações do `fase4`:
+
+- Restaurar padrões do LOW (`ClientConfig.restoreDefaults`): volta a 3 efeitos desenhados, `coverage` intacto.
+- Estabilidade: câmera parada, **0** luzes entram ou saem em 60 ticks; câmera girando ±25° por 80 ticks: fase 3 0 de
+  24, fase 4 **5 entradas em 48 luzes** (antes da histerese temporal: 136 e depois 56; a admissão agora espera 8
+  quadros e tolera 25% a mais para quem já estava).
+- Memória: atlas padrão fixo em 22 369 536 bytes, **nenhum upload** em 100 ticks com os 84 cookies da arena.
+- Combate (LOW): as 4 luzes CRITICAL das 2 retículas texturizadas em **60/60** ticks com 64 decorativas.
+- Iluminação mista (LOW e ULTRA): nenhuma falha de imagem; LOW com 2 fallbacks por orçamento (contados).
+- Cinema (LOW): 3 instâncias desenhadas (volume e 6 feixes), 5 só com luz (40 luzes delas no passe).
+- Estresse LOW, 192 luzes: grade 48 desenhadas (24 + 24 densidade, máx 9 por tile), anel 45 (+21, máx 9),
+  aglomerado 33 (+9, máx 14: o tile cheio não recebe mais).
+- Ciclo de vida: `cobertura parar` zera instâncias e luzes. F7 página 2 com as linhas novas; nenhuma linha sai da tela
+  (quebra na largura, captura `f4_f7_cobertura`).
+
+Tempo de quadro na arena (llvmpipe, 2 repetições intercaladas de 4 s; **tendência, não medida**): LOW 55–60 ms
+(40–48 luzes), BALANCED 65–66 ms (71–77), HIGH 72–81 ms (137), ULTRA 80–84 ms (192); p95 65–97 ms, p99 69–102 ms.
+O custo cresce com as luzes desenhadas, como esperado; o custo de **coverage on × off no mesmo perfil** fica para a
+RTX 4060 (cenários `f4_arena` × `f4_arena_sem_coverage` do benchmark, TESTE-REAL parte 12).
+
+**Pendente em GPU física:** frametime de coverage on × off por perfil, tiles com luzes espalhadas, sobrepostas e
+animadas em 1280 × 720 e 1920 × 1080, AUTO com alívio sob carga real, legibilidade do F7 em outras escalas, revisão
+visual de LOW e BALANCED por uma pessoa (a captura de software não substitui o olho). Não há promessa de equivalência
+visual absoluta: no LOW a arena aparece inteira, com menos luzes por peça e as peças de trás mais fracas.
+
+### 0.15 Light Engine — fase 3: orçamento adaptativo de luzes
+
+Mesma branch, mesmo ambiente (**Mesa llvmpipe, software, 1280 × 720; nenhuma medida em GPU física**). Testes
+direcionados; os históricos sem relação com o passe de luzes não foram repetidos.
+
+| Teste | Resultado |
+|---|---|
+| `./gradlew build` (`checkBudget`: `LightCheck` fase 3 — atlas em quadtree 512/256/128 sem sobreposição e 16 células de 128 que voltam a ser uma de 512, best fit, seleção por prioridade, histerese sem piscar em 100 quadros alternados, demanda, resolução sem troca enquanto o desejo oscila e uma troca só para um desejo estável, tiles conservadores, máscara de 24 bits exata, redução pela cadeia de mipmaps idêntica ao nível original; `LimitsCheck` fase 3 — orçamentos por perfil, cookies ≤ luzes, construtores antigos com a política antiga, migração distinguível; `checkApiCompat`, `checkShaders` (21 shaders), `checkApiDocs`, `checkRecipes`) | verde |
+| Prévia, 30 cenas de luz e feixe (formas da 0.9, cookies da fase 1, modos e filtros da fase 2) × shader da fase 2 | **idênticas pixel a pixel** (caminho abaixo de 17 luzes) |
+| `./gradlew testeJogo` | 82/82 (mundo base; sem regressão) |
+| `xvfb-run -a ./gradlew testeLuz -Pluz.modo=fase3` | **19/19** (abaixo) |
+
+`testeLuz -Pluz.modo=fase3`:
+
+- Limites efetivos: LOW 24/16, BALANCED 64/48, HIGH 128/96, ULTRA 192/128.
+- Cargas exatas em ULTRA: 16, 32, 64, 96, 128 (mesmo PNG) e 192 mista (96 cookies + 96 convencionais) — todas
+  pedidas, nenhuma fora da visão, todas desenhadas, cookies = min(128, pedidos). 128 cookies do mesmo PNG = 1 imagem,
+  nenhum upload em 100 ticks.
+- HIGH com 128 cookies: 96 amostrados, 32 contados como "acima do orçamento" (motivo separado no F7).
+- Prioridade no LOW: retícula `CRITICAL` (2 luzes) texturizada em 60/60 ticks contra 28 decorativas; 16 amostrados.
+- Tiles × laço completo, 64 luzes espalhadas e 64 sobrepostas: **capturas idênticas** (diferença máxima 0; controle
+  sem tiles × sem tiles também 0). Luzes por tile: média 6,1 (espalhadas) e 8,0 (sobrepostas, máximo 64).
+- Pressão do atlas (`adaptativa`, 32 PNGs de 512): 17 imagens em 128, 6 em 256, 9 em 512; 13 entraram reduzidas,
+  14 trocas até assentar, nenhuma luz no fallback; atlas padrão fixo em 22 369 536 bytes; **nenhuma troca nem upload
+  nos 400 ticks seguintes**.
+- Recarga de recursos solta os atlas.
+
+Mediana do tempo de quadro com e sem tiles (llvmpipe, 3 s cada: **tendência, não medida**):
+
+| Cena (HIGH, 64 luzes) | Com tiles | Sem tiles |
+|---|---|---|
+| espalhadas | 74,8 ms | 241,0 ms |
+| sobrepostas | 83,2 ms | 236,4 ms |
+
+Em software o passe domina o quadro, então a queda é exagerada em relação a uma GPU; o sentido (o laço por pixel era o
+gargalo com dezenas de luzes) é o esperado. As sobrepostas também caíram porque o resto da tela (a maior parte) deixou de
+percorrer as 64 luzes. A viabilidade dos orçamentos 128/192 em GPU real é a medida pendente:
+[TESTE-REAL.md, Parte 11, fase 3](TESTE-REAL.md#parte-11--benchmark-da-light-engine-0150-rtx-4060).
+
+**Encontrado e corrigido nos testes:** (1) o pixel achava o tile pelo `texCoord` e as luzes eram cortadas numa fronteira
+de linha de tiles: o pixel agora projeta a própria posição com a mesma matriz da CPU (concordância por construção); (2)
+`int(m + 0,5)` acima de 2²³ arredondava o bit 0 das máscaras (luzes sumiam); agora `int(m)`; (3) o despejo do atlas
+cheio removia entradas do mapa durante a iteração (`ConcurrentModificationException`), defeito antigo que só a pressão
+do atlas expôs.
+
+Capturas: [luz-previas/fase3-0150.jpg](luz-previas/fase3-0150.jpg) (128 cookies em ULTRA, prioridade no LOW, 64
+espalhadas com tiles, adaptativa).
+
+**Não validado aqui:** desempenho em GPU real (orçamentos propostos); nitidez da troca de resolução em movimento
+(verificada por construção e por captura parada); a migração da config num arquivo antigo real (lógica coberta pelo
+`LimitsCheck`, mas não por um cliente com um `calamidade_awakening-client.toml` de 0.14).
 
 ### 0.15 Light Engine — fase 2: composição avançada e nitidez
 
@@ -4815,216 +6545,247 @@ As outras quatro habilidades foram acionadas pelas teclas padrão U, I, V e Y. F
 
 O cliente usou Mesa llvmpipe com OpenGL 4.5. O teste cobriu um jogador em servidor integrado. Continuam pendentes multiplayer com dois clientes e medições de desempenho em GPU física.
 
-<a id="cap21"></a>
+<a id="cap23"></a>
 
-## 21. Histórico e evolução prevista
+## 23. Histórico e evolução prevista
 
-### Versões publicadas
+### Published versions
 
-#### 0.1 — base do motor
+#### 0.1 — engine base
 
-- Catálogo de habilidades, menu e transporte compartilhados.
-- Timeline de cliente, deduplicação e seleção por prioridade.
-- Primitivas geométricas, volume, lente, cena orbital e cinematográfica.
-- Cinco habilidades visuais e regulagem de qualidade.
-- JAR distribuído e testes isolados de geometria. Consulte VALIDACAO.md para a cobertura da versão.
+- Shared ability catalog, menu and transport.
+- Client timeline, deduplication and selection by priority.
+- Geometric primitives, volume, lens, orbital and cinematic scene.
+- Five visual abilities and quality tuning.
+- Distributed JAR and isolated geometry tests. See VALIDACAO.md for the version's coverage.
 
-#### 0.2.0 — Atlas e Horizon Core
+#### 0.2.0 — Atlas and Horizon Core
 
-- Abertura e foco do Atlas com seleção durante o movimento.
-- Horizon Core com câmera, áudio posicional e onda em superfícies.
-- Pulso Prismático com início rápido e recarga reduzida.
+- Opening and focusing the Atlas with selection while moving.
+- Horizon Core with camera, positional audio and a wave across surfaces.
+- Prismatic Pulse with a fast start and a reduced cooldown.
 
-#### 0.3.0 — integração externa
+#### 0.3.0 — external integration
 
-- API pública com registro por namespace, âncoras de posição e entidade, cancelamento e sincronização.
-- Acento de impacto configurável em ticks, com clarão colorido ou dessaturação e contraste.
-- Projeto consumidor separado e guia API-0.3.md com exemplo de registro e comandos de teste.
+- Public API with registration by namespace, position and entity anchors, cancellation and synchronization.
+- Impact accent configurable in ticks, with a colored flash or desaturation and contrast.
+- Separate consumer project and the API-0.3.md guide with a registration example and test commands.
 
-#### 0.4.0 — addons de habilidades
+#### 0.4.0 — ability addons
 
-- Cartões publicados pelo addon no Atlas paginado e no conjunto do Focus.
-- Potência configurável com limites definidos e aplicados pelo servidor.
-- Shader no namespace do addon, malha por instância, HUD, painel e tomadas de câmera.
-- Exemplo completo Sinal de Maré. Consulte ADDONS-0.4.md.
+- Cards published by the addon in the paged Atlas and in the Focus set.
+- Configurable power with limits defined and applied by the server.
+- Shader in the addon's namespace, per-instance mesh, HUD, panel and camera shots.
+- Complete Tidal Signal example. See ADDONS-0.4.md.
 
-#### 0.5.0 — gameplay e diagnóstico
+#### 0.5.0 — gameplay and diagnostics
 
-- Cues de servidor (`Effects.cue`, `Effects.onImpact`) para dano, empurrão e outras consequências no mesmo tick do visual. Consulte GAMEPLAY-0.5.md.
-- Recarga por jogador e por habilidade, em vez de uma recarga única por jogador.
-- Painel de diagnóstico (F7), gravação de tempos de quadro em CSV e comando `/calamidade bench` para carga reproduzível. Consulte TESTE-REAL.md.
-- Atlas: títulos ajustados ao cartão e órbita decorativa mais discreta.
-- O Sinal de Maré passa a demonstrar gameplay no impacto.
+- Server cues (`Effects.cue`, `Effects.onImpact`) for damage, knockback and other consequences on the same tick as the visual. See GAMEPLAY-0.5.md.
+- Cooldown per player and per ability, instead of a single cooldown per player.
+- Diagnostics panel (F7), frame time recording to CSV and the `/calamidade bench` command for reproducible load. See TESTE-REAL.md.
+- Atlas: titles fitted to the card and a more discreet decorative orbit.
+- The Tidal Signal now demonstrates gameplay on impact.
 
-#### 0.6.0 — ganchos avançados para addons
+#### 0.6.0 — advanced hooks for addons
 
-- `AddonLayers.post`: frame da RimuLib por instância, com uniforms próprios, vários passes e pós-processamento por fase, dentro do orçamento de qualidade.
-- `AddonLayers.film`: câmera própria com tomadas da RimuLib, controlada pelo motor (pular, cancelar, encerrar).
-- `AddonLayers.start`: evento de início em todos os clientes, inclusive entradas tardias.
-- Sinal de Maré 1.3.0 demonstra os três ganchos. Consulte AVANCADO-0.6.md.
+- `AddonLayers.post`: a RimuLib frame per instance, with its own uniforms, several passes and post-processing per phase, within the quality budget.
+- `AddonLayers.film`: own camera with RimuLib shots, controlled by the engine (skip, cancel, end).
+- `AddonLayers.start`: start event on every client, late joiners included.
+- Tidal Signal 1.3.0 demonstrates the three hooks. See AVANCADO-0.6.md.
 
-#### 0.6.1 — correções de revisão
+#### 0.6.1 — review fixes
 
-- `AddonLayers.Post` deixa de expor o frame cru: cada passe pedido por `post.pass(...)` consome o orçamento do quadro (1/2/4) e passes além dele são recusados. Shaders de cartão e posts dividem o orçamento na ordem de prioridade dos efeitos.
-- Efeitos de tela por métodos que combinam pelo máximo (`bloom`, `shake`, `desaturate`, `contrast`, `flash`); `flash` respeita a opção de ocultar clarões.
-- O painel F7 conta os passes realmente enfileirados.
-- Um cue que encerra a própria instância impede os cues seguintes no mesmo tick.
+- `AddonLayers.Post` no longer exposes the raw frame: each pass requested with `post.pass(...)` consumes the frame budget (1/2/4) and passes beyond it are refused. Card shaders and posts share the budget in the effects' priority order.
+- Screen effects through methods that combine by maximum (`bloom`, `shake`, `desaturate`, `contrast`, `flash`); `flash` respects the hide-flashes option.
+- The F7 panel counts the passes actually queued.
+- A cue that ends its own instance prevents the following cues on the same tick.
 
-#### 0.6.2 — revisão de prioridade, alcance, duração e acessibilidade
+#### 0.6.2 — review of priority, range, duration and accessibility
 
-- O callback `AddonLayers.post` é chamado mesmo sem vaga no orçamento; só os passes são recusados, e os ajustes de tela continuam valendo.
-- Alcance de distribuição por definição (`withRange`, 16 a 1024 blocos; padrão 128).
-- Duração até 12000 ticks e raio até 512 blocos para efeitos de addon; rampas automáticas limitadas em ticks acima de 1200.
-- Configuração de cliente centralizada: intensidade dos efeitos de tela e tremor, aplicadas ao motor e aos addons, editáveis na lista de mods.
+- The `AddonLayers.post` callback is called even without a budget slot; only the passes are refused, and the screen adjustments still apply.
+- Distribution range per definition (`withRange`, 16 to 1024 blocks; default 128).
+- Duration up to 12000 ticks and radius up to 512 blocks for addon effects; automatic ramps limited in ticks above 1200.
+- Centralized client configuration: intensity of screen effects and shake, applied to the engine and the addons, editable in the mod list.
 
 #### 0.7.0 — Timeline API
 
-- `Timeline`: fases com peso suave, trilhas com keyframes e seis easings, marcadores e sustain com release. Java puro, validado e coberto pelo checkBudget. Consulte TIMELINE-0.7.md.
-- `Effects.timeline`, cues em marcadores, `Handle.release()` e o pacote release, enviado também a quem entra tarde. Servidor e cliente usam a idade local.
-- Amostrador da timeline em `Time`, `World`, `Hud` e `Post`; `Post.uploadTracks`; `Film` recebe a timeline para alinhar cortes às fases.
-- `Post.aberration`, `zoomBlur`, `vignette`, `afterimage` e `grain`; opção de cliente "Efeitos de movimento".
-- Conclusão sobre arrays de uniforms registrada em AVANCADO-0.6.md; fim do atributo obsoleto `EventBusSubscriber.Bus`.
-- vfx-sample 1.4.0: Sinal de Maré roteirizado pela timeline e o Farol, efeito ambiente em loop.
+- `Timeline`: phases with smooth weights, tracks with keyframes and six easings, markers and sustain with release. Pure Java, validated and covered by checkBudget. See TIMELINE-0.7.md.
+- `Effects.timeline`, cues on markers, `Handle.release()` and the release packet, also sent to late joiners. Server and client use the local age.
+- Timeline sampler in `Time`, `World`, `Hud` and `Post`; `Post.uploadTracks`; `Film` receives the timeline to align cuts to the phases.
+- `Post.aberration`, `zoomBlur`, `vignette`, `afterimage` and `grain`; client option "Motion effects".
+- Conclusion about uniform arrays recorded in AVANCADO-0.6.md; end of the obsolete `EventBusSubscriber.Bus` attribute.
+- vfx-sample 1.4.0: Tidal Signal scripted by the timeline and the Beacon, a looping ambient effect.
 
-#### 0.8.0 — Atmosphere API e kit para IAs
+#### 0.8.0 — Atmosphere API and AI kit
 
-- `Atmosphere`: céu (gradiente e mistura), névoa por distância, exposição, tinta ambiente e estrelas, com parâmetros vindos de trilhas da Timeline e peso pelo envelope. Mistura das duas de maior peso. Consulte ATMOSFERA-0.8.md.
-- Um passe `atmosphere` por quadro, fora do orçamento de addons; névoa pela névoa do jogo (eventos do NeoForge) com plano B na tela; acessibilidade de exposição e tinta; linha nova no F7.
-- Biblioteca GLSL `calamidade_fx.glsl` por `#include`, testada numa GPU.
-- Kit para IAs: AGENTS.md, skill de projeto, referência da API gerada do JAR, guia de GLSL, 7 receitas executáveis e `scripts/novo_efeito.py`.
-- Verificações de build: `checkShaders`, `checkApiDocs`, `checkRecipes`. RimuLib baixada do CurseForge com SHA-256, fora do repositório e dos releases.
-- vfx-sample 1.5.0: receitas, céu dourado no impacto do Sinal de Maré e névoa no Farol.
+- `Atmosphere`: sky (gradient and blend), distance fog, exposure, ambient tint and stars, with parameters from Timeline tracks and weight from the envelope. Blending of the two with the highest weight. See ATMOSFERA-0.8.md.
+- One `atmosphere` pass per frame, outside the addon budget; fog through the game's fog (NeoForge events) with an on-screen fallback; accessibility of exposure and tint; new line in F7.
+- GLSL library `calamidade_fx.glsl` by `#include`, tested on a GPU.
+- AI kit: AGENTS.md, project skill, API reference generated from the JAR, GLSL guide, 7 runnable recipes and `scripts/novo_efeito.py`.
+- Build checks: `checkShaders`, `checkApiDocs`, `checkRecipes`. RimuLib downloaded from CurseForge with SHA-256, outside the repository and the releases.
+- vfx-sample 1.5.0: recipes, golden sky on the Tidal Signal impact and fog in the Beacon.
 
-#### 0.9.0 — Beam API, Light API e prioridade protagonista
+#### 0.9.0 — Beam API, Light API and protagonist priority
 
-- `Effects.Priority.HERO` (`withPriority`): o efeito principal da cena entra antes dos NORMAL, nunca é cortado pelo limite de desenhados (no máximo 2 HERO por quadro, os mais próximos) e tem orçamento de passes próprio (1/2/3). Consulte PRIORIDADE-0.9.md.
-- `Beam` e `Point`: feixes entre pontos (centro, mundo, âncora, conjurador, olhos, mira) com núcleo e halo, pulsos, ondulação, ruído e revelação, por trilhas da Timeline; um passe `beams` para todos os feixes do quadro (16/48/128), com largura mínima por pixel e oclusão. Consulte FEIXES-0.9.md.
-- `Light`: luz visual pontual, de segmento (ou seguindo um feixe), de disco ou de anel no chão, com cintilação; um passe `lights` antes dos efeitos e da atmosfera (8/24/64), com normal pela profundidade e a névoa do jogo. Não muda o nível de luz do jogo. Consulte LUZ-0.9.md.
-- `calamidade_fx.glsl` versão 2 (11 funções novas, 106 casos no WebGL2) e `scripts/previa_passes.cjs` (prévia dos passes sem o jogo).
-- F7 e CSV com HERO, feixes e luzes.
-- vfx-sample 1.6.0: receitas pilar, laser, teia, fogueira, onda de luz e protagonista; luz breve no impacto do Sinal de Maré.
+- `Effects.Priority.HERO` (`withPriority`): the main effect of the scene goes before NORMAL ones, is never cut by the drawn-effects limit (at most 2 HERO per frame, the nearest) and has its own pass budget (1/2/3). See PRIORIDADE-0.9.md.
+- `Beam` and `Point`: beams between points (center, world, anchor, caster, eyes, aim) with core and halo, pulses, waves, noise and reveal, through Timeline tracks; one `beams` pass for all beams of the frame (16/48/128), with a minimum per-pixel width and occlusion. See FEIXES-0.9.md.
+- `Light`: visual point light, segment light (or following a beam), disc or ring light on the ground, with flicker; one `lights` pass before the effects and the atmosphere (8/24/64), with normals from depth and the game's fog. It does not change the game's light level. See LUZ-0.9.md.
+- `calamidade_fx.glsl` version 2 (11 new functions, 106 cases in WebGL2) and `scripts/previa_passes.cjs` (preview of the passes without the game).
+- F7 and CSV with HERO, beams and lights.
+- vfx-sample 1.6.0: pillar, laser, web, campfire, light wave and hero recipes; a brief light on the Tidal Signal impact.
 
-#### 0.10.0 — integração com outros mods
+#### 0.10.0 — integration with other mods
 
-- Orientação por instância: `Placement` (posição ou âncora, yaw, pitch, `facing`, `arrivingFrom`, `shifted`, `followingBody`) e `Effects.start`/`follow` com orientação; pontos do centro, `Point.facing`, deslocamentos de trilha e o deslocamento da âncora giram com a instância; o yaw pode seguir o corpo da âncora. Pacote `event_v2`. Consulte INTEGRACAO-0.10.md.
-- Fontes (`EffectSource`: jogador, mob, bloco, script), limites por fonte e vagas reservadas para jogadores na config do servidor; recarga por fonte e efeito; F7 e `/calamidade status` por tipo de fonte.
-- `EffectTriggers`: gatilhos de item (uso, ataque, recarga, durabilidade), de block entity (PERIODIC, REDSTONE, PROXIMITY, fim ao quebrar ou descarregar) e de entidade (corpo ou alvo), só com API comum; guia de ligação com keyframes de GeckoLib.
-- Consumo como biblioteca sem Maven: modelo de `build.gradle` (release do GitHub com SHA-256) e `examples/consumidor`, conferidos pelo build; conferida com o NeoForge 21.1.265.
-- vfx-sample 1.7.0: leque orientado, cajado, pilares de redstone e periódico, zumbi com feixe.
+- Per-instance orientation: `Placement` (position or anchor, yaw, pitch, `facing`, `arrivingFrom`, `shifted`, `followingBody`) and `Effects.start`/`follow` with orientation; center points, `Point.facing`, track offsets and the anchor offset turn with the instance; the yaw can follow the anchor's body. Packet `event_v2`. See INTEGRACAO-0.10.md.
+- Sources (`EffectSource`: player, mob, block, script), per-source limits and slots reserved for players in the server config; cooldown per source and effect; F7 and `/calamidade status` by source kind.
+- `EffectTriggers`: item triggers (use, attack, cooldown, durability), block entity triggers (PERIODIC, REDSTONE, PROXIMITY, end on break or unload) and entity triggers (body or target), with common API only; guide to linking GeckoLib keyframes.
+- Consumption as a library without Maven: a `build.gradle` template (GitHub release with SHA-256) and `examples/consumidor`, checked by the build; checked with NeoForge 21.1.265.
+- vfx-sample 1.7.0: oriented fan, staff, redstone and periodic pillars, zombie with a beam.
 
 #### 0.11.0 — Terrain API
 
-- Formas de escavação (`TerrainShape`: esfera, cratera com perfil, trincheira, cilindro, união e subtração) com borda irregular por ruído determinístico da seed da instância, viradas pela `Placement`. Consulte TERRENO-0.11.md.
-- Paleta de queimado por faixas (`TerrainPalette`: fundo, parede, borda) numa casca que veda fluidos e queima plantas; preenchimento real no centro (`Fill`) e estruturas `.nbt` giradas em 90°.
-- Plano puro numa thread de trabalho (sem ler o mundo) e commit no marcador da Timeline, escrevendo direto nas seções dos chunks com orçamento de blocos por tick, sem drops, vizinhos nem física; reenvio por seção no fim de cada lote. Decisão do Passo 0: a `CarveApi` da RimuLib não é usada (cortes só de coluna, orçamento de tempo compartilhado, sem desfazer).
-- Segurança na config do servidor (liga e desliga, volume, blocos por tick, dimensões, mobGriefing, BlockEntity só com opção explícita, tag `terrain_protected`), `TerrainEditEvent` cancelável e `/calamidade terrain undo|list` com snapshot compacto.
-- Cliente: passe `terrain` com o calor (brasa, fissuras, fumaça, tremor de calor, faixa incandescente nas trincheiras) calculado da mesma forma analítica e seed, luzes que esfriam, dublês esféricos e malhas de estrutura em cache; canal novo `terrain_v1`.
-- vfx-sample 1.8.0: raio que abre trincheira, meteoro que vira blocos reais, cratera simples e torre que cai e fica.
+- Excavation shapes (`TerrainShape`: sphere, crater with a profile, trench, cylinder, union and subtraction) with a rough edge from deterministic noise seeded by the instance, turned by the `Placement`. See TERRENO-0.11.md.
+- Burnt palette by bands (`TerrainPalette`: floor, wall, rim) in a shell that seals fluids and burns plants; real fill at the center (`Fill`) and `.nbt` structures turned by 90°.
+- Pure plan on a worker thread (without reading the world) and commit at the Timeline marker, writing straight into the chunk sections with a blocks-per-tick budget, without drops, neighbours or physics; resend per section at the end of each batch. Step 0 decision: RimuLib's `CarveApi` is not used (column-only cuts, shared time budget, no undo).
+- Safety in the server config (on and off, volume, blocks per tick, dimensions, mobGriefing, BlockEntity only with an explicit option, tag `terrain_protected`), cancellable `TerrainEditEvent` and `/calamidade terrain undo|list` with a compact snapshot.
+- Client: `terrain` pass with the heat (embers, cracks, smoke, heat shimmer, glowing strip in trenches) computed from the same analytic shape and seed, cooling lights, spherical stand-ins and cached structure meshes; new channel `terrain_v1`.
+- vfx-sample 1.8.0: lightning that opens a trench, meteor that becomes real blocks, simple crater and a tower that falls and stays.
 
-#### 0.11.1 — compatibilidade da Terrain API
+#### 0.11.1 — Terrain API compatibility
 
-- Proteção territorial pelos eventos de explosão do NeoForge (`Start` e `Detonate` com uma explosão sintética), borda do mundo, proteção de spawn e modo de jogo do jogador; config `terrainExplosionEvent` e `terrainSpawnProtection`.
-- Casca externa: atualização de forma, de vizinho e ticks de fluido nos blocos logo fora da edição (commit e desfazer), sem cascata; dados de block entity reenviados ao cliente.
-- Compatível com ScalableLux (correção), C2ME, Sodium, Embeddium e Distant Horizons; Moonrise não abre com a RimuLib 1.3.0.
-- Testes em jogo no repositório: `./gradlew testeJogo` (servidor dedicado, 51 verificações, com reinício) e `xvfb-run ./gradlew testeCliente` (10 verificações). Consulte TERRENO-0.11.md, seção "Compatibilidade (0.11.1)".
+- Land protection through NeoForge's explosion events (`Start` and `Detonate` with a synthetic explosion), world border, spawn protection and the player's game mode; config `terrainExplosionEvent` and `terrainSpawnProtection`.
+- Outer shell: shape and neighbour updates and fluid ticks on the blocks just outside the edit (commit and undo), without cascade; block entity data resent to the client.
+- Compatible with ScalableLux (fix), C2ME, Sodium, Embeddium and Distant Horizons; Moonrise does not start with RimuLib 1.3.0.
+- In-game tests in the repository: `./gradlew testGame` (`testeJogo`; dedicated server, 51 checks then, with restart) and `xvfb-run ./gradlew testClient` (`testeCliente`; 10 checks). See TERRENO-0.11.md, section "Compatibilidade (0.11.1)".
 
-#### 0.11.2 — perfis medidos, qualidade automática e Atlas no mundo
+#### 0.11.2 — measured profiles, automatic quality and the Atlas in the world
 
-- Medição de custo por efeito e por passe no próprio jogo (`/calamidade_client debug measure`, perfil de teste UNLIMITED, `bench <n> mix`), por software e na RTX 4060 do autor; perfis novos (LOW igual, BALANCED 8, HIGH 16, ULTRA 32 desenhados) com limites no config de cliente.
-- Qualidade automática AUTO (padrão): p95 do quadro, histerese, nunca durante um efeito HERO; F8 força um perfil, F7 mostra o motivo.
-- Atlas Estelar refeito como placas paradas no mundo (engenharia adaptada do menu holográfico do RespectCraft), visual de astrolábio, abas de habilidades, qualidade, acessibilidade, terreno e diagnóstico. Consulte ATLAS-0.11.2.md.
-- Testes em jogo novos: `testeMedicao` e `testeAtlas`.
+- Cost measurement per effect and per pass in the game itself (`/calamidade_client debug measure`, test profile UNLIMITED, `bench <n> mix`), in software and on the author's RTX 4060; new profiles (LOW unchanged, BALANCED 8, HIGH 16, ULTRA 32 drawn) with caps in the client config.
+- Automatic quality AUTO (default): frame p95, hysteresis, never during a HERO effect; F8 forces a profile, F7 shows the reason.
+- Star Atlas rebuilt as panels standing in the world (engineering adapted from RespectCraft's holographic menu), astrolabe look, tabs for abilities, quality, accessibility, terrain and diagnostics. See ATLAS-0.11.2.md.
+- New in-game tests: `testMeasure` (`testeMedicao`) and `testAtlas` (`testeAtlas`).
 
 #### 0.12.0 — Sky & World Events
 
-- **Sky API:** camadas de céu por direção (buraco negro com lente gravitacional que entorta céu e terreno distante, portal para outra galáxia, eclipse, fenda, astro gigante com fases e anéis, aurora e raios ao longe), procedurais, com parâmetros por trilha; um passe `sky` do motor, primeiro do quadro, fora do orçamento, 2/4/6/8 camadas por perfil. O sol e a lua do jogo são apagados por subtração da mesma textura. Consulte CEU-0.12.md.
-- **Eventos globais (`WorldEvents`):** escopos AREA, DIMENSION e SERVER, entrada tardia na fase certa (login, troca de dimensão, respawn), persistência opcional, limite com prioridades, `/calamidade world`.
-- **Céu por dimensão (`SkyProfiles`):** estados nomeados com transição suave, sincronizados e salvos no mundo; `ProfileSkyEffects` para o motor ser dono do céu inteiro de uma dimensão própria.
-- Exemplo 1.9.0: receitas 22 a 26 (buraco negro, portal, lua gigante, eclipse global, dimensão de teste).
+- **Sky API:** sky layers by direction (black hole with gravitational lensing that bends the sky and distant terrain, portal to another galaxy, eclipse, rift, giant celestial body with phases and rings, aurora and distant lightning), procedural, with parameters by track; one engine `sky` pass, first of the frame, outside the budget, 2/4/6/8 layers per profile. The game's sun and moon are hidden by subtracting the same texture. See CEU-0.12.md.
+- **Global events (`WorldEvents`):** scopes AREA, DIMENSION and SERVER, late join in the right phase (login, dimension change, respawn), optional persistence, a limit with priorities, `/calamidade world`.
+- **Per-dimension sky (`SkyProfiles`):** named states with smooth transitions, synchronized and saved in the world; `ProfileSkyEffects` so the engine owns the whole sky of its own dimension.
+- Example 1.9.0: recipes 22 to 26 (black hole, portal, giant moon, global eclipse, test dimension).
 
-### Medições pendentes
+### Pending measurements
 
-As ferramentas da 0.5.0 existem para fechar estes itens. O roteiro está em TESTE-REAL.md.
+The tools from 0.5.0 exist to close these items. The procedure is in TESTE-REAL.md.
 
-- Custo absoluto por efeito e por passe na RTX 4060 com VSync desligado (a medição da 0.11.2 estava presa a 144 Hz) e numa placa integrada (perfil LOW); AUTO subindo numa GPU física.
-- Sincronização entre dois clientes em servidor dedicado: observador, entrada tardia, saída e retorno ao alcance, troca de dimensão.
-- Pipeline em Fast, Fancy, Fabulous e com mods de renderização (Sodium/Embeddium, Iris/Oculus).
-- Aparência dos feixes e da luz numa GPU física (de dia, de noite, debaixo d'água) e custo dos passes `beams` e `lights` com o teto de HIGH (128 feixes, 64 luzes).
-- Gatilhos e limites por fonte com dois jogadores num servidor dedicado (TESTE-REAL.md, parte 5) e o RespectCraft rodando o Finisher Engine com efeitos do Calamidade.
-- Terrain API com mods de proteção reais (FTB Chunks, Open Parties and Claims, GriefDefender), com jogadores reais na proteção de spawn e no modo aventura, o LOD do Distant Horizons num servidor sem DH e o custo da remontagem numa GPU física (TESTE-REAL.md, partes 6 e 7).
+- Absolute cost per effect and per pass on the RTX 4060 with VSync off (the 0.11.2 measurement was capped at 144 Hz) and on integrated graphics (LOW profile); AUTO going up on a physical GPU.
+- Synchronization between two clients on a dedicated server: observer, late join, leaving and returning to range, dimension change.
+- The pipeline in Fast, Fancy, Fabulous and with rendering mods (Sodium/Embeddium, Iris/Oculus).
+- Look of the beams and the light on a physical GPU (day, night, underwater) and cost of the `beams` and `lights` passes at the HIGH cap.
+- Triggers and per-source limits with two players on a dedicated server (TESTE-REAL.md, part 5) and RespectCraft running the Finisher Engine with Calamidade effects.
+- Terrain API with real protection mods (FTB Chunks, Open Parties and Claims, GriefDefender), with real players in spawn protection and adventure mode, Distant Horizons LOD on a server without DH and the cost of the rebuild on a physical GPU (TESTE-REAL.md, parts 6 and 7).
+- **0.16.1 Emission (hotfix part A):** physical GPU cost of emissive trails and the selective bloom (llvmpipe shows ~4.5× the frame time of plain trails for 64 blooming trails), final artistic approval of the Emission Laboratory, an optional scissor of the bloom composite to the glowing region; part B (celestial body removal and replacement) is a separate hotfix.
+- **0.16.0 Trail & Ribbon API:** physical GPU benchmark of the trail budgets (procedure in [TRAILS-0.16.md](TRAILS-0.16.md#physical-gpu-procedure-rtx-4060)); trails with Sodium/Iris and Fabulous graphics; two clients watching the same weapon trail on a dedicated server.
+- **0.15.0 Light Engine:** formal benchmarks of the phase 5 budgets (LOW 32/24, BALANCED 80/60, HIGH 176/132, ULTRA 192/192) on physical GPUs, including integrated graphics. Manual testing on an RTX 4060 was satisfactory; no formal numbers were submitted.
 
-### Próximas versões
+### Next versions
 
 #### 0.13 — Bosses
 
-Implementada no branch `claude/bosses-0.13` (baseado no 0.12.0, sem a 0.14); **publicada** (release v0.13.0, commit `2c90f60`). Capítulo: [BOSSES-0.13.md](BOSSES-0.13.md).
+Implemented on branch `claude/bosses-0.13` (based on 0.12.0, without 0.14); **published** (release v0.13.0, commit `2c90f60`). Chapter: [BOSSES-0.13.md](BOSSES-0.13.md).
 
-- **Boss API** (`Boss`, `Bosses`): controlador preso a uma entidade do addon; fases, transições por tempo, vida, sinal, dano, morte e predicado, sequências pela Timeline, efeitos de entrada, saída e sustain, ações periódicas, evento global por fase, invulnerabilidade opcional, persistência na entidade, `maxPerBoss` e `bossMaxActive`, `/calamidade boss`.
-- **Pontos presos a ossos** (`RigAnchors`, `Point.socket`, `Point.socketAim`, `Effects.anchorSocket`, `AnchorCapture`): pose capturada no render do addon (vanilla, GeckoLib ou outro), providers, anchors estáticos e plano B, sem o Calamidade depender do GeckoLib; visual no cliente, aproximação estática no servidor.
-- **BossBar:** barra vanilla mais estilos de cliente (`BossBars`), barra segmentada com nome da fase, fantasma de dano e clarão; acessibilidade de tamanho, contraste, rótulos e "forçar vanilla"; canal `boss_v1`.
-- Chefe de exemplo: o Sentinela do Eclipse (receita 27), que dispara o eclipse da 0.12 em área na fase final.
+- **Boss API** (`Boss`, `Bosses`): a controller attached to an addon entity; phases, transitions by time, health, signal, damage, death and predicate, sequences through the Timeline, enter, exit and sustain effects, periodic actions, a global event per phase, optional invulnerability, persistence on the entity, `maxPerBoss` and `bossMaxActive`, `/calamidade boss`.
+- **Points attached to bones** (`RigAnchors`, `Point.socket`, `Point.socketAim`, `Effects.anchorSocket`, `AnchorCapture`): pose captured in the addon's renderer (vanilla, GeckoLib or other), providers, static anchors and fallback, without Calamidade depending on GeckoLib; visual on the client, static approximation on the server.
+- **BossBar:** vanilla bar plus client styles (`BossBars`), a segmented bar with the phase name, damage ghost and flash; accessibility of size, contrast, labels and "force vanilla"; channel `boss_v1`.
+- Example boss: the Eclipse Sentinel (recipe 27), which triggers the 0.12 eclipse in an area in the final phase.
 
-#### 0.14 — Custom Sky (candidata ao release v0.14.0, integrada sobre a 0.13.0; não publicada)
+#### 0.14 — Custom Sky (release candidate v0.14.0, integrated on top of 0.13.0; not published)
 
-Fases 0 a 4 implementadas no branch `claude/ceu-personalizado` e integradas à Boss Engine da 0.13 em `claude/integracao-0.13-0.14-u8nraa`. **Entrou:** Backdrop (cubemap, panorama, gradiente), estrelas, constelações e nebulosas procedurais, imagens, flipbooks e impostors, `customSkies`. **Adiado** (sem versão definida, ou 0.15 quando indicado): domo procedural, nebulosas e fundos por PNG animado, perfis de céu em JSON de datapack, camadas de noite sobre o sol, nuvens próprias, receita de céu no vfx-sample. **Não testado:** GPU física, dois jogadores reais, shaderpacks e renderizadores alternativos.
+Phases 0 to 4 implemented on branch `claude/ceu-personalizado` and integrated with the 0.13 Boss Engine in `claude/integracao-0.13-0.14-u8nraa`. **Included:** Backdrop (cubemap, panorama, gradient), procedural stars, constellations and nebulae, images, flipbooks and impostors, `customSkies`. **Deferred** (no version set, or 0.15 where noted): procedural dome, nebulae and backgrounds from animated PNGs, sky profiles in datapack JSON, layers drawn at night over the sun, own clouds, a sky recipe in the vfx-sample. **Not tested:** physical GPU, two real players, shaderpacks and alternative renderers.
 
-Expansão **só aditiva** da Sky API: os sete fenômenos procedurais da 0.12 continuam como estão, e nada novo aparece sem um addon pedir. Arquitetura e verificações: [CEU-PERSONALIZADO.md](CEU-PERSONALIZADO.md).
+An **additive-only** expansion of the Sky API: the seven procedural phenomena of 0.12 stay as they are, and nothing new appears unless an addon asks for it. Architecture and checks: [CEU-PERSONALIZADO.md](CEU-PERSONALIZADO.md).
 
-**Entregue na 0.14.0** (candidata):
+**Delivered in 0.14.0** (candidate):
 
-- **Backdrop:** cubemap 3 × 2, panorama equirretangular e gradiente, substituição parcial ou completa, sol e lua do jogo redesenhados a pedido (fase 2).
-- **Estrelas, constelações e nebulosas procedurais:** campo por semente, catálogo manual com constelações, composição `SkyBlend` NORMAL, LUMINOUS e COVER, `SkyDarkening` (fase 3).
-- **Imagens no céu, flipbooks e impostors:** `SkyImage`, `SkyImpostor`, `layer(FRONT)`, cache `SkyTextures` com orçamento por perfil, ferramenta `gerar_impostor.cjs` (fase 4).
-- Config de cliente `customSkies`; integração com a Boss Engine da 0.13 sem mudança de rede.
+- **Backdrop:** 3 × 2 cubemap, equirectangular panorama and gradient, partial or complete replacement, the game's sun and moon redrawn on request (phase 2).
+- **Procedural stars, constellations and nebulae:** seeded field, manual catalog with constellations, `SkyBlend` composition NORMAL, LUMINOUS and COVER, `SkyDarkening` (phase 3).
+- **Images in the sky, flipbooks and impostors:** `SkyImage`, `SkyImpostor`, `layer(FRONT)`, `SkyTextures` cache with a per-profile budget, tool `gerar_impostor.cjs` (phase 4).
+- Client config `customSkies`; integration with the 0.13 Boss Engine without a network change.
 
-**Adiado (não está na 0.14.0; sem versão definida, em "Depois da 0.14"):** domo procedural de Backdrop; nebulosas, galáxias e fundos por PNG animado (além dos flipbooks de `SkyImage`); perfis de céu em JSON de datapack; camadas desenhadas de noite sobre o sol; nuvens próprias; receita de céu no vfx-sample; limites definidos por medição em GPU física.
+**Deferred (not in 0.14.0; no version set, under "After 0.14"):** procedural Backdrop dome; nebulae, galaxies and backgrounds from animated PNGs (beyond the `SkyImage` flipbooks); sky profiles in datapack JSON; layers drawn at night over the sun; own clouds; a sky recipe in the vfx-sample; limits set by measurement on a physical GPU.
 
-**Proposta aprovada (histórico, antes da implementação):**
+**Approved proposal (history, before implementation):**
 
-- **Backdrop:** fundo de céu por cubemap de 6 faces, panorama equirretangular, gradiente ou domo procedural; substituição parcial (com transparência) ou completa (cobrindo o céu do jogo e redesenhando só o que o addon pedir: gradiente, sol, lua, estrelas); em dimensões próprias, `ProfileSkyEffects` continua dono do céu inteiro.
-- **Estrelas:** campo procedural por semente (densidade, tamanhos, cores, cintilação, faixa galáctica) e catálogo manual com constelações, em poucas chamadas de desenho. **Feito na fase 3** (com nebulosas procedurais e a composição híbrida por objeto: `SkyBlend` NORMAL, LUMINOUS e COVER).
-- **Nebulosas e galáxias:** procedurais e por PNG; fundos animados.
-- **Imagens no céu e impostors:** PNG com transparência, tamanho angular, rotação, cor, brilho, por trilha da Timeline; folhas de sprites, flipbooks, vários ângulos. **Feito na fase 4** (`SkyImage`, `SkyImpostor`, `layer(FRONT)`, cache `SkyTextures` com orçamento por perfil, ferramenta `gerar_impostor.cjs`; modelos 3D reais continuam na 0.15).
-- Itens desta lista que vieram de "Depois da 0.13": **perfis de céu em JSON de datapack** (codec, `/reload`, envio do perfil inteiro), **camadas desenhadas também de noite sobre o sol** e **nuvens próprias** — os três adiados, não entregues na 0.14.0.
-- Limites e custos definidos por medição (nenhum limite da proposta é definitivo sem benchmark).
+- **Backdrop:** sky background from a 6-face cubemap, an equirectangular panorama, a gradient or a procedural dome; partial replacement (with transparency) or complete (covering the game's sky and redrawing only what the addon asks: gradient, sun, moon, stars); in own dimensions, `ProfileSkyEffects` stays the owner of the whole sky.
+- **Stars:** a procedural seeded field (density, sizes, colors, twinkle, galactic band) and a manual catalog with constellations, in few draw calls. **Done in phase 3** (with procedural nebulae and the hybrid per-object composition: `SkyBlend` NORMAL, LUMINOUS and COVER).
+- **Nebulae and galaxies:** procedural and from PNG; animated backgrounds.
+- **Images in the sky and impostors:** PNG with transparency, angular size, rotation, color, brightness, by Timeline track; sprite sheets, flipbooks, several angles. **Done in phase 4** (`SkyImage`, `SkyImpostor`, `layer(FRONT)`, `SkyTextures` cache with a per-profile budget, tool `gerar_impostor.cjs`; real 3D models stay in 0.15).
+- Items in this list that came from "After 0.13": **sky profiles in datapack JSON** (codec, `/reload`, sending the whole profile), **layers also drawn at night over the sun** and **own clouds** — all three deferred, not delivered in 0.14.0.
+- Limits and costs set by measurement (no limit of the proposal is final without a benchmark).
 
-#### 0.15.0 experimental — Light Engine (branch `claude/great-pascal-pq0xtj`, não publicada)
+#### 0.15.0 experimental — Light Engine (branch `claude/great-pascal-pq0xtj`, not published)
 
-Pedido de foco antes de Sky Objects: Light Cookies (imagens próprias como padrão de luz), holofote, projetor planar, curvas de atenuação, composição `ADD`/`SOFT`/`SUBTRACT`, rampas de cor e gradientes de distância no mesmo passe único; correção do ciclo de vida das instâncias (dono, vigia de órfãs, reconciliação `live_v1`, comandos `fx`). Capítulo: [LUZ-0.15.md](LUZ-0.15.md). **Adiado:** cookie em luz pontual (cubemap) e em segmento, oclusão/sombras reais, materiais. A numeração da proposta abaixo passa para a versão seguinte quando a Light Engine for publicada.
+A focus request before Sky Objects: Light Cookies (own images as light patterns), spotlight, planar projector, attenuation curves, `ADD`/`SOFT`/`SUBTRACT` composition, color ramps and distance gradients in the same single pass; a fix of the instance life cycle (owner, orphan watchdog, `live_v1` reconciliation, `fx` commands). Chapter: [LUZ-0.15.md](LUZ-0.15.md). **Deferred:** cookies on point lights (cubemap) and on segments, real occlusion/shadows, materials. The numbering of the proposal below moves to the next version when the Light Engine is published.
 
-#### 0.15 — Sky Objects & Cinematics (proposta aprovada)
+- Phase 2: EMISSIVE and OVERRIDE, sharpness and high-resolution cookies.
+- Phase 3: adaptive light budgets, light priorities, tiled lighting, adaptive cookie resolution.
+- Phase 4: coverage first (independent light lane, engine lights pass, spatial spread, density admission, temporal hysteresis, AUTO relief), the coverage lab in vfx-sample 1.14.0.
+- **Phase 5:** final budgets LOW 32/24, BALANCED 80/60, HIGH 176/132, ULTRA 192/192 (lights/cookies; requested defaults after manual RTX 4060 testing, not validated performance targets); the "Reduced Visual Quality" notice for LOW; English as the canonical language (commands, Gradle tasks, interface strings, AI instructions, entry-point docs), with Portuguese aliases kept; rebranding preparation ([REBRANDING.md](REBRANDING.md)); vfx-sample 1.14.1.
 
-- **Modelos 3D reais do Blockbench:** formato principal Bedrock `.geo.json` com um subconjunto documentado de animação, validado contra exportações reais; alternativas Java (`ModelPart`), OBJ/JSON de bloco e renderizadores externos (sem dependência do GeckoLib).
-- **Sky Space, World Space e Entity Space** escolhidos pelo addon; LOD opcional (billboard → impostor → modelo), cache de malhas.
-- **Transições céu ↔ mundo e portais cinematográficos** coordenados pela Timeline existente; recorte por CPU ou GPU escolhido por medição; continuidade garantida só perto do ponto de referência.
-- **Integração opcional com entidades** (o addon cuida de IA, vida, dano e spawn), sem duplicar a Boss API da 0.13.
-- Itens desta lista que vieram de "Depois da 0.13" e de "Evolução da API": **lentes que entortam feixes e efeitos de addons** e **cache de malhas estáticas e LOD adaptativo**.
+#### Combat VFX (accepted roadmap)
 
-#### Depois da 0.14
+The next major expansion of the engine, in five phases. VFX Sample demonstrates capabilities; it is not an artistic
+template. Each phase reuses the previous ones' infrastructure instead of adding parallel systems.
 
-Adiados da 0.14 (planejados para ela, não entregues na 0.14.0; versão a definir):
+1. **Trail & Ribbon API — 0.16.0 experimental, implemented** (branch `claude/elegant-davinci-pe8a54`, not published).
+   Motion trails, swept weapon trails from rig sockets, procedural blades and ribbons; world-space bounded history;
+   batched world geometry; Timeline emission, decay and clears; coverage-first trail budget; F7 page 4; Trail
+   Laboratory (vfx-sample 1.15.0). Chapter: [TRAILS-0.16.md](TRAILS-0.16.md).
+2. **Decal & Surface FX API** — planned, not started (scorch marks, frost, slash marks projected on blocks).
+3. **Impact & Distortion API** — planned, not started (impact frames beyond `Effects.Impact`, screen and world
+   distortion).
+4. **Particle Engine** — planned, not started.
+5. **Advanced Beam API** — planned, not started (textured and segmented beams, possibly the material hook deferred
+   from phase 1).
 
-- Perfis de céu em JSON de datapack (codec, `/reload`, envio do perfil inteiro).
-- Camadas desenhadas também de noite sobre o sol; nuvens próprias.
-- Domo procedural de Backdrop; nebulosas, galáxias e fundos por PNG animado.
-- Receita de céu personalizado no vfx-sample; limites de memória e envio medidos em GPU física.
+Shared infrastructure identified in phase 1 (dynamic geometry batches, texture runs, `Trail.Curve`, coverage-first
+budgets with hysteresis, end-of-instance classification, F7 pages) is extracted only when the next phase needs it.
 
-#### Depois da 0.13
+#### Rebranding (name not chosen)
 
-- Perfis de céu em JSON de datapack → planejado para a 0.14, adiado (veja "Depois da 0.14").
-- Sky API: camadas desenhadas também de noite sobre o sol e nuvens próprias → planejadas para a 0.14, adiadas; ~~lentes que entortam feixes e efeitos de addons~~ → 0.15.
-- Trail API (rastros e marcas): fitas com histórico de posições para entidades, projéteis e pontas de feixe; marcas que ficam no chão por um tempo.
-- Títulos e HUD cinematográficos sincronizados à Timeline.
-- Ramificações de feixes (raios que se dividem) e feixes curvos.
-- Sombras simples para a Light (oclusão por profundidade na direção da fonte).
-- Terrain API: edições em cadeia por trilha (um rasgo que cresce ao longo de vários ticks junto com o raio) e paletas por bioma.
+The project will be renamed. Phase 5 mapped presentation and technical identity and documented a safe presentation-only procedure and the migration a full technical rename would need ([REBRANDING.md](REBRANDING.md)). No identifier has been changed.
 
-#### Evolução da API, sem versão definida
+#### 0.15 — Sky Objects & Cinematics (approved proposal)
 
-- Parâmetros de habilidade via arquivos de dados.
-- Editor de sequências e previsão de custo.
-- Trilha de áudio sincronizada e poses ligadas às fases da Timeline.
-- Dados por instância enviados pelo servidor ao cliente (por exemplo, lista de alvos, força de um golpe) para os ganchos de cliente.
-- Orientação seguindo o olhar (yaw e pitch da cabeça) além do corpo.
-- Transição suave (crossfade) opcional no release, para loops cujas bordas não coincidem.
-- ~~Cache de malhas estáticas e LOD adaptativo ao frametime~~ → 0.15 (Sky Objects).
+- **Real 3D Blockbench models:** main format Bedrock `.geo.json` with a documented subset of animation, validated against real exports; Java alternatives (`ModelPart`), block OBJ/JSON and external renderers (no GeckoLib dependency).
+- **Sky Space, World Space and Entity Space** chosen by the addon; optional LOD (billboard → impostor → model), mesh cache.
+- **Sky ↔ world transitions and cinematic portals** coordinated by the existing Timeline; CPU or GPU clipping chosen by measurement; continuity guaranteed only near the reference point.
+- **Optional integration with entities** (the addon handles AI, health, damage and spawning), without duplicating the 0.13 Boss API.
+- Items in this list that came from "After 0.13" and from "API evolution": **lenses that bend addon beams and effects** and **static mesh cache and adaptive LOD**.
+
+#### After 0.14
+
+Deferred from 0.14 (planned for it, not delivered in 0.14.0; version to be set):
+
+- Sky profiles in datapack JSON (codec, `/reload`, sending the whole profile).
+- Layers also drawn at night over the sun; own clouds.
+- Procedural Backdrop dome; nebulae, galaxies and backgrounds from animated PNGs.
+- A custom sky recipe in the vfx-sample; memory and upload limits measured on a physical GPU.
+
+#### After 0.13
+
+- Sky profiles in datapack JSON → planned for 0.14, deferred (see "After 0.14").
+- Sky API: layers also drawn at night over the sun and own clouds → planned for 0.14, deferred; ~~lenses that bend addon beams and effects~~ → 0.15.
+- Trail API (trails and marks): ribbons with a position history for entities, projectiles and beam tips; marks that stay on the ground for a while.
+- Cinematic titles and HUD synchronized to the Timeline.
+- Beam branching (lightning that splits) and curved beams.
+- Simple shadows for Light (depth occlusion toward the source).
+- Terrain API: chained edits by track (a tear that grows over several ticks along with the lightning) and palettes by biome.
+
+#### API evolution, no version set
+
+- Ability parameters through data files.
+- Sequence editor and cost prediction.
+- Synchronized audio track and poses tied to the Timeline phases.
+- Per-instance data sent by the server to the client (for example, a target list, the strength of a blow) for the client hooks.
+- Orientation following the look (head yaw and pitch) besides the body.
+- Optional smooth transition (crossfade) on release, for loops whose edges do not match.
+- ~~Static mesh cache and adaptive LOD to frame time~~ → 0.15 (Sky Objects).
