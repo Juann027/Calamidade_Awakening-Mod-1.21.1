@@ -136,6 +136,8 @@ public final class Sample {
         example.vfxsample.receitas.Receitas.register(bus);
         // 1.15.0 — Trail Laboratory (engine 0.16.0, Combat VFX phase 1): /vfxsample trail <demo>.
         example.vfxsample.trails.TrailLab.register();
+        // 1.15.1 (engine 0.16.1): Emission Laboratory.
+        example.vfxsample.emission.EmissionLab.register();
         NeoForge.EVENT_BUS.addListener(example.vfxsample.trails.TrailLab::tick);
 
         NeoForge.EVENT_BUS.addListener(this::commands);
@@ -168,6 +170,7 @@ public final class Sample {
         Cmd.then(root, example.vfxsample.receitas.EclipseGlobal.comando(), "evento");
         // 1.15.0 — Trail Laboratory.
         root.then(example.vfxsample.trails.TrailLab.command());
+        root.then(example.vfxsample.emission.EmissionLab.command());
         // 1.10.0 — Boss API demo boss.
         Cmd.then(root, example.vfxsample.receitas.SentinelaEclipse.comando(), "chefe");
         event.getDispatcher().register(root);
@@ -237,6 +240,7 @@ public final class Sample {
             beaconStopFor(player.getUUID());
             example.vfxsample.receitas.Receitas.parar(player.getUUID());
             example.vfxsample.trails.TrailLab.stop(player.getUUID());
+            example.vfxsample.emission.EmissionLab.stop(player.getUUID());
         }
     }
     private void shutdown(ServerStoppedEvent event) {
@@ -244,5 +248,6 @@ public final class Sample {
         beacons.clear();
         example.vfxsample.receitas.Receitas.limpar();
         example.vfxsample.trails.TrailLab.clear();
+        example.vfxsample.emission.EmissionLab.clear();
     }
 }
