@@ -1,4 +1,4 @@
-# Command reference (0.15.0, VFX Sample 1.14.1)
+# Command reference (0.15.0, VFX Sample 1.14.2)
 
 English is the canonical language of every command. All commands need permission level 2 (operator), except
 `/calamidade_client`, which runs on the client.
@@ -41,7 +41,7 @@ existing scripts and tests do not break. New documentation, examples and scripts
 
 Keys: **F7** diagnostics pages, **F8** cycles the quality mode (AUTO, LOW, BALANCED, HIGH, ULTRA).
 
-## Example addon: `/vfxsample` (VFX Sample 1.14.1)
+## Example addon: `/vfxsample` (VFX Sample 1.14.2)
 
 | Command | What it does |
 |---|---|

@@ -59,7 +59,11 @@ public final class Bosses {
         long phaseTicks();
         /** True while a transition sequence is playing. */
         boolean locked();
-        /** True while attached to this entity object (false after detach, death, removal or unload). */
+        /**
+         * True while attached to this entity object: false after detach, removal or unload. After death it stays true
+         * while the death phase plays, until the entity is removed; check {@code entity().isDeadOrDying()} to tell a
+         * dying boss apart.
+         */
         boolean alive();
 
         /**

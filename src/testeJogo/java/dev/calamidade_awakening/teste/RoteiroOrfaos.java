@@ -118,7 +118,10 @@ final class RoteiroOrfaos implements Runnable {
     private int ativasDeEntidade() throws Exception { return noServidor(() -> StageNetwork.liveBySource()[1]); }
 
     private java.util.Optional<Bosses.Handle> sentinela() throws Exception {
-        return noServidor(() -> Bosses.active(server()).stream().filter(b -> b.id().equals(SENTINELA) && b.alive()).findFirst());
+        // Stabilization: a Sentinel killed by the previous case stays attached (alive()) while its death phase plays,
+        // until the entity is removed; the case under test needs the one just summoned, so dying bosses are skipped.
+        return noServidor(() -> Bosses.active(server()).stream()
+            .filter(b -> b.id().equals(SENTINELA) && b.alive() && !b.entity().isDeadOrDying()).findFirst());
     }
 
     private boolean furia() throws Exception {

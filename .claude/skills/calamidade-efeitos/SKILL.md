@@ -5,7 +5,7 @@ description: Creates or changes visual effects of Calamidade_Awakening (a VFX en
 
 # Creating effects in Calamidade_Awakening
 
-First of all, read `AGENTS.md` (non-negotiable rules: public API, network, licenses, javap, git status, language). This skill is the workflow; the exact signatures are in `docs/ai/API-REFERENCIA.md` (generated from the JAR) and the complete examples in `docs/ai/receitas/`. Commands and Gradle tasks are English (`docs/COMMANDS.md`); the Portuguese names still work as deprecated aliases but are not used in new docs or scripts.
+First of all, read `AGENTS.md` (non-negotiable rules: public API, network, licenses, javap, git status, language). This skill is the workflow; the exact signatures are in `docs/ai/API-REFERENCIA.md` (generated from the JAR) and the complete examples in `docs/ai/receitas/`. Commands and Gradle tasks are English (`docs/COMMANDS.md`); the Portuguese names still work as deprecated aliases but are not used in new docs or scripts. English-first: write every new or substantially changed text (docs, comments, messages, test names) in English, but do not translate historical Portuguese docs, effect IDs, track names or other persistent identifiers.
 
 ## When to use
 

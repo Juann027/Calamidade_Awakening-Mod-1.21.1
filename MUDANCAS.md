@@ -1,6 +1,24 @@
 # Mudanças
 
-**Status (English): 0.15.0 experimental at phase 5, see the first entry. Estado: 0.15.0 experimental (Light Engine) no branch `claude/great-pascal-pq0xtj`, não publicada; 0.14.0 candidata ao release, não publicada (seção abaixo). Último release publicado: 0.13.0 (release v0.13.0, tag no commit `2c90f60`). Release anterior: 0.12.0 compilada (motor; vfx-sample 1.9.0), coberta pelos testes de build (`checkBudget` com `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck`; 173 casos GLSL), pela prévia fora do jogo (`node scripts/previa_passes.cjs ceu`) e pelos testes em jogo `./gradlew testeJogo` (eventos globais e céu por dimensão no servidor dedicado, com reinício) e `xvfb-run ./gradlew testeCeu` (cliente). Pendentes: GPU física, dois jogadores em dimensões diferentes vendo o mesmo eclipse.** Veja docs/VALIDACAO.md e o roteiro em docs/TESTE-REAL.md (parte 10).
+**Status (English): last published release 0.14.0 (v0.14.0); 0.15.0 experimental stabilization candidate, not published, see the first entry. Estado: 0.15.0 experimental (Light Engine) no branch `claude/great-pascal-pq0xtj`, não publicada; 0.14.0 candidata ao release, não publicada (seção abaixo). Último release publicado: 0.13.0 (release v0.13.0, tag no commit `2c90f60`). Release anterior: 0.12.0 compilada (motor; vfx-sample 1.9.0), coberta pelos testes de build (`checkBudget` com `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck`; 173 casos GLSL), pela prévia fora do jogo (`node scripts/previa_passes.cjs ceu`) e pelos testes em jogo `./gradlew testeJogo` (eventos globais e céu por dimensão no servidor dedicado, com reinício) e `xvfb-run ./gradlew testeCeu` (cliente). Pendentes: GPU física, dois jogadores em dimensões diferentes vendo o mesmo eclipse.** Veja docs/VALIDACAO.md e o roteiro em docs/TESTE-REAL.md (parte 10).
+
+# 0.15.0 stabilization — light culling fix, test fixture, version records (experimental, not published)
+
+Stabilization of the five Light Engine phases; no new feature, engine still 0.15.0, VFX Sample 1.14.2. No network
+channel, registry, config file or persistent identifier changed; public API unchanged except a Javadoc correction
+(`checkApiCompat` green).
+
+- **Light culling (fix):** lights are culled by their bounding sphere against the camera planes of this frame
+  (`LightBudget.sphereVisible`) instead of the cube around the sphere against the vanilla frustum, which kept large
+  projectors just behind the camera. This was the default `testLight` failure since phase 3 (runes depth 9 → 14 exposed
+  it); analysis in `docs/LUZ-0.15.md`, "Stabilization". New geometric checks in `checkFrustum`.
+- **`testOrphans` fixture (fix):** a Sentinel killed by the previous case stays attached while its death phase plays;
+  the case "owner ended" could pick it instead of the boss just summoned (timing-dependent; it failed 3 of 3 runs here
+  with the 1.14.2 sample). The fixture now skips dying bosses. `Bosses.Handle.alive()` Javadoc corrected: it stays true
+  during the death phase until the entity is removed (behavior unchanged).
+- **Budgets unchanged:** LOW 32/24, BALANCED 80/60, HIGH 176/132, ULTRA 192/192.
+- **Docs:** README and AGENTS.md now state the published 0.14.0 release vs. the unpublished 0.15.0 branch; English-first
+  policy made explicit in AGENTS.md, CLAUDE.md and the project skill (no retroactive translation).
 
 # 0.15.0 phase 5 — final quality tuning, English standardization, rebranding preparation (experimental, not published)
 

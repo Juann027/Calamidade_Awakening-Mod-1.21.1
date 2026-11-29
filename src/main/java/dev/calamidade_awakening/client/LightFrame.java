@@ -74,6 +74,11 @@ final class LightFrame {
     private final int[] tileRect = new int[4];
     private static final float[] VIEW_PROJ = new float[16];
     private static boolean viewProjValid, tilesAllowed = true;
+    // Stabilization: the matrices arrived for the frame being collected (set by viewProjection, consumed by collect).
+    private static boolean viewProjFresh;
+    private boolean cullWithViewProj;
+    /** Blocks added to every bounding sphere in the plane test (float precision, partial-tick and bobbing margin). */
+    static final double CULL_SLACK = .5;
 
     /** Fase 3: debug A/B of the screen tiles ({@code /calamidade_client lighttiles on|off}); on by default. */
     static void tilesAllowed(boolean on) { tilesAllowed = on; }
@@ -118,6 +123,7 @@ final class LightFrame {
         new org.joml.Matrix4f(projection).mul(modelView).get(VIEW_PROJ);
         projY = Math.abs(projection.m11()) > 1e-3f ? Math.abs(projection.m11()) : projY;
         viewProjValid = true;
+        viewProjFresh = true;
     }
 
     /** Resolves the visible lights of the plan, in priority order, capped by the quality. */
@@ -140,6 +146,8 @@ final class LightFrame {
     void collect(StageScene.Plan plan, Vec3 camera, float partial, TerrainFrame terrain, boolean coverage, boolean relief) {
         heroNeeds = normalNeeds = false;
         requested = culled = dark = 0;
+        cullWithViewProj = viewProjFresh;
+        viewProjFresh = false;
         this.coverage = coverage;
         this.relief = relief;
         fromLightOnly = unresolved = keptByCap = addedByDensity = cellsAll = cellsKept = 0;
@@ -355,7 +363,12 @@ final class LightFrame {
         double distance = c.length() - radius;
         // Cylindrical fog distance is at least the euclidean one over sqrt(2).
         if (distance > 0 && (fogCylinder ? distance / Math.sqrt(2) : distance) > fogEnd) return false;
-        if (frustum == null || distance <= 0) return true;
+        if (distance <= 0) return true;
+        // Stabilization: an exact sphere test against this frame's camera planes. The bounding cube of the sphere
+        // against the vanilla frustum kept large projectors just behind the camera (each plane is satisfied by some
+        // corner of the cube); the vanilla test remains the fallback when this frame's matrices did not arrive.
+        if (cullWithViewProj) return LightBudget.sphereVisible(VIEW_PROJ, c.x, c.y, c.z, radius + CULL_SLACK);
+        if (frustum == null) return true;
         Vec3 w = c.add(camera);
         return frustum.isVisible(new AABB(w.x - radius, w.y - radius, w.z - radius, w.x + radius, w.y + radius, w.z + radius));
     }

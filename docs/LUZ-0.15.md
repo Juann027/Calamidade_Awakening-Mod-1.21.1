@@ -594,6 +594,40 @@ The light and coverage labs have English names since vfx-sample 1.14.1 (`/vfxsam
 arena|combat|mixed|cinematic|stress <n> <grid|ring|clustered>|stop`); the Portuguese names used in the sections above
 (`luz`, `cobertura`, `carga`, `mesmo`, `espalhado`…) remain deprecated aliases. Reference: [COMMANDS.md](COMMANDS.md).
 
+## Stabilization: light culling against the camera planes
+
+**Symptom.** The default `testLight` check "culling: a light outside the frustum is discarded before the cap" failed
+since phase 3 (`[1, 0, 0, 1, …]`: one runes projector requested, none culled, one textured). The scene: `/calamidade
+bench 1 vfxsample:luz_runas` while the player looks north (yaw 180, pitch 25) starts the runes 14 blocks ahead at eye
+height, the projector source 6 blocks above it; the player then turns south (yaw 0, pitch 25), so the runes are 14
+blocks behind the camera.
+
+**Root cause (an engine defect, not an invalid test).** `LightFrame` culled each light by the axis-aligned cube around
+its bounding sphere with the vanilla `Frustum.isVisible(AABB)`. That test checks each frustum plane separately against
+the most favorable corner of the box, so a large box near the apex of the frustum passes every plane without touching
+the view volume. Camera-relative numbers, depth 14 (phase 3): sphere center (0, −1, −14), radius √(7² + 5.5² + 5.5²) =
+10.46; the cube corner (±10.46, −11.46, −3.54) lies 1.64 blocks in front of the near plane (forward
+(0, −0.423, 0.906)), and other corners satisfy the side planes, so the cube was kept. The sphere itself lies 12.26 −
+10.46 = 1.80 blocks behind the camera plane, and a dense grid over the projector's lit box (11 × 11 × 14) has no point in
+view: the light reaches no visible surface. With depth 9 (phases 1 and 2) the nearest cube corner was still 1.36 blocks
+behind the camera, which is why the check passed then: raising the runes depth to 14 exposed the loose test, it did not
+make the scenario wrong. The scenario and its assertion are unchanged.
+
+**Fix.** `LightBudget.sphereVisible` tests the bounding sphere against the left, right, bottom, top and near planes
+extracted (Gribb–Hartmann) from this frame's camera-relative view-projection, the same matrix the screen tiles use, plus
+a 0.5-block margin (`LightFrame.CULL_SLACK`). A sphere is rejected only when it is wholly outside one plane, so the test
+is still conservative; the fog distance test is unchanged. The vanilla cube test remains the fallback when this frame's
+matrices did not arrive (another renderer, first frame). Bounding volumes, budgets, coverage, density admission and the
+tiled pass did not change: tiles still mark every tile for a sphere they cannot project.
+
+**Checks** (`checkFrustum`): the scene above is culled with depth 9 and 14 and its lit box has no visible point; the
+vanilla cube test keeps it at depth 14 (the old false positive) and culls it at depth 9; the same projector in front of
+the camera is kept; a projector whose source is above the screen but whose footprint is visible is kept; a 40 × 40
+projector around the camera is kept; a sphere crossing the screen edge is kept and one wholly beside it is culled;
+4000 random cameras and spheres never cull a sphere with a visible sample point; a 360° yaw sweep never culls the
+visible runes projector and enters and leaves the view exactly once (no popping). In game: `testLight` 17/17
+(`[1, 1, 0, 0, …]`), `fase3` 19/19, `fase4` 23/23.
+
 ## Light API ou GLSL próprio?
 
 | Quero... | Use |

@@ -1,5 +1,49 @@
 # Validação, medições e limites
 
+## 0.15 Light Engine — stabilization (English)
+
+Same branch, Mesa llvmpipe under xvfb (software rendering). **No physical GPU benchmark and no multiplayer test were
+run**; the user's manual RTX 4060 testing was satisfactory, formal GPU benchmarks remain pending. Results below are from
+this session, on the final code unless noted.
+
+| Test | Result |
+|---|---|
+| `./gradlew build` (includes `check`) | green |
+| `checkBudget` | green (all pure checks, including `LimitsCheck`, `CoverageCheck`, `ScenarioCheck`, `NoticeCheck`) |
+| `checkFrustum` | green, with 14 new light culling checks (see `docs/LUZ-0.15.md`, "Stabilization") |
+| `checkApiCompat` | green: 0.12.0 base 89 classes / 1038 members, 0.13.0 base 113 / 1242; nothing removed |
+| `checkShaders` | 21 shaders compiled with glslangValidator |
+| `checkApiDocs` | green after `apiDocs` (one Javadoc line: `Bosses.Handle.alive()`) |
+| `checkRecipes` | green |
+| `checkModVersion` | engine 0.15.0, vfx-sample 1.14.2 requires `[0.15.0,0.16.0)` |
+| `./gradlew -p examples/vfx-sample build` | green (1.14.2) |
+| `xvfb-run -a ./gradlew testGame` | **82/82** |
+| `xvfb-run -a ./gradlew testLight` (default) | **17/17** (was 16/17): culling check `[1, 1, 0, 0, …]` (requested 1, culled 1, nothing textured) |
+| `xvfb-run -a ./gradlew testLight -Pluz.modo=fase3` | **19/19** |
+| `xvfb-run -a ./gradlew testLight -Pluz.modo=fase4` | **23/23** |
+| `xvfb-run -a ./gradlew testOrphans` | **10/10** on the final code. Before the fixture fix: 8 pass, 1 fail ("dono: Sentinela na fúria", 3 of 3 runs with the 1.14.2 sample); the reference commit `f1d1c29` and the culling fix with the 1.14.1 sample passed 10/10. A diagnostic run showed the fixture picking the Sentinel killed by the previous case, still attached in its `derrota` (death) phase |
+
+**Commands.** A standalone Brigadier parse over the real command tree of the built `vfx-sample-1.14.2.jar` resolved 17
+paths, English and legacy: `light runes` / `luz runas`, `light load 128 same spread` / `luz carga 128 mesmo espalhado`,
+`light stop`, `coverage arena` / `cobertura arena`, `coverage stress 64 grid`, `recipe stop` / `receita stop`,
+`event eclipse start` / `evento eclipse start`, `boss` / `chefe`, `boss crater on` / `chefe cratera on`, `sky normal`.
+The in-game tests above drive the legacy aliases (`luz`, `cobertura`, `chefe`, `evento`, `ceu`, `receita`, `dimensao`).
+`./gradlew tasks --all` lists the English tasks and their Portuguese aliases.
+
+**LOW notice.** Automated: `NoticeCheck` (manual LOW, cooldowns, no repeat while LOW, AUTO entry, oscillation, re-arm,
+opt-out path). Code paths: F8 (`cycleQuality`) and the Atlas buttons both call `FrameCoordinator.select`, AUTO goes
+through `FrameCoordinator.frame`; the opt-out `quality.lowQualityWarning` is read before any message; the notice is
+three chat lines (no screen, no pause). **Visual check in a real client: pending.**
+
+**Integration audit (focused).** Budgets unchanged and consistent with the shader (24 mask bits × 8 words = 192 =
+`FrameLimits.MAX_LIGHTS` = light rows); atlas released on resource reload (`testLight`) and on logout
+(`ClientHooks.loggedOut`); no repeated uploads (`testLight`); missing cookie falls back without a crash (`testLight`);
+CRITICAL reticles kept (`fase4`). No other concrete defect found; no refactoring done.
+
+**Known, not changed:** `docs/MANUAL-GERAL.md` is stale (regenerating it changes ~950 lines of earlier chapters); it is
+left for a separate docs pass. Not run: `testClient`, `testSky`, `testStars`, `testImages`, `testBackdrop`, `testBoss`
+(sky, terrain and boss code did not change), GPU benchmarks, two-player tests, shaderpacks and alternative renderers.
+
 ## 0.15 Light Engine — phase 5: final quality budgets, English, rebranding preparation (English)
 
 Same branch and environment as phase 4 (**Mesa llvmpipe, software rendering; no physical GPU measurement in this

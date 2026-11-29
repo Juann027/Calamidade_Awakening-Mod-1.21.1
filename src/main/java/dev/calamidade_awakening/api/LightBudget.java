@@ -152,6 +152,29 @@ public final class LightBudget {
     }
 
     /**
+     * Stabilization (0.15.0): whether a sphere ({@code x, y, z} relative to the camera, {@code radius} blocks) can touch
+     * the view volume of the column-major view-projection matrix {@code m} (projection × model-view of the
+     * camera-relative world). The sphere is tested against the left, right, bottom, top and near planes extracted from
+     * the matrix (Gribb–Hartmann); the far plane is left to the fog test. A sphere is rejected only when it lies wholly
+     * outside one plane, so the test never loses a light that reaches the view; unlike the bounding cube of the sphere
+     * against the vanilla frustum it does not keep large spheres just behind the camera, whose cube corners would
+     * satisfy each plane separately.
+     */
+    public static boolean sphereVisible(float[] m, double x, double y, double z, double radius) {
+        // Rows of the matrix: clip = row · (x, y, z, 1); planes are row 3 ± row 0, row 3 ± row 1 and row 3 + row 2.
+        for (int plane = 0; plane < 5; plane++) {
+            int row = plane >> 1;
+            float sign = (plane & 1) == 0 ? 1 : -1;
+            double a = m[3] + sign * m[row], b = m[7] + sign * m[4 + row], c = m[11] + sign * m[8 + row],
+                d = m[15] + sign * m[12 + row];
+            double length = Math.sqrt(a * a + b * b + c * c);
+            if (length < 1e-9) continue;
+            if ((a * x + b * y + c * z + d) / length < -radius) return false;
+        }
+        return true;
+    }
+
+    /**
      * Conservative tile rectangle of a sphere ({@code x, y, z} relative to the camera, {@code radius} blocks) under the
      * column-major view-projection matrix {@code m} (projection × model-view of the camera-relative world): the corners
      * of its bounding box are projected; a box that crosses the camera plane covers every tile, one wholly behind none. Writes {@code x0, y0, x1,
