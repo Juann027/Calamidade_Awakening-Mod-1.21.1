@@ -17,9 +17,9 @@ public final class NeonCookie {
     public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("vfxsample", "emission_example_cookie");
 
     public static final Emission STYLE = Emission.builder()
-        .core(0xffd0ffff, 2f).coreWidth(.25f)                      // hot center of the projection
+        .core(0xff80f0ff, 1.5f).coreWidth(.3f)                     // hot cyan center of the projection
         .halo(0xff40e0ff, 0xff1030ff, .8f, .3f)                     // cyan toward a deep blue edge
-        .whiteHot(.3f)
+        .whiteHot(.2f)
         .build();
 
     public static void register() {

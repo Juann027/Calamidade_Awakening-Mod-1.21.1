@@ -38,7 +38,9 @@ final class TrailScript implements Runnable {
     // Counter indices of ClientHooks.trailCounters().
     static final int RESIDENT = 0, RENDERED = 1, CULLED = 2, SIMPLIFIED = 3, REJECTED = 4, ENDED = 5, ORPHANS = 6,
         SAMPLES = 7, SEGMENTS = 8, VERTICES = 9, DRAWS = 10, TEXTURES = 11, BUFFER = 12, UPLOADS = 13, CLEARED = 14,
-        CUT = 15, REJECTED_TOTAL = 16, PREPARE_US = 17;
+        CUT = 15, REJECTED_TOTAL = 16, PREPARE_US = 17,
+        // 0.16.1: emissive composition and the shared selective bloom.
+        EMISSIVE = 18, BLOOMING = 19, GLOW_DRAWS = 20, COMPOSITES = 21, GLOW_BYTES = 22;
 
     static void register() {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ScreenEvent.Init.Post event) -> {
@@ -62,7 +64,7 @@ final class TrailScript implements Runnable {
     @Override
     public void run() {
         try {
-            write("# Calamidade_Awakening 0.16.0: native trails in game, " + java.time.LocalDateTime.now(), false);
+            write("# Calamidade_Awakening 0.16.1: native trails in game, " + java.time.LocalDateTime.now(), false);
             prepare();
             // -Dcalamidade.trails.cases=demos,culling (default: every case).
             String only = System.getProperty("calamidade.trails.cases", "");
@@ -78,6 +80,7 @@ final class TrailScript implements Runnable {
             if (on.test("reload")) reload();
             if (on.test("dimension")) dimension();
             if (on.test("relog")) relog();
+            if (on.test("emission")) emission();
             write("END trails", true);
         } catch (Throwable failure) {
             check("trail script without exception", false, failure.toString());
@@ -171,6 +174,133 @@ final class TrailScript implements Runnable {
         check("discontinuity: trail drawn across teleports", d[RENDERED] >= 1 && d[SEGMENTS] > 10, info(d));
         command("vfxsample trail stop");
         ticks(5);
+    }
+
+    /**
+     * 0.16.1 Emission Laboratory: every comparison demo at night and at day from the same place and look (left column
+     * the 0.16.0 path, center the emission, right bloom or a variant), counters of the emissive path and of the shared
+     * bloom, LOW simplification, depth occlusion and the idle path. Captures {@code emission_<demo>_<night|day>}.
+     */
+    private void emission() throws Exception {
+        // Clean comparison images: no HUD or chat over the scene.
+        onClient(() -> { mc.options.hideGui = true; return null; });
+        profile(QualityMode.HIGH);
+        command("vfxsample emission stop");
+        ticks(10);
+        long[] idle = counters();
+        check("emission idle: no emissive trail, no glow draw, no composite",
+            idle[EMISSIVE] == 0 && idle[GLOW_DRAWS] == 0 && idle[COMPOSITES] == 0, info(idle));
+        String[] trailsDemos = {"neon", "plasma", "fire", "dark", "sharp", "gradients", "mask", "sweep", "timeline"};
+        String[] blooming = {"neon", "plasma", "fire", "dark", "mask", "sweep"};
+        for (String demo : new String[] {"neon", "plasma", "fire", "dark", "sharp", "gradients", "mask", "sweep", "timeline",
+                                         "beam", "cookie", "combined"}) {
+            boolean far = demo.equals("beam") || demo.equals("cookie") || demo.equals("combined");
+            for (boolean night : new boolean[] {true, false}) {
+                long time = night ? 18000 : 6000;
+                onServer(() -> overworld().setDayTime(time));
+                place(0, 1, -4, 0, far ? -14 : -4);
+                command("vfxsample emission " + demo);
+                ticks(demo.equals("timeline") ? 150 : 50);
+                capture("emission_" + demo + "_" + (night ? "night" : "day"));
+                if (night) {
+                    // The night sky above the scene must stay dark: the bloom composite adds glow, never another texture.
+                    double bright = brightSky("emission_" + demo + "_night");
+                    check("emission " + demo + ": night sky region stays dark (no foreign texture composited)", bright < .03,
+                        String.format(java.util.Locale.ROOT, "%.4f of the top rows brighter than 0.85", bright));
+                }
+                long[] c = counters();
+                info("emission " + demo + (night ? " night" : " day"), c);
+                if (night && Arrays.asList(trailsDemos).contains(demo)) {
+                    int expected = demo.equals("timeline") ? 1 : 2;
+                    check("emission " + demo + ": legacy and emissive trails drawn together",
+                        c[RENDERED] >= expected && c[EMISSIVE] >= expected, info(c));
+                    if (Arrays.asList(blooming).contains(demo) || demo.equals("timeline"))
+                        check("emission " + demo + ": one shared bloom composite for the frame",
+                            c[BLOOMING] >= 1 && c[COMPOSITES] == 1 && c[GLOW_DRAWS] >= 1 && c[GLOW_DRAWS] <= c[DRAWS]
+                                && c[GLOW_BYTES] > 0, info(c));
+                    else check("emission " + demo + ": no bloom asked, no glow pass", c[BLOOMING] == 0 && c[COMPOSITES] == 0, info(c));
+                }
+                if (night && demo.equals("combined")) {
+                    int beams = field("lastBeams"), lights = field("lastLights");
+                    check("emission combined: emissive trail, emissive beam and environmental lights in one frame",
+                        c[EMISSIVE] >= 1 && beams >= 1 && lights >= 2, info(c) + " beams " + beams + " lights " + lights);
+                }
+                if (night && demo.equals("beam")) check("emission beam: three beams drawn", field("lastBeams") >= 3, "beams " + field("lastBeams"));
+                if (night && demo.equals("cookie")) check("emission cookie: three projectors drawn", field("lastLights") >= 3, "lights " + field("lastLights"));
+                command("vfxsample emission stop");
+                ticks(5);
+            }
+        }
+        onServer(() -> overworld().setDayTime(18000));
+        // Quality: LOW keeps the emissive composition but drops the bloom (no glow pass) and caps the halo spread.
+        for (QualityMode m : new QualityMode[] {QualityMode.LOW, QualityMode.BALANCED, QualityMode.ULTRA}) {
+            profile(m);
+            place(0, 1, -4, 0, -4);
+            command("vfxsample emission neon");
+            ticks(50);
+            capture("emission_neon_" + m.name().toLowerCase());
+            long[] c = counters();
+            info("emission neon " + m.name(), c);
+            if (m == QualityMode.LOW)
+                check("emission LOW: emissive composition kept, bloom dropped", c[EMISSIVE] >= 2 && c[BLOOMING] == 0 && c[COMPOSITES] == 0, info(c));
+            else check("emission " + m.name() + ": bloom composite", c[COMPOSITES] == 1, info(c));
+            command("vfxsample emission stop");
+            ticks(5);
+        }
+        profile(QualityMode.HIGH);
+        // Depth occlusion: a stone wall covers the left half of the scene; the trails and their halo stay behind it.
+        command("fill " + (X - 1) + " 1 " + (Z + 1) + " " + (X + 6) + " 5 " + (Z + 1) + " minecraft:stone");
+        place(0, 1, -4, 0, -4);
+        command("vfxsample emission neon");
+        ticks(50);
+        capture("emission_neon_occluded");
+        long[] occ = counters();
+        check("emission occlusion: drawn with the wall in front (depth tested, glow shares the depth)", occ[RENDERED] >= 2, info(occ));
+        command("vfxsample emission stop");
+        command("fill " + (X - 1) + " 1 " + (Z + 1) + " " + (X + 6) + " 5 " + (Z + 1) + " minecraft:air");
+        ticks(5);
+        // Stress: emissive trails with bloom, frame time trend under llvmpipe (not GPU performance).
+        command("fill " + (X - 1) + " 9 " + (Z - 3) + " " + (X + 1) + " 9 " + (Z - 1) + " minecraft:stone");
+        place(0, 10, -2, 0, 22);
+        command("vfxsample emission stress 64");
+        ticks(40);
+        double withBloom = frameMs(40);
+        long[] st = counters();
+        capture("emission_stress_64");
+        write(String.format(java.util.Locale.ROOT, "MEASURE emission stress 64 HIGH: rendered %d emissive %d blooming %d draws %d glow draws %d composites %d prepare %.2f ms frame %.2f ms",
+            st[RENDERED], st[EMISSIVE], st[BLOOMING], st[DRAWS], st[GLOW_DRAWS], st[COMPOSITES], st[PREPARE_US] / 1000.0, withBloom), true);
+        check("emission stress: one composite whatever the number of blooming trails", st[BLOOMING] >= 16 && st[COMPOSITES] == 1, info(st));
+        check("emission stress: glow draws bounded by the trail draw calls", st[GLOW_DRAWS] <= st[DRAWS], info(st));
+        command("vfxsample emission stop");
+        command("vfxsample trail stress 64");
+        ticks(40);
+        double plain = frameMs(40);
+        long[] pl = counters();
+        write(String.format(java.util.Locale.ROOT, "MEASURE trail stress 64 HIGH (no emission): rendered %d draws %d prepare %.2f ms frame %.2f ms",
+            pl[RENDERED], pl[DRAWS], pl[PREPARE_US] / 1000.0, plain), true);
+        check("non-emissive trails stay on the 0.16.0 path (no emissive row, no glow)", pl[EMISSIVE] == 0 && pl[COMPOSITES] == 0, info(pl));
+        command("vfxsample trail stop");
+        ticks(10);
+        long[] after = counters();
+        check("emission: nothing emissive and no composite after stop", after[EMISSIVE] == 0 && after[COMPOSITES] == 0, info(after));
+        onClient(() -> { mc.options.hideGui = false; return null; });
+    }
+
+    /** Fraction of pixels brighter than 0.85 (luma) in the top 12% rows of a capture (the sky above the scene). */
+    private double brightSky(String name) throws Exception {
+        Path file = mc.gameDirectory.toPath().resolve("screenshots").resolve(name + ".png");
+        for (int i = 0; i < 40 && !Files.exists(file); i++) ticks(1);
+        ticks(2);
+        var image = javax.imageio.ImageIO.read(file.toFile());
+        if (image == null) return 1;
+        int rows = Math.max(1, image.getHeight() * 12 / 100), bright = 0, total = 0;
+        for (int y = 0; y < rows; y++) for (int x = 0; x < image.getWidth(); x += 2) {
+            int rgb = image.getRGB(x, y);
+            double l = (.2126 * ((rgb >> 16) & 255) + .7152 * ((rgb >> 8) & 255) + .0722 * (rgb & 255)) / 255;
+            if (l > .85) bright++;
+            total++;
+        }
+        return bright / (double) total;
     }
 
     private void demo(String name, int wait, double dx, double y, double dz, float yaw, float pitch) throws Exception {
@@ -423,7 +553,9 @@ final class TrailScript implements Runnable {
     private static String info(long[] c) {
         return "resident " + c[RESIDENT] + " rendered " + c[RENDERED] + " culled " + c[CULLED] + " simplified " + c[SIMPLIFIED]
             + " rejected " + c[REJECTED] + " segments " + c[SEGMENTS] + " draws " + c[DRAWS] + " textures " + c[TEXTURES]
-            + " samples " + c[SAMPLES] + " orphans " + c[ORPHANS];
+            + " samples " + c[SAMPLES] + " orphans " + c[ORPHANS]
+            + (c.length > GLOW_BYTES ? " emissive " + c[EMISSIVE] + " blooming " + c[BLOOMING] + " glowDraws " + c[GLOW_DRAWS]
+                + " composites " + c[COMPOSITES] + " glowKiB " + (c[GLOW_BYTES] >> 10) : "");
     }
 
     private void info(String name, long[] c) {

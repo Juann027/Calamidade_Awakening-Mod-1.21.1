@@ -30,10 +30,14 @@ public final class EmissionMath {
         };
     }
 
-    /** Soft knee of the tone: identity up to {@link #KNEE}, then an exponential shoulder toward 1 (C1 continuous). */
+    /**
+     * Soft knee of the tone: identity up to {@link #KNEE}, then a Reinhard shoulder toward 1 (C1 continuous), which keeps
+     * gradation at high energy (2x near 0.91, 10x near 0.98).
+     */
     public static float knee(float m) {
         if (m <= KNEE) return m;
-        return KNEE + (1 - KNEE) * (1 - (float) Math.exp(-(m - KNEE) / (1 - KNEE)));
+        float x = (m - KNEE) / (1 - KNEE);
+        return KNEE + (1 - KNEE) * x / (1 + x);
     }
 
     /**

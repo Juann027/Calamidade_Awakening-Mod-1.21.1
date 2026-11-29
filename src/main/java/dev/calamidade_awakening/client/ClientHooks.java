@@ -377,13 +377,17 @@ public final class ClientHooks {
     /**
      * 0.16.0: trail counters of the last frame (tests): resident, rendered, culled, simplified, rejected (frame), ended
      * (total), orphans, samples, segments, vertices, draws, textures, buffer bytes, uploads (total), cleared by stops
-     * (total), cleared at markers (frame), rejected (total), prepare time in microseconds.
+     * (total), cleared at markers (frame), rejected (total), prepare time in microseconds; since 0.16.1 (indices 18..22)
+     * emissive trails, blooming trails, glow draw calls, bloom composites and glow buffer bytes.
      */
     public static long[] trailCounters() {
         var t = TRAILS.stats;
         return new long[] {t.resident, t.rendered, t.culled, t.simplified, t.rejected, t.endedTotal, t.orphans, t.samples,
             t.segments, t.vertices, t.draws, t.textures, t.bufferBytes, t.uploadsTotal, t.cleared, t.cut, t.rejectedTotal,
-            Math.round(t.prepareMs * 1000)};
+            Math.round(t.prepareMs * 1000),
+            // 0.16.1 (appended): emissive trails, blooming trails, glow draw calls, composites, glow buffer bytes.
+            t.emissive, t.blooming, t.glowDraws, t.composites, t.glowBytes
+        };
     }
 
     /** 0.16.0: one-line trail counters of the last frame (tests, F7). */

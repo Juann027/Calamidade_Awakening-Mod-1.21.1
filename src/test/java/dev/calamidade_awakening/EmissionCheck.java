@@ -82,7 +82,8 @@ public final class EmissionCheck {
         require(Math.abs(EmissionMath.knee(.6f + 1e-4f) - EmissionMath.knee(.6f)) < 2e-4f, "knee continuous");
         float slope = (EmissionMath.knee(.6001f) - EmissionMath.knee(.6f)) / 1e-4f;
         require(Math.abs(slope - 1) < .01f, "knee slope 1 at the joint (" + slope + ")");
-        require(EmissionMath.knee(1000) <= 1 && EmissionMath.knee(5) > .99f, "knee bounded by 1");
+        require(EmissionMath.knee(1000) <= 1 && EmissionMath.knee(5) > .95f, "knee bounded by 1");
+        require(EmissionMath.knee(10) - EmissionMath.knee(2) > .05f, "gradation kept at high energy (a core reads brighter than its body)");
         // Hue preservation: a saturated cyan-blue at 10x keeps its channel ratios with white-hot 0.
         for (float gain : new float[] {1, 2, 4, 10, 100}) {
             float[] t = {0, .5f * gain, 1 * gain};
@@ -105,7 +106,7 @@ public final class EmissionCheck {
         }
         float[] plasma = {40, 8, 4};
         EmissionMath.tone(plasma, 1);
-        require(plasma[2] > .97f, "white-hot 1 at 40x reaches white");
+        require(plasma[2] > .9f, "white-hot 1 at 40x reaches near white");
         float[] dim = {.9f, .1f, 0};
         EmissionMath.tone(dim, 1);
         require(dim[2] < .15f, "white-hot barely whitens a color just above the knee");
@@ -305,7 +306,7 @@ public final class EmissionCheck {
             String include = Files.readString(base.resolve("include/calamidade_emission.glsl"));
             String fx = Files.readString(base.resolve("fx/calamidade_emission.glsl"));
             require(include.equals(fx), "shaders/include and shaders/fx copies of calamidade_emission.glsl are identical");
-            require(include.contains("0.6 + 0.4 * (1.0 - exp(-(m - 0.6) / 0.4))") && EmissionMath.KNEE == .6f, "same knee in GLSL and Java");
+            require(include.contains("0.6 + 0.4 * x / (1.0 + x)") && EmissionMath.KNEE == .6f, "same knee in GLSL and Java");
             require(include.contains("0.01831564") && include.contains("0.0625"), "same falloff constants in GLSL and Java");
         } catch (java.io.IOException e) {
             throw new AssertionError("emission GLSL not readable from the project directory: " + e);

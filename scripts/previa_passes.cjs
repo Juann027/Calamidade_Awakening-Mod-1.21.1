@@ -140,18 +140,61 @@ function scene(cam, proj, view, night) {
 
 // ------------------------------------------------------------------ cenas
 
-const BEAM_TEXELS = 7;
+// 0.16.1: the lab's beam comparison (VFX Sample /vfxsample emission beam).
+function emissionBeams() {
+  const magenta = [1, 0.25, 0.82], at = x => [[x, -1.62, 14], [x, 30, 14]];
+  const legacy = beamRow(...at(-4.5), 0.25, 1.4, [1, 1, 1], magenta, 4, 1);
+  const neon = beamEmission(beamRow(...at(0), 0.25, 1.4, [1, 1, 1], magenta, 4, 1),
+    { core: [[1, 0.38, 0.88], 2.5], halo: [[0.88, 0.25, 1], [0.25, 0.06, 0.75], 1.1, 0.6], body: 0.5, coreF: 3, haloF: 3 },
+    4, magenta, 0.25, 1.4);
+  const hot = beamEmission(beamRow(...at(4.5), 0.25, 1.4, [1, 1, 1], magenta, 4, 1),
+    { core: [[1, 1, 1], 4], halo: [[1, 0.5, 0.88], [0.38, 0.06, 0.75], 1.2, 0.8], body: 0.5, whiteHot: 0.8, backdrop: 0.3,
+      coreF: 3, haloF: 3 }, 4, magenta, 0.25, 1.4);
+  return [legacy, neon, hot];
+}
+
+// 0.16.1: the lab's cookie comparison (EMISSIVE projectors, intensity 6, 6 and 12).
+function emissionCookies() {
+  const style = { core: [[0.5, 0.94, 1], 1.5], coreWidth: 0.3, halo: [[0.25, 0.88, 1], [0.06, 0.19, 1], 0.8, 0.3], whiteHot: 0.2 };
+  const p = (x, gain, emission) => extLight('projetor', [x, 5, 6.5], 10, [0.25, 0.88, 1], gain, { sizeX: 3.4, sizeY: 3.4,
+    falloff: 0.6, softness: 0.05, blend: 3, cookie: { cell: 0, w: 256, h: 256 }, emission });
+  const all = [p(-3.8, 6, null), p(0, 6, style), p(3.8, 12, style)];
+  return process.env.EMISSION_ONLY ? [all[+process.env.EMISSION_ONLY]] : all;
+}
+
+const BEAM_TEXELS = 19;  // 0.16.1: 7 of the 0.9 beam + 12 of the Emission (BeamFrame)
 function beamRow(a, b, core, halo, coreRgb, haloRgb, gain, reveal, pulses = 0, pulseTravel = 0, pulseSize = 2,
                  waveAmp = 0, waveLen = 4, waveTravel = 0, noise = 0, noiseTime = 0) {
   return [...a, core / 2, ...b, halo / 2, ...coreRgb.map(v => v * gain), reveal, ...haloRgb.map(v => v * gain), pulses,
     pulseTravel, pulseSize, 1, noiseTime, waveAmp, waveLen, waveTravel, noise,
-    Math.min(Math.hypot(...a), Math.hypot(...b)) < 2 ? 1 : 0, 0, 0, 0];
+    Math.min(Math.hypot(...a), Math.hypot(...b)) < 2 ? 1 : 0, 0, 0, 0, ...Array(48).fill(0)];
+}
+
+// 0.16.1: sRGB to linear and the Emission texels of a beam, packed like BeamFrame.emission. e: { core: [rgb, i],
+// halo: [inner, outer, i, spread], body, whiteHot, backdrop, coreF, haloF, gradient: [rgb...], along: [v...] }.
+function lin3(c) { return c.map(v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); }
+function beamEmission(row, e, gain, haloRgb, coreWidth, haloWidth) {
+  row[25] = 1; row[26] = e.backdrop || 0;
+  const k0 = 7 * 4, put = (i, v) => { row.splice(k0 + i * 4, 4, ...v); };
+  const c = lin3(e.core[0]), hi = lin3(e.halo[0]), ho = lin3(e.halo[1]), hc = lin3(haloRgb);
+  put(0, [...c.map(v => v * e.core[1] * gain), Math.min(1, coreWidth / haloWidth)]);
+  put(1, [...hi.map(v => v * e.halo[2] * gain), e.halo[3]]);
+  put(2, [...ho.map(v => v * e.halo[2] * gain), e.whiteHot || 0]);
+  put(3, [...hc.map(v => v * (e.body ?? 1) * gain), (e.coreF ?? 2) + 8 * (e.haloF ?? 3) + 64]);
+  for (let i = 0; i < 8; i++) {
+    const t = i / 7, g = e.gradient || [[1, 1, 1]];
+    const x = t * (g.length - 1), j = Math.min(Math.floor(x), Math.max(g.length - 2, 0)), f = g.length > 1 ? x - j : 0;
+    const a = lin3(g[j]), b = lin3(g[Math.min(j + 1, g.length - 1)]);
+    const al = e.along ? (() => { const y = t * (e.along.length - 1), m = Math.min(Math.floor(y), e.along.length - 2); return e.along[m] + (e.along[m + 1] - e.along[m]) * (y - m); })() : 1;
+    put(4 + i, [...a.map((v, q) => v + (b[q] - v) * f), al]);
+  }
+  return row;
 }
 
 // Linha de luz: posição (ou início/centro), alcance ou raio, fim, queda, cor × intensidade, forma, largura, altura.
 const SHAPE = { ponto: 0, segmento: 1, disco: 2, anel: 3 };
 function lightRow(shape, a, radius, rgb, gain, { b = a, falloff = 2, width = 0, height = 3 } = {}) {
-  return [...a, radius, ...b, falloff, ...rgb.map(v => v * gain), SHAPE[shape], width, height, 0, 0, ...Array(36).fill(0)];
+  return [...a, radius, ...b, falloff, ...rgb.map(v => v * gain), SHAPE[shape], width, height, 0, 0, ...Array(52).fill(0)];
 }
 
 // 0.15.0: luzes estendidas, no mesmo formato de 12 texels do LightFrame.queue. dir/right/up unitários; cookie
@@ -169,7 +212,7 @@ function extLight(shape, a, radius, rgb, gain, o = {}) {
   let flags = 0;
   const filter = c ? (c.pixel ? 2 : c.sharp ? 1 : 0) : 0;
   if (c) flags |= 1 | 8 | (c.color ? 2 : 0) | (c.repeat ? 4 : 0) | filter << 5;
-  const code = SHAPE15[shape] | (o.curve || 0) << 3 | (o.blend || 0) << 5 | flags << 8 | stops << 15;
+  const code = SHAPE15[shape] | (o.curve || 0) << 3 | (o.blend || 0) << 5 | flags << 8 | stops << 15 | (o.emission ? 1 << 18 : 0);
   const override = o.blend === 4;
   const g0 = o.gradient ? o.gradient[0] : [1, 1, 1];
   const second = shape === 'holofote' || shape === 'projetor' ? dir : (o.b || a);
@@ -193,6 +236,12 @@ function extLight(shape, a, radius, rgb, gain, o = {}) {
   }
   // t12: força (OVERRIDE: × peso, aqui 1), detalhe, contraste, viés.
   row.push(o.strength ?? 1, o.detail ?? 0, o.contrast ?? 1, c ? c.bias || 0 : 0);
+  // 0.16.1 t13..t16 (LightFrame): core × intensity, core width; inner, spread; outer, white-hot; body, -, codes, -.
+  const e = o.emission;
+  if (!e) { row.push(...Array(16).fill(0)); return row; }
+  const ec = lin3(e.core[0]), ehi = lin3(e.halo[0]), eho = lin3(e.halo[1]);
+  row.push(...ec.map(v => v * e.core[1] * gain), e.coreWidth ?? .3, ...ehi.map(v => v * e.halo[2] * gain), e.halo[3],
+    ...eho.map(v => v * e.halo[2] * gain), e.whiteHot || 0, e.body ?? 1, 0, (e.coreF ?? 2) + 8 * (e.haloF ?? 3) + 64, 0);
   return row;
 }
 function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
@@ -308,6 +357,11 @@ const CENAS = {
       }),
     ],
   },
+  // 0.16.1 Emission: same beams and projectors, left the 0.9/0.15 path, center and right with an Emission.
+  emissao_feixes: { night: true, pitch: 6, beams: emissionBeams() },
+  emissao_feixes_dia: { night: false, pitch: 6, beams: emissionBeams() },
+  emissao_cookie: { night: true, pitch: -24, cookies: true, lights: emissionCookies() },
+  emissao_cookie_dia: { night: false, pitch: -24, cookies: true, lights: emissionCookies() },
   // 0.15.0: Light Cookies e luzes novas.
   cookie_runas: {
     night: true, pitch: -20, cookies: true,
@@ -1066,7 +1120,7 @@ function assemble(program, source) {
 // Passes de feixes e luzes no formato genérico.
 function effectPasses(cena) {
   const passes = [];
-  if (cena.lights) passes.push({ program: 'lights', data: { name: 'CaLightData', texels: 13, rows: cena.lights },
+  if (cena.lights) passes.push({ program: 'lights', data: { name: 'CaLightData', texels: 17, rows: cena.lights },
     f4: { CaLightInfo: [cena.lights.length, ...(cena.lightExtra || [0, 0, 0, 0]).slice(1)],
       CaCookieInfo: [ATLAS_SIDE, cena.cookies ? 1 : 0, 0, 0] },
     textures: cena.cookies ? { CaCookieAtlas: 'cookies' } : {} });

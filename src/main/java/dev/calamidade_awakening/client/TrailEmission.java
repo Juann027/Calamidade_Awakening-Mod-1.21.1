@@ -59,21 +59,15 @@ final class TrailEmission {
         k = put(k, c[0], c[1], c[2], covering ? 0 : es.backdrop());
         Emission.linear(tr.edgeColorB(), c);
         k = put(k, c[0], c[1], c[2], 0);
-        Trail.Curve across = em.across();
-        for (int i = 0; i < 8; i++) data[k++] = Math.max(0, across.at(i / 7f));
-        Trail.Curve along = em.along();
-        for (int i = 0; i < EmissionMath.LUT; i++) {
-            float t = i / (EmissionMath.LUT - 1f);
-            em.gradientLinear(t, c);
-            k = put(k, c[0], c[1], c[2], along == null ? 1 : Math.max(0, along.at(t)));
-        }
-        Emission.linear(st.tint(), tint);
-        int[] gradient = tr.gradient(); // 1..8 stops, only for emissive trails
-        for (int i = 0; i < EmissionMath.LUT; i++) {
-            float t = i / (EmissionMath.LUT - 1f);
-            Emission.linearRamp(gradient, t, c);
-            k = put(k, c[0] * tint[0], c[1] * tint[1], c[2] * tint[2], 0);
-        }
+        // Texels 7..40 depend only on the trail definition (plus the color ramp tint): computed once per trail.
+        float[] table = tables.computeIfAbsent(tr, TrailEmission::table);
+        System.arraycopy(table, 0, data, k, 8 + EmissionMath.LUT * 4);
+        k += 8 + EmissionMath.LUT * 4;
+        int tintArgb = st.tint();
+        if (tintArgb == 0xffffffff) tint[0] = tint[1] = tint[2] = 1;
+        else Emission.linear(tintArgb, tint);
+        for (int i = 0, b = 8 + EmissionMath.LUT * 4; i < EmissionMath.LUT; i++, b += 3)
+            k = put(k, table[b] * tint[0], table[b + 1] * tint[1], table[b + 2] * tint[2], 0);
         count++;
         if (bloom > 0) bloomRows++;
     }
@@ -89,6 +83,30 @@ final class TrailEmission {
     void release() {
         if (texture != null) texture.release();
         texture = null;
+        tables.clear();
+    }
+
+    /** Per-trail constant tables: across (8), along (16 × rgba), body gradient (16 × rgb), all linear light. */
+    private final java.util.Map<Trail, float[]> tables = new java.util.IdentityHashMap<>();
+
+    private static float[] table(Trail tr) {
+        Emission em = tr.emission();
+        float[] out = new float[8 + EmissionMath.LUT * 4 + EmissionMath.LUT * 3], c = new float[3];
+        int k = 0;
+        for (int i = 0; i < 8; i++) out[k++] = Math.max(0, em.across().at(i / 7f));
+        Trail.Curve along = em.along();
+        for (int i = 0; i < EmissionMath.LUT; i++) {
+            float t = i / (EmissionMath.LUT - 1f);
+            em.gradientLinear(t, c);
+            out[k++] = c[0]; out[k++] = c[1]; out[k++] = c[2];
+            out[k++] = along == null ? 1 : Math.max(0, along.at(t));
+        }
+        int[] gradient = tr.gradient();
+        for (int i = 0; i < EmissionMath.LUT; i++) {
+            Emission.linearRamp(gradient, i / (EmissionMath.LUT - 1f), c);
+            out[k++] = c[0]; out[k++] = c[1]; out[k++] = c[2];
+        }
+        return out;
     }
 
     private int put(int k, float x, float y, float z, float w) {

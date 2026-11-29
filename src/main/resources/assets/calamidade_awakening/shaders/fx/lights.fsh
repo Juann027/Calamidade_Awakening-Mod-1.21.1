@@ -20,8 +20,8 @@
 //   12: força da composição (OVERRIDE: × peso da instância), detalhe da superfície, contraste da máscara, viés de mip
 // 0.16.1 Emission (code bit 18), linear light: 13 core × intensity, core width; 14 inner halo, spread; 15 outer halo,
 //   white-hot; 16 body, -, codes (falloffs), -. The profile runs across the light (spot or projector image center to
-//   edge, otherwise the distance gradient position). EMISSIVE and OVERRIDE tone the profile per light BEFORE the
-//   attenuation and the cookie coverage multiply it, so hue, gradients and cookie detail survive any intensity.
+//   edge, otherwise the distance gradient position). EMISSIVE tones profile × attenuation per light BEFORE the cookie
+//   coverage multiplies it (OVERRIDE tones its target), so hue and cookie detail survive any intensity.
 // Código < 4 (formas da 0.9 com curva e composição padrão): o mesmo caminho da 0.14, sem textura nem texels extras.
 // Ordem da composição de um pixel, fixa e independente da ordem das luzes: cena iluminada por ADD, SOFT e a parte não
 // emissiva de EMISSIVE; escurecida por SUBTRACT; substituída por OVERRIDE (cobertura 1 - prod(1 - w), alvo = média
@@ -343,7 +343,10 @@ void main() {
             float ca = e13.w > 1e-4 ? caeFalloff(dd / e13.w, ecodes & 7) : 0.0;
             float hk = caeHaloPosition(dd, e13.w, e14.w);
             float ha = dd <= e13.w ? 1.0 : caeFalloff(hk, (ecodes >> 3) & 7);
-            c = e13.rgb * ca + mix(e14.rgb, e15.rgb, hk) * ha + c * e16.x;
+            // The light color (and distance gradient) is display space × intensity: linearize its hue, keep its energy.
+            float peak = max(max(c.r, c.g), max(c.b, 1e-6));
+            vec3 body = caeToLinear(c / peak) * peak;
+            c = e13.rgb * ca + mix(e14.rgb, e15.rgb, hk) * ha + body * e16.x;
             eWh = e15.w;
         }
         if (blend == 4) {
@@ -362,9 +365,10 @@ void main() {
         else if (blend == 1) soft += add;
         else if (blend == 2) dark += add;
         else if (emissive) {
-            // 0.16.1: the profile toned per light, then attenuation and cookie coverage (detail survives intensity).
+            // 0.16.1: the profile × attenuation toned per light (energy: intensity still matters), then the cookie
+            // coverage, applied after the tone so the image's detail survives any intensity.
             light += add * (1.0 - t12.x);
-            vec3 e = caeTone(c * tint, eWh) * (k * cover * t12.x) * mix(1.0, shade, t12.y);
+            vec3 e = caeTone(c * tint * k, eWh) * (cover * t12.x) * mix(1.0, shade, t12.y);
             eLin += e;
             eWhite += eWh * dot(e, vec3(0.2126, 0.7152, 0.0722));
         } else {

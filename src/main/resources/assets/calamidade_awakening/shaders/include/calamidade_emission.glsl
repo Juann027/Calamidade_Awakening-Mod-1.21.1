@@ -31,10 +31,12 @@ vec3 caeToDisplay(vec3 c) {
     return mix(hi, lo, vec3(lessThanEqual(c, vec3(0.0031308))));
 }
 
-// Soft knee: identity up to 0.6, then an exponential shoulder toward 1 (C1 continuous).
+// Soft knee: identity up to 0.6, then a Reinhard shoulder toward 1 (C1 continuous). The shoulder keeps gradation at
+// high energy: 2x lands near 0.91, 10x near 0.98, so a bright core still reads brighter than its body.
 float caeKnee(float m) {
     if (m <= 0.6) return m;
-    return 0.6 + 0.4 * (1.0 - exp(-(m - 0.6) / 0.4));
+    float x = (m - 0.6) / 0.4;
+    return 0.6 + 0.4 * x / (1.0 + x);
 }
 
 // Hue-preserving tone: compressed by the largest channel (ratios and saturation kept), then moved toward white by

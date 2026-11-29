@@ -278,5 +278,6 @@
   "calamidade_awakening.configuration.trails": "Native trails",
   "calamidade_awakening.configuration.trails.tooltip": "Native trails and ribbons of effects (0.16.0). Off: no trail is sampled or drawn.",
   "calamidade_awakening.configuration.trailDetail": "Trail detail (%)",
-  "calamidade_awakening.configuration.trailDetail.tooltip": "Percent of the quality profile's trail and segment caps (25 to 200). Lower values simplify trails sooner; shapes and reach stay."
+  "calamidade_awakening.configuration.trailDetail.tooltip": "Percent of the quality profile's trail and segment caps (25 to 200). Lower values simplify trails sooner; shapes and reach stay.",
+  "perf.calamidade_awakening.trails.emission": "  emissive %s · blooming %s · glow draw calls %s · bloom composites %s · glow buffer %s KiB"
 }

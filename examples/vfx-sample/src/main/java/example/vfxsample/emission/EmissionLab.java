@@ -45,8 +45,9 @@ import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
  * <li>{@code mask}: animated emission masks (scrolling CHANNELS texture, LUMINANCE on an animated sprite sheet);</li>
  * <li>{@code sweep}: a procedural weapon sweep, asymmetric emission toward the tip;</li>
  * <li>{@code timeline}: emission parameters on timeline tracks (neon heating into white-hot plasma);</li>
- * <li>{@code beam}: legacy beam / saturated emissive beam / white-hot beam with backdrop;</li>
- * <li>{@code cookie}: legacy EMISSIVE projection at intensity 6 / emission at 6 / emission at 12 (cookie detail kept);</li>
+ * <li>{@code beam}: legacy beam at intensity 4 / saturated emissive beam / white-hot beam with backdrop (both at
+ * intensity 1.2: with an emission the core, body and halo intensities carry the energy);</li>
+ * <li>{@code cookie}: legacy EMISSIVE projection at intensity 4 / emission at 4 / emission at 8 (cookie detail kept);</li>
  * <li>{@code combined}: emissive trail, emissive beam and an independent environmental light;</li>
  * <li>{@code example trail|beam|cookie}: the three compiled examples of the chapter;</li>
  * <li>{@code stress <count>}: emissive trails with bloom, 4 per instance;</li>
@@ -101,7 +102,7 @@ public final class EmissionLab {
     static final Emission BEAM_NEON = Emission.builder().core(0xffff60e0, 2.5f).coreFalloff(Emission.Falloff.GAUSSIAN)
         .halo(0xffe040ff, 0xff4010c0, 1.1f, .6f).body(.5f).whiteHot(0).build();
     static final Emission BEAM_HOT = Emission.builder().core(0xffffffff, 4).coreFalloff(Emission.Falloff.GAUSSIAN)
-        .halo(0xffff80e0, 0xff6010c0, 1.2f, .8f).body(.5f).whiteHot(.8f).backdrop(.3f).build();
+        .halo(0xffff80e0, 0xff6010c0, 1.2f, .8f).body(.5f).whiteHot(.8f).backdrop(.2f).build();
     static final Emission COOKIE_E = NeonCookie.STYLE;
 
     static Emission fire(boolean bloom) {
@@ -244,16 +245,16 @@ public final class EmissionLab {
             Beam.builder(Point.center(-COLUMN, 0, 0), Point.center(-COLUMN, 12, 0)).width(.25f, 1.4f).color(0xffffffff, 0xffff40d0)
                 .intensity(4).pulses(2, -1, 4).build(),
             Beam.builder(Point.center(0, 0, 0), Point.center(0, 12, 0)).width(.25f, 1.4f).color(0xffffffff, 0xffff40d0)
-                .intensity(4).pulses(2, -1, 4).emission(BEAM_NEON).build(),
+                .intensity(1.2f).pulses(2, -1, 4).emission(BEAM_NEON).build(),
             Beam.builder(Point.center(COLUMN, 0, 0), Point.center(COLUMN, 12, 0)).width(.25f, 1.4f).color(0xffffffff, 0xffff40d0)
-                .intensity(4).pulses(2, -1, 4).emission(BEAM_HOT).build());
+                .intensity(1.2f).pulses(2, -1, 4).emission(BEAM_HOT).build());
     }
 
     private static void cookieDemo() {
         ResourceLocation id = id("cookie");
         def(id, DURATION, 16);
         Effects.lights(id,
-            cookie(-COLUMN, 6, null), cookie(0, 6, COOKIE_E), cookie(COLUMN, 12, COOKIE_E));
+            cookie(-COLUMN, 4, null), cookie(0, 4, COOKIE_E), cookie(COLUMN, 8, COOKIE_E));
     }
 
     private static Light cookie(double x, float intensity, Emission e) {
@@ -270,7 +271,7 @@ public final class EmissionLab {
             .smoothing(4).maxSamples(128).gradient(0xffffe0a0, 0xffff8020, 0x00c02000).alpha(Trail.Curve.points(1, .8f, 0))
             .intensity(1.8f).softness(.2f).emission(SWEEP_BLOOM).build());
         Effects.beams(id, Beam.builder(Point.center(-3, 0, 1), Point.center(-3, 12, 1)).width(.25f, 1.4f)
-            .color(0xffffffff, 0xff30ff80).intensity(5).pulses(2, -1, 4).emission(EmissiveBeam.STYLE).build());
+            .color(0xffffffff, 0xff30ff80).intensity(1.3f).pulses(2, -1, 4).emission(EmissiveBeam.STYLE).build());
         // Environmental light stays independent: one point light near the blade, the beam's light along it.
         Effects.lights(id, Light.point(Point.center(0, 2, 0)).color(0xffffa040).intensity(1.6f).radius(6).build(),
             Light.segment(Point.center(-3, 0, 1), Point.center(-3, 12, 1)).color(0xff30ff80).intensity(1.2f).radius(5).build());

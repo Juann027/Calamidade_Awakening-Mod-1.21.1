@@ -11,7 +11,7 @@
 //   4: deslocamento dos pulsos (blocos), comprimento do pulso (blocos), ganho dos pulsos, tempo do ruído
 //   5: amplitude da ondulação (blocos), comprimento de onda (blocos), deslocamento da onda (blocos), amplitude do ruído
 //   6: x = 1 quando uma ponta está a menos de 2 blocos da câmera (feixe que sai dos olhos de quem olha);
-//      y = 1 with an Emission (0.16.1)
+//      y = 1 with an Emission (0.16.1); z = backdrop darkening × weight (0.16.1)
 // 0.16.1 Emission (only when 6.y = 1), linear light:
 //   7: core color × intensity, core fraction     8: inner halo × intensity, spread past the halo width
 //   9: outer halo × intensity, white-hot         10: body (halo color × body), -, -, codes (falloffs)
@@ -36,7 +36,7 @@ void main() {
     int count = int(CaBeamInfo.x + 0.5);
     vec3 light = vec3(0.0);
     vec3 elight = vec3(0.0);
-    float whiteSum = 0.0;
+    float whiteSum = 0.0, cover = 0.0;
     for (int i = 0; i < 128; i++) {
         if (i >= count) break;
         vec4 t0 = beamTexel(0, i);
@@ -117,7 +117,8 @@ void main() {
             float ca = core > 0.0 ? caeFalloff(d / coreW, coreMode) * (core / coreW) : 0.0;
             float hk = clamp((d - coreW) / max(shape * (1.0 + spread) - coreW, 1e-4), 0.0, 1.0);
             float ha = d <= coreW ? 1.0 : caeFalloff(hk, haloMode);
-            float bodyV = 1.0 - smoothstep(0.65, 1.0, d / shape);
+            // Body: a smooth radial falloff (bright axis, soft edge) gives the beam luminous depth instead of a flat band.
+            float bodyV = caeFalloff(d / shape, 2);
             float sPos = clamp(hit.y * reveal, 0.0, 1.0) * 7.0;
             int li = min(int(sPos), 6);
             vec4 al = mix(beamTexel(11 + li, i), beamTexel(12 + li, i), sPos - float(li));
@@ -130,6 +131,8 @@ void main() {
             }
             elight += eL;
             whiteSum += e9.w * dot(eL, vec3(0.2126, 0.7152, 0.0722));
+            // Backdrop: strongest on the axis, gone well inside the edge (no visible tube in daylight).
+            cover = max(cover, t6.z * bodyV * bodyV * thin * vis);
             continue;
         }
         // Núcleo na cor do núcleo; halo a 55% da cor do halo no eixo, caindo com a distância.
@@ -142,10 +145,12 @@ void main() {
     }
     vec3 outColor = color + light;
     float el = dot(elight, vec3(0.2126, 0.7152, 0.0722));
-    if (el > 1e-6) {
-        // Linear composition over the scene; only ever brightens (pixels without emissive light stay unchanged).
-        vec3 lin = caeToLinear(min(outColor, vec3(1.0))) + elight;
-        outColor = max(outColor, caeToDisplay(caeTone(lin, whiteSum / el)));
+    if (el > 1e-6 || cover > 0.0) {
+        // Linear composition over the scene. Without a backdrop it only ever brightens (pixels without emissive light
+        // stay unchanged); a backdrop first darkens the scene behind the beam body so a saturated beam reads by day.
+        vec3 lin = caeToLinear(min(outColor, vec3(1.0))) * (1.0 - cover) + elight;
+        vec3 toned = caeToDisplay(caeTone(lin, el > 1e-6 ? whiteSum / el : 0.0));
+        outColor = cover > 0.0 ? toned : max(outColor, toned);
     }
     fragColor = vec4(outColor, 1.0);
 }

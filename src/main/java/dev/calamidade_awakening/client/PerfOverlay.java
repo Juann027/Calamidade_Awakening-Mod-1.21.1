@@ -214,9 +214,10 @@ public final class PerfOverlay {
         var t = trailStats;
         if (t == null) return "trails: none";
         return String.format(java.util.Locale.ROOT,
-            "trails: resident %d rendered %d culled %d simplified %d rejected %d ended %d orphans %d samples %d segments %d vertices %d draws %d textures %d buffer %dKiB uploads %d prepare %.2fms limits %s",
+            "trails: resident %d rendered %d culled %d simplified %d rejected %d ended %d orphans %d samples %d segments %d vertices %d draws %d textures %d buffer %dKiB uploads %d prepare %.2fms limits %s emissive %d bloom %d glow %d/%d %dKiB",
             t.resident, t.rendered, t.culled, t.simplified, t.rejected, t.endedTotal, t.orphans, t.samples, t.segments,
-            t.vertices, t.draws, t.textures, t.bufferBytes >> 10, t.uploads, t.prepareMs, t.limits);
+            t.vertices, t.draws, t.textures, t.bufferBytes >> 10, t.uploads, t.prepareMs, t.limits, t.emissive, t.blooming,
+            t.glowDraws, t.composites, t.glowBytes >> 10);
     }
 
     static void meshes(int count, int vertices, double buildMs) { meshes = count; meshVertices = vertices; meshBuildMs = buildMs; }
@@ -484,6 +485,10 @@ public final class PerfOverlay {
         lines.add(Component.translatableWithFallback(PREFIX + "trails.gpu",
             "  buffer %s KiB · uploads this frame %s (total %s) · CPU %s ms · limits %s (trails/segments/draws)",
             t.bufferBytes >> 10, t.uploads, t.uploadsTotal, format(t.prepareMs), t.limits));
+        // 0.16.1: emissive composition and the shared selective bloom.
+        lines.add(Component.translatableWithFallback(PREFIX + "trails.emission",
+            "  emissive %s · blooming %s · glow draw calls %s · bloom composites %s · glow buffer %s KiB",
+            t.emissive, t.blooming, t.glowDraws, t.composites, t.glowBytes >> 10));
     }
 
     /** Switches the section the next lines belong to (the anonymous list of {@link #sections}). */

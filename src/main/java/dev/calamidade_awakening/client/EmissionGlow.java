@@ -1,5 +1,6 @@
 package dev.calamidade_awakening.client;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -20,6 +21,9 @@ import org.lwjgl.opengl.GL30;
  * scene with a cubic B-spline reconstruction. One buffer, one chain and one composite per frame, whatever the number
  * of glowing trails; nothing is allocated before the first glowing trail and the buffer is released after
  * {@value #IDLE_FRAMES} frames without one, on a resource reload and at logout.
+ *
+ * <p>Every texture bind goes through {@code GlStateManager} so Minecraft's texture binding cache stays exact (a raw
+ * {@code glBindTexture} would make a later {@code ShaderInstance.apply} skip its bind and sample another texture).
  *
  * <p>Limits: the glow is the trails' emission only (beams use their analytic halo, lights illuminate surfaces), the
  * blur is a mip pyramid (dual-filter downsample, B-spline upsample in one composite), and the final image is still the game's 8-bit frame: the
@@ -111,26 +115,24 @@ final class EmissionGlow {
                 int sw = Math.max(1, width >> (l - 1)), sh = Math.max(1, height >> (l - 1));
                 GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, l);
                 GL11.glViewport(0, 0, Math.max(1, width >> l), Math.max(1, height >> l));
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+                GlStateManager._bindTexture(texture);
                 GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_BASE_LEVEL, l - 1);
                 GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, l - 1);
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D, bound);
-                down.setSampler("Sampler0", texture);
+                GlStateManager._bindTexture(bound);
                 down.safeGetUniform("CaDown").set(1f / sw, 1f / sh, 0f, 0f);
-                fullscreen(down);
+                fullscreen(down, texture);
             }
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+            GlStateManager._bindTexture(texture);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_BASE_LEVEL, 0);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, top);
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, bound);
+            GlStateManager._bindTexture(bound);
             GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, 0);
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
             GL11.glViewport(viewportX, viewportY, viewportW, viewportH);
             RenderSystem.enableBlend();
             RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ZERO, GL11.GL_ONE);
-            composite.setSampler("Sampler0", texture);
             composite.safeGetUniform("CaBloom").set(strength, (float) top, 0f, 0f);
-            fullscreen(composite);
+            fullscreen(composite, texture);
         } finally {
             if (GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING) != previousFbo) {
                 GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
@@ -144,11 +146,21 @@ final class EmissionGlow {
         }
     }
 
-    private static void fullscreen(ShaderInstance shader) {
-        RenderSystem.setShader(() -> shader);
-        var b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
-        b.addVertex(-1, -1, 0); b.addVertex(1, -1, 0); b.addVertex(1, 1, 0); b.addVertex(-1, 1, 0);
-        BufferUploader.drawWithShader(b.buildOrThrow());
+    /**
+     * Full-screen quad with {@code source} as Sampler0. {@code drawWithShader} resets Sampler0..11 from RenderSystem's
+     * shader textures ({@code setDefaultUniforms}), so the texture goes through {@code setShaderTexture(0)}, restored after.
+     */
+    private static void fullscreen(ShaderInstance shader, int source) {
+        int previous = RenderSystem.getShaderTexture(0);
+        RenderSystem.setShaderTexture(0, source);
+        try {
+            RenderSystem.setShader(() -> shader);
+            var b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
+            b.addVertex(-1, -1, 0); b.addVertex(1, -1, 0); b.addVertex(1, 1, 0); b.addVertex(-1, 1, 0);
+            BufferUploader.drawWithShader(b.buildOrThrow());
+        } finally {
+            RenderSystem.setShaderTexture(0, previous);
+        }
     }
 
     private void ensure(int w, int h) {
@@ -159,7 +171,7 @@ final class EmissionGlow {
         levels = 1 + (int) Math.floor(Math.log(Math.max(w, h)) / Math.log(2));
         int bound = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         texture = GL11.glGenTextures();
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+        GlStateManager._bindTexture(texture);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR_MIPMAP_LINEAR);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
@@ -167,7 +179,7 @@ final class EmissionGlow {
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 7);
         GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16F, w, h, 0, GL11.GL_RGBA, GL11.GL_FLOAT, (java.nio.ByteBuffer) null);
         GL30.glGenerateMipmap(GL11.GL_TEXTURE_2D);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, bound);
+        GlStateManager._bindTexture(bound);
         levels = Math.min(levels, 8);
         int previous = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
         fbo = GL30.glGenFramebuffers();

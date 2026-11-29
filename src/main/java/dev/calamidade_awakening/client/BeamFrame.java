@@ -103,8 +103,10 @@ final class BeamFrame {
             // 6: attached to the viewer (an end within 2 blocks of the camera): the shader caps the angular width
             boolean attached = r.from().length() < ATTACHED || r.revealedEnd().length() < ATTACHED;
             Emission em = r.beam().emission();
-            k = put(k, attached ? 1 : 0, em != null ? 1 : 0, 0, 0);
-            k = em == null ? k + (TEXELS - 7) * 4 : emission(k, r, em, gain, access);
+            Emission.State es = em == null ? null : em.sample(r.sample().time().timeline());
+            // 6: attached, emissive (0.16.1), backdrop darkening (0.16.1)
+            k = put(k, attached ? 1 : 0, em != null ? 1 : 0, es == null ? 0 : es.backdrop() * s.weight(), 0);
+            k = em == null ? k + (TEXELS - 7) * 4 : emission(k, r, em, es, gain, access);
         }
         int id = texture.upload(data, count);
         frame.pass(PROGRAM, u -> {
@@ -117,8 +119,7 @@ final class BeamFrame {
      * 0.16.1: emission texels 7..18 of a beam: 7 core × intensity, core fraction; 8 inner halo, spread; 9 outer
      * halo, white-hot; 10 body, -, codes, -; 11..18 longitudinal tint × intensity (start to end).
      */
-    private int emission(int k, Resolved r, Emission em, float gain, float access) {
-        Emission.State es = em.sample(r.sample().time().timeline());
+    private int emission(int k, Resolved r, Emission em, Emission.State es, float gain, float access) {
         Beam.State s = r.state();
         float g = gain * es.gain();
         float halo = g * access;
