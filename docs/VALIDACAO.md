@@ -1,5 +1,64 @@
 # Validação, medições e limites
 
+## 0.16.1 Emission — emissive rendering hotfix, part A (English)
+
+Branch `claude/elegant-davinci-pe8a54` (from `ca499e3`, 0.16.0). Environment: the Calamidade Cloud container, Java 21,
+Mesa llvmpipe under Xvfb, 1280 × 720 (software rendering: correctness and trends, never GPU performance).
+
+**Executed in this session**
+
+| Check | Result |
+|---|---|
+| `./gradlew build` (checkBudget with `TrailCheck` and the new `EmissionCheck`, checkFrustum, checkShaders incl. `trail`, `emission_bloom`, `emission_bloom_down`, `beams`, `lights` with `calamidade_emission.glsl`, checkApiDocs, checkApiCompat, checkRecipes, checkModVersion) | green |
+| `./gradlew testEmission` | 11 600+ checks: falloff continuity and monotonicity (1/1000 steps), tone identity below the knee, C1 knee, hue kept from 1× to 100×, per-channel clipping shown to lose the hue, white-hot monotone and bounded, NaN and negative inputs, sRGB round trip, linear-light gradients without the 50% mid dip of display-space interpolation, profile continuity across core and halo, offset, independent core and halo, API validation and tracks, hosts' `validate`, halo geometry (same segments, widened by 1 + spread, same center line, sweep base fixed), quality scaling, identical GLSL copies |
+| `./gradlew dist`, `./gradlew -p examples/vfx-sample build` | green (engine 0.16.1, VFX Sample 1.15.1 against `[0.16.1,0.17.0)`) |
+| `xvfb-run -a ./gradlew testGame` | green (prepares the world for the client tests) |
+| `xvfb-run -a ./gradlew testTrailsGame` (all cases, final round) | **102 passed, 0 failed**: idle, demos, examples, fade, lifecycle, culling, integration, profiles, reload, dimension, relog and the new `emission` case |
+| `node scripts/emission_preview.cjs` | same-camera WebGL sheet of the real trail and bloom shaders, `docs/emission-previews/webgl-trails-0161.jpg` |
+| `node scripts/previa_passes.cjs emissao_feixes emissao_feixes_dia emissao_cookie emissao_cookie_dia feixes cookie_runas` | rendered; the 0.9 and 0.15 scenes (`feixes`, `cookie_runas`) still render through the modified passes |
+
+**The `emission` in-game case** (`run/test-trails/screenshots/emission_*`): every lab demo at night and at day from the
+same place and look; legacy and emissive trails drawn in the same frame; exactly one bloom composite per frame for every
+blooming demo and for 64 blooming trails (glow draw calls ≤ trail draw calls); no glow pass when no trail asks for
+bloom; LOW keeps the emissive composition and drops the bloom, BALANCED and ULTRA composite; drawn behind a stone wall
+(depth shared with the glow); three beams, three projectors, and trail + beam + two environmental lights in one frame;
+non-emissive trails stay on the 0.16.0 path (no row, no glow); nothing emissive and no composite after stop; and a pixel
+probe: the night sky above every blooming capture stays dark.
+
+**Measured (llvmpipe, trends only)**
+
+| Scene | Frame | CPU prepare |
+|---|---|---|
+| 64 plain trails, HIGH | 30–38 ms | 0.6–1.9 ms |
+| 64 emissive trails with bloom, HIGH | 98–164 ms | 1.2–13 ms (noisy: llvmpipe rasterizes on the same CPU) |
+
+Per-pixel work (heavier trail fragment, halo fill, the glow draw, the downsample chain and the full-screen composite)
+dominates on a software rasterizer. Caching the per-trail tables cut the emission CPU preparation from 5.7 ms to about
+1 ms in the run right after the change. Physical GPU cost is **pending** (maintainer's manual test).
+
+**Found and fixed during validation**
+
+* The first in-game run drew the block atlas over the screen wherever bloom ran: `BufferUploader.drawWithShader` calls
+  `setDefaultUniforms`, which resets `Sampler0..11` from `RenderSystem.getShaderTexture` (checked with `javap`), so a
+  texture set with `ShaderInstance.setSampler` before it is replaced. Fixed with `RenderSystem.setShaderTexture(0)` around
+  the full-screen draws and `GlStateManager._bindTexture` for every bind; the WebGL preview could not show it, the night
+  sky probe now guards it.
+* WebGL preview: the exponential tone shoulder flattened bright beams (now Reinhard); emissive lights read the light
+  color as linear and toned before attenuation (now linearized body, tone of color × attenuation, cookie coverage after
+  the tone); a box `glGenerateMipmap` bloom lumped along moving lines (now a 13-tap downsample chain); trail intensity
+  multiplied core and halo by `i^2.2` (now linear).
+* In game: a symmetric sweep halo crossed the pivot and folded quads into radial seams (now past the tip only).
+* `Light.intensity` is capped at 8: the lab's first cookie demo (×12) failed mod loading; the demo uses ×4 / ×4 / ×8.
+* Test timing: `sword` (Trail Lab, no emission, sampling untouched) waited 50 client ticks for a server-driven arm pose.
+  On the untouched 0.16.0 commit it passed 2/2 (11 samples); on 0.16.1 it passed 1/3 (2 samples when it failed, the arm
+  still at rest in the capture). It now waits on the server clock: 2/2 passes (8–10 samples), and passed in the final
+  round. Recorded as a test timing fix, not a trail change.
+
+**Reused, not executed:** `testLight` (the Light Engine benchmark) and `checkSkyReference` were not run: the lights pass
+changed only behind the new emission code bit (lights without an emission run the same instructions) and sky and
+atmosphere were not touched. **Pending:** physical GPU measurement, final artistic approval, Sodium/Iris and Fabulous
+graphics with the glow buffer.
+
 ## 0.16.0 Combat VFX phase 1 — Trail & Ribbon API (English)
 
 Branch `claude/elegant-davinci-pe8a54` (from `da968eb`, 0.15.0 stabilization). Environment: the Calamidade Cloud
