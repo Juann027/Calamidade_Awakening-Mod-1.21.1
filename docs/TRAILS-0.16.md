@@ -558,6 +558,7 @@ The light budgets were not copied.
 first: (1) fewer subdivisions; (2) no subdivision, straight runs simplified (corners and discontinuities kept);
 (3) stronger simplification — the retained history is not shortened, the reach and shape stay; (4) only then
 DECORATIVE trails are dropped, then NORMAL ones. IMPORTANT and CRITICAL trails are never dropped by the segment budget.
+Above the profile's trail **count** cap, the lowest-priority, farthest trails are not drawn (counted as rejected).
 A level rises at once and falls only after 30 calm frames (no oscillation); a CPU governor raises a floor level
 while the preparation time stays above the profile ceiling for 10 frames and lowers it after 120 calm frames.
 Texture animation costs nothing extra (UVs on the CPU), so it is never degraded.
@@ -609,11 +610,11 @@ Quality profiles, same scene (stress 192, spread; llvmpipe):
 | Check | Command | Result (this branch) |
 |---|---|---|
 | Pure trail tests: geometry (straight, curved, rapid rotation, dual-anchor reconstruction, repeated points, zero-length segments, orientation, UV continuity, width and taper, finite output), sampling (frame-rate-independent lifetime, high speed, adaptive density, history limits, teleports, tick/frame-rate stability), life cycle, budget, mesher cost | `./gradlew testTrails` (also in `checkBudget`) | 828 checks pass |
-| In game, one client launch with the lab | `xvfb-run -a ./gradlew testTrailsGame` | see `docs/VALIDACAO.md` (0.16.0) |
+| In game, one client launch with the lab | `xvfb-run -a ./gradlew testTrailsGame` | 60 checks pass |
 | Build regressions: API compatibility, API docs, shaders (the trail core shader with the game's `fog.glsl`), recipes, version | `./gradlew build` | green |
 | Server and Terrain API regression | `./gradlew testGame` | 82 checks pass |
-| End-of-instance life cycle | `xvfb-run -a ./gradlew testOrphans` | see `docs/VALIDACAO.md` |
-| Light Engine compatibility | `xvfb-run -a ./gradlew testLight` | see `docs/VALIDACAO.md` |
+| End-of-instance life cycle | `xvfb-run -a ./gradlew testOrphans` | 10 checks pass |
+| Light Engine compatibility | `xvfb-run -a ./gradlew testLight` | 17 checks pass |
 
 Software rendering (Mesa llvmpipe) proves correctness and trends only; no GPU performance is claimed.
 
@@ -623,8 +624,10 @@ Measured on llvmpipe in a container (frame times are dominated by software raste
 
 - Idle: zero uploads, zero draw calls, zero resident trails.
 - Single demos: 13–285 segments, 1–3 draw calls, 0.1–0.4 ms CPU preparation.
-- Stress, 192 trails in 48 instances: 1 draw call (one texture), 800 (LOW) to ~7 300 (ULTRA) segments; CPU preparation
-  0.5–3.5 ms; on this slow CPU the governor keeps trails simplified at every profile instead of removing them.
+- Stress, 192 trails in 48 instances: 1 draw call (one texture), ~820 (LOW) to ~7 600 (ULTRA) segments; CPU
+  preparation 0.8–2.9 ms. LOW and BALANCED draw 64 and 128 of the 192 (their count caps keep the highest-priority,
+  nearest trails); HIGH and ULTRA draw all 192. On this slow CPU the governor keeps the drawn trails simplified at
+  every profile rather than removing more of them.
 - Mesher: ~0.19 µs per segment; history: 16 KiB per 256-sample emitter; ULTRA buffer at cap: 1.9 MiB.
 
 ## Physical GPU procedure (RTX 4060)

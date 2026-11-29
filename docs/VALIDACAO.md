@@ -1,5 +1,53 @@
 # Validação, medições e limites
 
+## 0.16.0 Combat VFX phase 1 — Trail & Ribbon API (English)
+
+Branch `claude/elegant-davinci-pe8a54` (from `da968eb`, 0.15.0 stabilization). Environment: the Calamidade Cloud
+container, Java 21, Mesa llvmpipe under Xvfb (software rendering: correctness and trends, never GPU performance).
+
+**Executed in this session**
+
+| Check | Result |
+|---|---|
+| `./gradlew build` (checkBudget with `TrailCheck`, checkFrustum, checkShaders incl. the new `trail` core shader with the game's `fog.glsl`, checkApiDocs, checkApiCompat, checkRecipes, checkModVersion) | green |
+| `./gradlew testTrails` | 828 checks pass (geometry, sampling, life cycle, budget); MEASURE mesher ~0.19 µs/segment, 16 640 B per 256-sample history, ULTRA buffer 1 968 KiB at cap |
+| `./gradlew -p examples/vfx-sample build` (1.15.0 against `dist/calamidade_awakening-0.16.0.jar`) | green |
+| `./gradlew testGame` (server, Terrain API, two runs) | 82 checks pass |
+| `xvfb-run -a ./gradlew testTrailsGame` | 60 checks pass (final code; captures in `docs/trail-previews/`); MEASURE lines below |
+| `xvfb-run -a ./gradlew testOrphans` | 10 checks pass |
+| `xvfb-run -a ./gradlew testLight` | 17 checks pass (functional script + captures + short measure) |
+
+`testTrailsGame` MEASURE (stress 192 trails in 48 instances, llvmpipe; trends only):
+
+| Profile | spread: rendered / rejected by count cap / segments / draws / CPU prep | clustered |
+|---|---|---|
+| LOW | 64 / 128 / 818 / 1 / 0.80 ms | 64 / 128 / 819 / 1 / 1.19 ms |
+| BALANCED | 128 / 64 / 1 664 / 1 / 1.04 ms | 128 / 64 / 1 664 / 1 / 1.73 ms |
+| HIGH | 192 / 0 / 3 120 / 1 / 1.57 ms | 192 / 0 / 3 168 / 1 / 2.86 ms |
+| ULTRA | 192 / 0 / 7 536 / 1 / 2.38 ms | 192 / 0 / 7 584 / 1 / 2.61 ms |
+
+All drawn trails were simplified (level ≥ 1) at every profile on this CPU: the governor reacts to the slow container
+CPU, as designed; a desktop CPU is expected to stay at level 0 at HIGH/ULTRA (to be confirmed on the RTX 4060).
+
+**Findings fixed during validation**
+
+- `end_effect` is sent for stops, natural ends, anchor removal and range exits; clearing on every `end_effect` cut a
+  projectile's trail the moment the arrow was removed. The client now classifies the end (natural end, anchor gone
+  one frame later, out of range → fade; otherwise a cut).
+- A sustained effect stopped while its loop was in its last ticks would have been taken for a natural end; the
+  classification now requires a release for sustained effects.
+- The first in-game run reported placed scenes as "culled": the test player fell to the ground after the teleport,
+  so scenes placed at y = 6 were above a camera pitched 25° down. The culling was right (debug log of bounds and
+  camera, `-Ptrails.debug=true`); the test framing was fixed.
+- The stress command counted against the player's 16-instance source limit (only 16 instances); it now uses the script
+  source (48 instances, 192 trails).
+
+**Not executed / pending:** physical GPU benchmark (procedure: `TESTE-REAL.md` part 13), Sodium/Iris, Fabulous
+graphics, two clients on a dedicated server, GeckoLib (the generic capture mechanism was validated with vanilla model
+parts: armor stand and iron golem arms). Other in-game suites (`testSky`, `testBackdrop`, `testStars`, `testImages`,
+`testBoss`, `testAtlas`, `testMeasure`, `checkSkyReference`) were not rerun: the phase does not change sky, atmosphere,
+post shaders, Atlas or boss code; their last results stay as recorded below for 0.15.0.
+
 ## 0.15 Light Engine — stabilization (English)
 
 Same branch, Mesa llvmpipe under xvfb (software rendering). **No physical GPU benchmark and no multiplayer test were

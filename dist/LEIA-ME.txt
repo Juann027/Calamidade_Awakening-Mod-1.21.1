@@ -1,3 +1,4 @@
-Experimental JARs of Calamidade_Awakening 0.15.0 (stabilization candidate after phase 5) and VFX Sample 1.14.2. Not a release.
+Experimental JARs of Calamidade_Awakening 0.16.0 (Combat VFX phase 1: Trail & Ribbon API) and VFX Sample 1.15.0. Not a release.
+Also kept: 0.15.0 (Light Engine stabilization) and VFX Sample 1.14.2, the base of this branch.
 The latest published release is v0.14.0 (GitHub releases). Install with RimuLib 1.3.0 on the server and every client.
-Run ./gradlew dist to rebuild the engine JAR here; checksums in SHA256SUMS.txt.
+Run ./gradlew dist to rebuild the engine JAR here; checksums in SHA256SUMS.txt. Chapter: docs/TRAILS-0.16.md.
