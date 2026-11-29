@@ -32,6 +32,7 @@ Each recipe is a real effect of the example `examples/vfx-sample`, registered in
 | 26 | [Test dimension](26-dimensao-teste.md) | `/vfxsample dimension`, `/vfxsample sky <state>` | `SkyProfile` with three states, `ProfileSkyEffects`, dimension by datapack |
 | 27 | [Eclipse Sentinel boss](27-chefe-sentinela.md) | `/vfxsample boss`, `/vfxsample boss crater on\|off` | Boss API (0.13.0): phases, segmented bar, `Point.socket`, `Effects.anchorSocket`, `AnchorCapture` in a `RenderLayer`, area eclipse |
 | 28 | [Light lab](28-laboratorio-luz.md) | `/vfxsample light <demo>`, `compare`, `stress`, `load`, `stop`, `list`; `/vfxsample coverage …` | Light Engine (0.15.0, experimental): Light Cookies (MASK, COLOR, tiling, animated sheets), spotlight, projector, ramps, gradients, `SOFT` and `SUBTRACT`, budgets and coverage; technical examples, not styles |
+| 29 | [Trails and ribbons](29-trails.md) | `/vfxsample trail <demo>`, `trail example <name>`, `trail stress <n>`, `trail stop` | Trail & Ribbon API (0.16.0, experimental): motion trails, swept weapon trails from captured rig sockets, procedural blades and ribbons, Timeline emission and decay, textures, blends, budgets |
 
 Recipes 18 to 21 are **use cases** of the Terrain API and all of them use `burn` because of the effect's intent; they are not the default configuration of a destruction. Before copying one of them, see [Choosing the operation](../../TERRENO-0.11.md#escolher-a-operação) (decision table, comparable examples and costs).
 

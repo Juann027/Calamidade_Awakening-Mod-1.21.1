@@ -385,3 +385,24 @@ Como ler (mediana das medianas no `RESUMO`; diferenças menores que o IQR são e
      (mesmo perfil) e só depois a descida de perfil.
 
 Envie `run/teste-luz/calamidade-luz.txt` e as capturas `f3_arena_*`/`f4_arena_*`.
+
+## Part 13 — Trail & Ribbon API (0.16.0, RTX 4060) (English)
+
+Native trails (Combat VFX phase 1). Full chapter and the reasoning behind each step:
+[TRAILS-0.16.md](TRAILS-0.16.md#physical-gpu-procedure-rtx-4060). Software-rendering results already recorded in
+[VALIDACAO.md](VALIDACAO.md) prove correctness only; this part measures a physical GPU.
+
+1. Install `calamidade_awakening-0.16.0.jar`, `vfx-sample-1.15.0.jar` and RimuLib 1.3.0. 1920 × 1080, VSync off,
+   render distance 12, Fancy graphics, a flat creative world at night (`/time set 18000`).
+2. **Idle:** no effect active; F7 page 4 must say "none resident (no cost)"; `/calamidade_client record 20` and compare
+   with the same run on 0.15.0 (expected: identical within noise).
+3. **Demos (visual):** `/vfxsample trail sword`, `projectile`, `dash`, `spiral`, `orbit`, `textured`, `fade`,
+   `discontinuity`, `integration`; check: the sword trail follows the arm and covers the swept area, the projectile
+   trail fades after the arrow lands, the discontinuity shows no ribbon across the jump, the fade clears at once at
+   tick 95. Screenshot each with F1.
+4. **Profiles:** from one spot and look, for F8 = LOW, BALANCED, HIGH, ULTRA: `/vfxsample trail stress 192 spread`,
+   wait 5 s, `/calamidade_client record 20`, F7 page 4 screenshot; then `clustered`; `/vfxsample trail stop`.
+5. **Combat mix:** `/vfxsample coverage arena` + `/vfxsample trail sword` + `/vfxsample trail integration` every 4 s;
+   record 20 s per profile.
+6. Record per run: p50/p95 frame time, F7 trail CPU ms, segments, draw calls, simplified/rejected, and whether any
+   trail flickered, popped or changed reach between profiles (expected: LOW simpler, never empty; no oscillation).

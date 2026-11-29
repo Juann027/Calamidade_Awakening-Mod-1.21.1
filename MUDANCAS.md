@@ -1,6 +1,31 @@
 # Mudanças
 
-**Status (English): last published release 0.14.0 (v0.14.0); 0.15.0 experimental stabilization candidate, not published, see the first entry. Estado: 0.15.0 experimental (Light Engine) no branch `claude/great-pascal-pq0xtj`, não publicada; 0.14.0 candidata ao release, não publicada (seção abaixo). Último release publicado: 0.13.0 (release v0.13.0, tag no commit `2c90f60`). Release anterior: 0.12.0 compilada (motor; vfx-sample 1.9.0), coberta pelos testes de build (`checkBudget` com `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck`; 173 casos GLSL), pela prévia fora do jogo (`node scripts/previa_passes.cjs ceu`) e pelos testes em jogo `./gradlew testeJogo` (eventos globais e céu por dimensão no servidor dedicado, com reinício) e `xvfb-run ./gradlew testeCeu` (cliente). Pendentes: GPU física, dois jogadores em dimensões diferentes vendo o mesmo eclipse.** Veja docs/VALIDACAO.md e o roteiro em docs/TESTE-REAL.md (parte 10).
+**Status (English): last published release 0.14.0 (v0.14.0); 0.16.0 experimental (Combat VFX phase 1, trails) on top of the unpublished 0.15.0 stabilization, see the first two entries. Estado: 0.15.0 experimental (Light Engine) no branch `claude/great-pascal-pq0xtj`, não publicada; 0.14.0 candidata ao release, não publicada (seção abaixo). Último release publicado: 0.13.0 (release v0.13.0, tag no commit `2c90f60`). Release anterior: 0.12.0 compilada (motor; vfx-sample 1.9.0), coberta pelos testes de build (`checkBudget` com `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck`; 173 casos GLSL), pela prévia fora do jogo (`node scripts/previa_passes.cjs ceu`) e pelos testes em jogo `./gradlew testeJogo` (eventos globais e céu por dimensão no servidor dedicado, com reinício) e `xvfb-run ./gradlew testeCeu` (cliente). Pendentes: GPU física, dois jogadores em dimensões diferentes vendo o mesmo eclipse.** Veja docs/VALIDACAO.md e o roteiro em docs/TESTE-REAL.md (parte 10).
+
+# 0.16.0 — Combat VFX phase 1: Trail & Ribbon API (experimental, not published)
+
+Branch `claude/elegant-davinci-pe8a54`, based on the 0.15.0 stabilization (`da968eb`); VFX Sample 1.15.0. **No network
+channel added or changed** (still run the same engine version on the server and every client). Public API: additive
+only (`checkApiCompat` green). Chapter: `docs/TRAILS-0.16.md`.
+
+- **Trail API:** `Effects.trails(id, Trail...)`; `Trail.motion` (one point), `Trail.sweep` (two points or rig sockets:
+  the real swept surface), `Trail.blade` (procedural blade in sync with the Timeline), `Trail.path` and
+  `Trail.through` (procedural ribbons), `Trail.Paths`, `Trail.Curve`; width, taper, pivot, gradients, edge colors,
+  color ramp, alpha curves, intensity, edge softness, PNG textures with stretch/repeat/head-anchored mapping, UV scale,
+  offset and scroll, vertical sprite sheets; `ALPHA`, `ADDITIVE`, `PREMULTIPLIED`; depth respected (`throughWalls`
+  opt-in); `emitPhase`, `EMIT`, `clearAt`, `onStop`, tracks for width, alpha, intensity, color, span, UV, frame, head
+  offset and weight; priorities reuse `Light.Priority`.
+- **Engine:** pure `TrailHistory`, `TrailMesher`, `TrailBudget`; client `TrailFrame` (own lane, culling by trail
+  bounds, end classification without a new packet, one dynamic buffer, one draw call per texture/blend run) and core
+  shader `trail` (fog, softness, intensity, three blends). F7 page 4. Client options `quality.trails` and
+  `quality.trailDetail`.
+- **Budgets:** LOW 64 trails / 2 500 segments / 16 draws, BALANCED 128 / 6 000 / 32, HIGH 192 / 12 000 / 48,
+  ULTRA 256 / 18 000 / 64; simplification before removal, hysteresis, CPU governor. Light budgets unchanged.
+- **Build:** `checkShaders` resolves the game's own `#moj_import <file.glsl>` from the build's resources (never copied
+  into the repository); `checkRecipes` also verifies the examples embedded in `docs/TRAILS-0.16.md`. New tasks
+  `testTrails` (pure) and `testTrailsGame` (in game).
+- **VFX Sample 1.15.0:** Trail Laboratory (`/vfxsample trail …`) with a real captured armor stand arm rig, original
+  generated textures (`scripts/make_trail_textures.py`) and six compiled usage examples.
 
 # 0.15.0 stabilization — light culling fix, test fixture, version records (experimental, not published)
 

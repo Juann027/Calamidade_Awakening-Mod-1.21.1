@@ -113,6 +113,9 @@ public final class StageScene {
         if (active.containsKey(order)) released.put(order, age);
     }
 
+    /** 0.16.0: true when a sustained instance received its release. */
+    public boolean released(long order) { return released.containsKey(order); }
+
     /** Timeline age of an instance at a real age; equal to the real age without sustain. */
     public double localAge(StageEvent event, double realAge) {
         return VisualKind.byId(event.visual()).localAge(realAge, released.getOrDefault(event.order(), -1L));

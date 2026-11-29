@@ -90,6 +90,12 @@ public final class TrailLab {
 
     /** Common constructor: every lab effect (definition, timeline, trails, lights, beams). */
     public static void register() {
+        // The six compiled usage examples of docs/TRAILS-0.16.md (also /vfxsample trail example <name>).
+        example.vfxsample.trails.examples.ProjectileTrail.register();
+        example.vfxsample.trails.examples.WeaponTrail.register();
+        example.vfxsample.trails.examples.RibbonPath.register();
+        example.vfxsample.trails.examples.TimelineTrail.register();
+        example.vfxsample.trails.examples.BossCleave.register();
         def(SWORD, 41, 5);
         Effects.timeline(SWORD, Timeline.builder(41).phase("swing", 0, 9, 0, 1).sustain(0, 40).build());
         Effects.trails(SWORD,
@@ -202,7 +208,7 @@ public final class TrailLab {
             Trail.blade(Point.center(), hilt, point).lifetime(18).emitPhase("swing").blend(Trail.Blend.ALPHA)
                 .texture(INK).sampling(.05f, 0).smoothing(4).priority(Light.Priority.CRITICAL)
                 .gradient(0xff08060c, 0xf0201030, 0x00401060).alpha(Trail.Curve.points(1, 1, .6f, 0)).build(),
-            Trail.blade(Point.center(), hilt, point).lifetime(9).emitPhase("swing").pivot(1)
+            Trail.blade(Point.center(), hilt, point).lifetime(12).emitPhase("swing").pivot(1)
                 .widthCurve(Trail.Curve.linear(.45f, .2f)).sampling(.05f, 0).smoothing(4)
                 .gradient(0xffffffff, 0xffd090ff, 0x006020ff).intensity(1.8f).softness(.3f).build());
         Effects.beams(INTEGRATION, Beam.builder(Point.facing(-1.5, 0, 2.2), Point.facing(-1.5, 9, 2.2)).width(.12f, 1.1f)
@@ -260,6 +266,14 @@ public final class TrailLab {
         count.then(Commands.literal("spread").executes(ctx -> stress(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "count"), false)));
         count.then(Commands.literal("clustered").executes(ctx -> stress(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "count"), true)));
         root.then(Commands.literal("stress").then(count));
+        root.then(Commands.literal("example")
+            .then(Commands.literal("projectile").executes(ctx ->
+                example.vfxsample.trails.examples.ProjectileTrail.throwFrom(ctx.getSource().getPlayerOrException()) ? 1 : 0))
+            .then(Commands.literal("ribbon").executes(ctx ->
+                example.vfxsample.trails.examples.RibbonPath.start(ctx.getSource().getPlayerOrException()) ? 1 : 0))
+            .then(Commands.literal("timeline").executes(ctx ->
+                example.vfxsample.trails.examples.TimelineTrail.start(ctx.getSource().getPlayerOrException()) ? 1 : 0))
+            .then(Commands.literal("weapon").executes(ctx -> weaponExample(ctx.getSource()))));
         root.then(Commands.literal("stop").executes(ctx -> {
             int k = stop(ctx.getSource().getPlayerOrException().getUUID());
             ctx.getSource().sendSuccess(() -> Component.translatableWithFallback("command.vfxsample.trail.stopped",
@@ -328,6 +342,20 @@ public final class TrailLab {
         source.sendSuccess(() -> Component.translatableWithFallback("command.vfxsample.trail.projectile",
             "projectile: fire and smoke trails following a real arrow"), false);
         return h.isPresent() ? 1 : 0;
+    }
+
+    /** Example 2 + 5: an iron golem whose real arm animation (captured by RigIntegration) drives a weapon trail. */
+    private static int weaponExample(CommandSourceStack source) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        Vec3 at = ahead(player, 6);
+        var golem = new net.minecraft.world.entity.animal.IronGolem(EntityType.IRON_GOLEM, player.serverLevel());
+        golem.moveTo(at.x, at.y, at.z, player.getYRot() + 90, 0);
+        golem.setPersistenceRequired();
+        player.serverLevel().addFreshEntity(golem);
+        // Walk across the view so the arms swing.
+        golem.getNavigation().moveTo(at.x + 12 * Math.cos(Math.toRadians(player.getYRot())), at.y,
+            at.z + 12 * Math.sin(Math.toRadians(player.getYRot())), 1.0);
+        return example.vfxsample.trails.examples.WeaponTrail.start(golem) ? 1 : 0;
     }
 
     private static int stress(CommandSourceStack source, int count, boolean clustered) throws CommandSyntaxException {

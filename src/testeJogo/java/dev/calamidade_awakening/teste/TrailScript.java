@@ -69,6 +69,7 @@ final class TrailScript implements Runnable {
             java.util.function.Predicate<String> on = c -> only.isBlank() || Arrays.asList(only.split(",")).contains(c);
             if (on.test("idle")) idle();
             if (on.test("demos")) demos();
+            if (on.test("examples")) examples();
             if (on.test("fade")) fade();
             if (on.test("lifecycle")) lifecycle();
             if (on.test("culling")) culling();
@@ -184,6 +185,22 @@ final class TrailScript implements Runnable {
         ticks(5);
     }
 
+    /** The compiled usage examples of docs/TRAILS-0.16.md, through the sample's commands. */
+    private void examples() throws Exception {
+        String[][] cases = {{"projectile", "6"}, {"ribbon", "6"}, {"timeline", "15"}, {"weapon", "40"}};
+        for (String[] c : cases) {
+            place(0, 1, -2, 0, c[0].equals("projectile") ? -4 : 2);
+            command("vfxsample trail example " + c[0]);
+            ticks(Integer.parseInt(c[1]));
+            capture("trail_example_" + c[0]);
+            long[] k = counters();
+            check("example " + c[0] + ": registered and drawn", k[RENDERED] >= 1 && k[SEGMENTS] > 0, info(k));
+            command("kill @e[type=minecraft:iron_golem]");
+            command("kill @e[type=minecraft:snowball]");
+            ticks(40);
+        }
+    }
+
     /** Emission phases, natural decay and the instant clear at the marker. */
     private void fade() throws Exception {
         onServer(() -> overworld().setDayTime(6000));
@@ -279,7 +296,8 @@ final class TrailScript implements Runnable {
     private void integration() throws Exception {
         place(-1, 1, -4, 0, -10);
         command("vfxsample trail integration");
-        ticks(26);
+        int t0 = onServer(() -> server().getTickCount());
+        until(t0 + 31); // swing 20..29, glow (beam, cookie) from 27
         capture("trail_integration");
         long[] c = counters();
         int beams = field("lastBeams"), lights = field("lastLights");

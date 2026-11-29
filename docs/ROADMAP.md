@@ -133,6 +133,7 @@ The tools from 0.5.0 exist to close these items. The procedure is in TESTE-REAL.
 - Look of the beams and the light on a physical GPU (day, night, underwater) and cost of the `beams` and `lights` passes at the HIGH cap.
 - Triggers and per-source limits with two players on a dedicated server (TESTE-REAL.md, part 5) and RespectCraft running the Finisher Engine with Calamidade effects.
 - Terrain API with real protection mods (FTB Chunks, Open Parties and Claims, GriefDefender), with real players in spawn protection and adventure mode, Distant Horizons LOD on a server without DH and the cost of the rebuild on a physical GPU (TESTE-REAL.md, parts 6 and 7).
+- **0.16.0 Trail & Ribbon API:** physical GPU benchmark of the trail budgets (procedure in [TRAILS-0.16.md](TRAILS-0.16.md#physical-gpu-procedure-rtx-4060)); trails with Sodium/Iris and Fabulous graphics; two clients watching the same weapon trail on a dedicated server.
 - **0.15.0 Light Engine:** formal benchmarks of the phase 5 budgets (LOW 32/24, BALANCED 80/60, HIGH 176/132, ULTRA 192/192) on physical GPUs, including integrated graphics. Manual testing on an RTX 4060 was satisfactory; no formal numbers were submitted.
 
 ## Next versions
@@ -178,6 +179,25 @@ A focus request before Sky Objects: Light Cookies (own images as light patterns)
 - Phase 3: adaptive light budgets, light priorities, tiled lighting, adaptive cookie resolution.
 - Phase 4: coverage first (independent light lane, engine lights pass, spatial spread, density admission, temporal hysteresis, AUTO relief), the coverage lab in vfx-sample 1.14.0.
 - **Phase 5:** final budgets LOW 32/24, BALANCED 80/60, HIGH 176/132, ULTRA 192/192 (lights/cookies; requested defaults after manual RTX 4060 testing, not validated performance targets); the "Reduced Visual Quality" notice for LOW; English as the canonical language (commands, Gradle tasks, interface strings, AI instructions, entry-point docs), with Portuguese aliases kept; rebranding preparation ([REBRANDING.md](REBRANDING.md)); vfx-sample 1.14.1.
+
+### Combat VFX (accepted roadmap)
+
+The next major expansion of the engine, in five phases. VFX Sample demonstrates capabilities; it is not an artistic
+template. Each phase reuses the previous ones' infrastructure instead of adding parallel systems.
+
+1. **Trail & Ribbon API — 0.16.0 experimental, implemented** (branch `claude/elegant-davinci-pe8a54`, not published).
+   Motion trails, swept weapon trails from rig sockets, procedural blades and ribbons; world-space bounded history;
+   batched world geometry; Timeline emission, decay and clears; coverage-first trail budget; F7 page 4; Trail
+   Laboratory (vfx-sample 1.15.0). Chapter: [TRAILS-0.16.md](TRAILS-0.16.md).
+2. **Decal & Surface FX API** — planned, not started (scorch marks, frost, slash marks projected on blocks).
+3. **Impact & Distortion API** — planned, not started (impact frames beyond `Effects.Impact`, screen and world
+   distortion).
+4. **Particle Engine** — planned, not started.
+5. **Advanced Beam API** — planned, not started (textured and segmented beams, possibly the material hook deferred
+   from phase 1).
+
+Shared infrastructure identified in phase 1 (dynamic geometry batches, texture runs, `Trail.Curve`, coverage-first
+budgets with hysteresis, end-of-instance classification, F7 pages) is extracted only when the next phase needs it.
 
 ### Rebranding (name not chosen)
 

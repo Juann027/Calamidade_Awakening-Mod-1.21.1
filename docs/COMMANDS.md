@@ -39,9 +39,9 @@ existing scripts and tests do not break. New documentation, examples and scripts
 | `/calamidade_client coverage on \| off` | Coverage first on or off (light lane, density admission). |
 | `/calamidade_client record <seconds>` | Records frame times for a benchmark (1..300 s). |
 
-Keys: **F7** diagnostics pages, **F8** cycles the quality mode (AUTO, LOW, BALANCED, HIGH, ULTRA).
+Keys: **F7** diagnostics pages (since 0.16.0 a fourth page: trails), **F8** cycles the quality mode (AUTO, LOW, BALANCED, HIGH, ULTRA).
 
-## Example addon: `/vfxsample` (VFX Sample 1.14.2)
+## Example addon: `/vfxsample` (VFX Sample 1.15.0)
 
 | Command | What it does |
 |---|---|
@@ -63,6 +63,15 @@ Keys: **F7** diagnostics pages, **F8** cycles the quality mode (AUTO, LOW, BALAN
 | `/vfxsample coverage cinematic` | 8 instances with engine volume, beams and lights. |
 | `/vfxsample coverage stress <n> grid \| ring \| clustered` | `n` lights (16..192) in instances of 16. |
 | `/vfxsample coverage stop` | Stops the coverage scenes. |
+| `/vfxsample trail sword` | (1.15.0) Swept weapon trail between two sockets captured from a real armor stand arm (not GeckoLib). |
+| `/vfxsample trail projectile` | Fire and smoke trails following an arrow. |
+| `/vfxsample trail dash \| spiral \| orbit \| textured` | Simulated dash with a sprite sheet; procedural helices; orbiting trails; scrolling runes and a premultiplied slash. |
+| `/vfxsample trail fade` | Emission phases, natural decay and an instant clear at a marker (ink style). |
+| `/vfxsample trail discontinuity` | An anchor that teleports: no ribbon joins the positions. |
+| `/vfxsample trail integration` | Timeline-driven blade with a light cookie and a beam. |
+| `/vfxsample trail stress <4..192> [spread \| clustered]` | `n` trails, 4 per instance (script source). |
+| `/vfxsample trail example projectile \| ribbon \| timeline \| weapon` | The compiled examples of `docs/TRAILS-0.16.md`. |
+| `/vfxsample trail stop` | Stops the trail scenes and removes the lab's armor stands. |
 | `/vfxsample event eclipse start \| release \| stop` | Server-wide persistent eclipse (World Events). |
 | `/vfxsample sky <state>` | Changes the sky state of the test dimension (5 s transition). |
 | `/vfxsample dimension` · `dimension back` | Goes to the test dimension; back to the Overworld. |
@@ -148,6 +157,8 @@ English task names are canonical; the Portuguese names stay operational.
 | `testBoss` | `testeChefe` | Boss API. |
 | `testOrphans` | `testeOrfaos` | Orphan effects. |
 | `testLight` | `testeLuz` | Light lab; run `testGame` first (it builds the world). |
+| `testTrails` | — | (0.16.0) Pure trail checks; no game launch; also part of `checkBudget`. |
+| `testTrailsGame` | — | (0.16.0) Trail Laboratory in game (`xvfb-run -a`); run `testGame` first. `-Ptrails.cases=…`, `-Ptrails.debug=true`. |
 | `checkSkyReference` | `checkCeuReferencia` | Sky visual reference (Node, Playwright). |
 | `checkBackdropComposition` · `checkObjectComposition` | `checkFundoComposicao` · `checkObjetosComposicao` | Pixel probes. |
 

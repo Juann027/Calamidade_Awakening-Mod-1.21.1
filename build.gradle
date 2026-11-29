@@ -462,6 +462,8 @@ def recipeBlocks = ~/<!-- arquivo: (\S+) -->\n```(\w+)\n((?:(?!```)[\s\S])*)```/
         def root = layout.projectDirectory.asFile
         def docs = layout.projectDirectory.dir('docs/ai/receitas').asFile
         def dependency = layout.projectDirectory.file('docs/ai/usar-como-dependencia.md').asFile
+        def trailsChapter = layout.projectDirectory.file('docs/TRAILS-0.16.md').asFile
+        inputs.file(trailsChapter)
         inputs.dir(docs)
         inputs.file(dependency)
         inputs.dir(layout.projectDirectory.dir('examples/vfx-sample/src'))
@@ -470,7 +472,8 @@ def recipeBlocks = ~/<!-- arquivo: (\S+) -->\n```(\w+)\n((?:(?!```)[\s\S])*)```/
         if (checkOnly) outputs.upToDateWhen { false }
         doLast {
             def stale = []
-            (docs.listFiles().findAll { it.name.endsWith('.md') }.sort() + [dependency]).each { doc ->
+            // 0.16.0: the trails chapter embeds the compiled usage examples too.
+            (docs.listFiles().findAll { it.name.endsWith('.md') }.sort() + [dependency, trailsChapter]).each { doc ->
                 def text = doc.getText('UTF-8')
                 def updated = text.replaceAll(recipeBlocks) { all, path, lang, body ->
                     def source = new File(root, path)

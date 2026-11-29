@@ -21,6 +21,7 @@ public final class SampleClient {
         example.vfxsample.receitas.SentinelaEclipse.Client.layers(e);
         // 1.15.0 — Trail Laboratory: blade sockets captured from the armor stand's arm.
         example.vfxsample.trails.TrailLab.Client.layers(e);
+        example.vfxsample.trails.examples.RigIntegration.layers(e);
     }
 
     @SubscribeEvent public static void setup(FMLClientSetupEvent e) {

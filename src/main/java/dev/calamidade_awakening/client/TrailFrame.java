@@ -124,6 +124,8 @@ final class TrailFrame {
         double lastLocal;
         /** An end_effect arrived: classified on the next frame (the entity removal may arrive after it). */
         boolean pendingEnd;
+        /** The (sustained) instance was released. */
+        boolean released;
         Instance(long order, VisualKind kind) {
             this.order = order;
             this.kind = kind;
@@ -168,7 +170,8 @@ final class TrailFrame {
     void stopped(long order) {
         Instance inst = live.get(order);
         if (inst == null) return;
-        if (inst.lastLocal >= inst.kind.duration - 3) { end(inst); return; }
+        // Natural end: the timeline reached its last ticks, and a sustained instance was released (its loop never ends).
+        if ((!inst.kind.sustained() || inst.released) && inst.lastLocal >= inst.kind.duration - 3) { end(inst); return; }
         inst.pendingEnd = true;
     }
 
@@ -316,6 +319,7 @@ final class TrailFrame {
         inst.basis = basis;
         inst.entityId = event.entityId();
         inst.lastLocal = local;
+        inst.released = scene.released(event.order());
         if (center != null) inst.lastCenter = center;
         for (Emitter e : inst.emitters) {
             Trail tr = e.trail;
