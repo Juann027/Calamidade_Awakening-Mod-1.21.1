@@ -18,7 +18,7 @@ import java.util.Optional;
  *
  * <p>Register during mod construction, on both sides (the common mod constructor), in this order:
  * {@link #register}, then optionally {@link #timeline}, {@link #atmosphere}, {@link #beams} and {@link #lights}
- * (0.9.0), {@link #terrain} (0.11.0), {@link #sky} (0.12.0) and the cues ({@link #cue}, {@link #onImpact}). Start, follow and stop instances on the server thread; since
+ * (0.9.0), {@link #terrain} (0.11.0), {@link #sky} (0.12.0), {@link #trails} (0.16.0) and the cues ({@link #cue}, {@link #onImpact}). Start, follow and stop instances on the server thread; since
  * 0.10.0 an instance can be turned by a yaw and a pitch or started from a {@link Placement}. Times are in game ticks (20 per
  * second), distances in blocks, colors in ARGB ints. Invalid input throws {@link IllegalArgumentException}.
  *
@@ -356,6 +356,23 @@ public final class Effects {
      */
     public static void lights(ResourceLocation id, Light... lights) {
         VisualKind.setLights(Objects.requireNonNull(id), List.of(Objects.requireNonNull(lights)));
+    }
+
+    /**
+     * (0.16.0) Attaches 1..{@value Trail#MAX_PER_EFFECT} native {@link Trail trails} (motion trails, swept weapon
+     * trails, procedural ribbons) to a registered external effect. Call once per effect during mod construction
+     * (common side), after {@link #register} and after {@link #timeline} when a trail reads tracks, phases or a
+     * marker. Only effects of your namespace. No packet carries trail geometry: each client samples the trail's points
+     * from the synchronized instance and draws every trail of the frame as batched world geometry, with its own budget
+     * (trails are not cut by the drawn-effects cap). Visual only.
+     *
+     * <pre>{@code
+     * Effects.trails(ID, Trail.sweep(Point.socket("blade_base", 0, 0, 0), Point.socket("blade_tip", 0, 0, 0))
+     *     .lifetime(8).emitPhase("swing").gradient(0xffffffff, 0x00ff5522).build());
+     * }</pre>
+     */
+    public static void trails(ResourceLocation id, Trail... trails) {
+        VisualKind.setTrails(Objects.requireNonNull(id), List.of(Objects.requireNonNull(trails)));
     }
 
     /**

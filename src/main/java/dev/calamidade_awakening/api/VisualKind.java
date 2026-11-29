@@ -152,6 +152,27 @@ public final class VisualKind {
         kind.lights = list;
     }
 
+    // 0.16.0: optional native trails of an external effect, sampled and drawn by the client's trail lane.
+    private volatile java.util.List<dev.calamidade_awakening.api.v1.Trail> trails = java.util.List.of();
+
+    /** Registered trails, in registration order (empty when none). */
+    public java.util.List<dev.calamidade_awakening.api.v1.Trail> trails() { return trails; }
+
+    /** Binds 1..8 trails once; tracks, phases and markers they read must exist in the timeline registered before. */
+    public static synchronized void setTrails(net.minecraft.resources.ResourceLocation id,
+            java.util.List<dev.calamidade_awakening.api.v1.Trail> value) {
+        VisualKind kind = BY_NAME.get(id.toString());
+        if (kind == null || kind.externalKey == null)
+            throw new IllegalArgumentException("Register the external effect before its trails: " + id);
+        if (!kind.trails.isEmpty()) throw new IllegalArgumentException("Duplicate trails: " + id);
+        var list = java.util.List.copyOf(value);
+        if (list.isEmpty() || list.size() > dev.calamidade_awakening.api.v1.Trail.MAX_PER_EFFECT)
+            throw new IllegalArgumentException("Expected 1.." + dev.calamidade_awakening.api.v1.Trail.MAX_PER_EFFECT
+                + " trails per effect: " + id);
+        for (var trail : list) trail.validate(kind.timeline);
+        kind.trails = list;
+    }
+
     // 0.12.0: optional sky layers of an external effect, painted by the engine's sky pass. Empty means none.
     private volatile java.util.List<dev.calamidade_awakening.api.v1.Sky> sky = java.util.List.of();
 

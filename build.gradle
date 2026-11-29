@@ -213,6 +213,15 @@ tasks.named('check') { dependsOn 'checkBudget' }
 // FrameBudgetCheck is an executable smoke test, not a JUnit suite.
 tasks.named('test') { failOnNoDiscoveredTests = false }
 
+// 0.16.0: Trail & Ribbon API pure tests (geometry, sampling, life cycle, budget, mesher cost). Also part of checkBudget.
+tasks.register('testTrails', JavaExec) {
+    group = 'verification'
+    description = 'Trail and ribbon geometry, sampling, life cycle and budget tests (pure, no game launch).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.calamidade_awakening.TrailCheck'
+}
+
 tasks.register('checkFrustum', JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
