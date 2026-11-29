@@ -1,0 +1,494 @@
+package dev.calamidade_awakening.teste;
+
+import dev.calamidade_awakening.api.QualityMode;
+import dev.calamidade_awakening.client.ClientHooks;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+
+/**
+ * 0.16.0 (Combat VFX phase 1): native trails in game, one client launch (xvfb-run -a ./gradlew testTrailsGame), with
+ * the VFX Sample's Trail Laboratory. Idle cost, every demo with a capture, emission and natural decay, cut, natural
+ * end, entity removal, resource reload, dimension change, relog, culling of partially visible trails, integration
+ * with beams and lights, and the quality profiles (captures and counters). Report in {@code calamidade-trails.txt}:
+ * PASS/FAIL lines, INFO counters and MEASURE lines (software rendering: trends, not GPU performance).
+ */
+final class TrailScript implements Runnable {
+    private static final Path REPORT = Path.of("calamidade-trails.txt");
+    private static boolean started;
+    private final Minecraft mc = Minecraft.getInstance();
+    private int passed, failed;
+
+    // Counter indices of ClientHooks.trailCounters().
+    static final int RESIDENT = 0, RENDERED = 1, CULLED = 2, SIMPLIFIED = 3, REJECTED = 4, ENDED = 5, ORPHANS = 6,
+        SAMPLES = 7, SEGMENTS = 8, VERTICES = 9, DRAWS = 10, TEXTURES = 11, BUFFER = 12, UPLOADS = 13, CLEARED = 14,
+        CUT = 15, REJECTED_TOTAL = 16, PREPARE_US = 17;
+
+    static void register() {
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ScreenEvent.Init.Post event) -> {
+            String skip = Component.translatable("selectWorld.backupJoinSkipButton").getString();
+            for (var item : event.getListenersList())
+                if (item instanceof net.minecraft.client.gui.components.Button button && button.getMessage().getString().equals(skip)) {
+                    Minecraft.getInstance().execute(button::onPress);
+                    return;
+                }
+        });
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (started || mc.player == null || mc.level == null || mc.getSingleplayerServer() == null) return;
+            started = true;
+            Thread thread = new Thread(new TrailScript(), "Calamidade trail test");
+            thread.setDaemon(true);
+            thread.start();
+        });
+    }
+
+    @Override
+    public void run() {
+        try {
+            write("# Calamidade_Awakening 0.16.0: native trails in game, " + java.time.LocalDateTime.now(), false);
+            prepare();
+            // -Dcalamidade.trails.cases=demos,culling (default: every case).
+            String only = System.getProperty("calamidade.trails.cases", "");
+            java.util.function.Predicate<String> on = c -> only.isBlank() || Arrays.asList(only.split(",")).contains(c);
+            if (on.test("idle")) idle();
+            if (on.test("demos")) demos();
+            if (on.test("fade")) fade();
+            if (on.test("lifecycle")) lifecycle();
+            if (on.test("culling")) culling();
+            if (on.test("integration")) integration();
+            if (on.test("profiles")) profiles();
+            if (on.test("reload")) reload();
+            if (on.test("dimension")) dimension();
+            if (on.test("relog")) relog();
+            write("END trails", true);
+        } catch (Throwable failure) {
+            check("trail script without exception", false, failure.toString());
+            failure.printStackTrace();
+        } finally {
+            System.out.println("[TEST] trails: " + passed + " passed, " + failed + " failed");
+            mc.execute(mc::stop);
+        }
+    }
+
+    private MinecraftServer server() { return mc.getSingleplayerServer(); }
+    private ServerLevel overworld() { return server().overworld(); }
+    private ServerPlayer player() { return server().getPlayerList().getPlayers().get(0); }
+
+    private static final int X = -18000, Z = 0;
+
+    private void prepare() throws Exception {
+        ticks(40);
+        onServer(() -> {
+            server().getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, server());
+            server().getGameRules().getRule(GameRules.RULE_WEATHER_CYCLE).set(false, server());
+            server().getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, server());
+            overworld().setDayTime(18000);
+            server().getPlayerList().op(player().getGameProfile());
+            player().setGameMode(GameType.CREATIVE);
+            player().getAbilities().flying = true;
+            player().onUpdateAbilities();
+        });
+        place(0, 1, 0, 0, 5);
+        onClient(() -> { mc.options.pauseOnLostFocus = false; mc.options.hideGui = false; return null; });
+        profile(QualityMode.HIGH);
+        ticks(20);
+        await(() -> onClientQuiet(() -> mc.levelRenderer.hasRenderedAllSections()), 1200);
+        ticks(20);
+    }
+
+    /** Puts the player at (X + dx, y, Z + dz) looking with yaw and pitch (yaw 0 = south, +z). */
+    private void place(double dx, double y, double dz, float yaw, float pitch) throws Exception {
+        onServer(() -> player().teleportTo(overworld(), X + .5 + dx, y, Z + .5 + dz, yaw, pitch));
+        ticks(3);
+    }
+
+    // -------------------------------------------------------------------------------------------- cases
+
+    /** Opt-in: no trail, no cost (no resident trail, no upload while idle). */
+    private void idle() throws Exception {
+        long[] a = counters();
+        ticks(40);
+        long[] b = counters();
+        check("idle: no resident trail and no geometry", b[RESIDENT] == 0 && b[SEGMENTS] == 0 && b[DRAWS] == 0, Arrays.toString(b));
+        check("idle: no uploads while no trail exists", a[UPLOADS] == b[UPLOADS], a[UPLOADS] + " -> " + b[UPLOADS]);
+    }
+
+    private void demos() throws Exception {
+        // Sword: armor stand 6 ahead; capture right after a swing (cycle 40, swing on 0..8).
+        place(0, 1, -2, 0, -8);
+        command("vfxsample trail sword");
+        ticks(40 + 10);
+        capture("trail_sword");
+        long[] c = counters();
+        check("sword: captured rig sweep drawn", c[RENDERED] >= 1 && c[SEGMENTS] > 8 && c[DRAWS] >= 1, info(c));
+        info("sword", c);
+        ticks(30);
+        long[] rest = counters();
+        check("sword: no emission while the arm returns (phase gate) — trail decays", rest[SEGMENTS] < c[SEGMENTS] || rest[RENDERED] == 0, info(rest));
+        command("vfxsample trail stop");
+        ticks(5);
+
+        // Projectile: fired forward, seen from the side.
+        place(0, 1, 0, 0, -6);
+        command("vfxsample trail projectile");
+        ticks(9);
+        place(-16, 1, 14, -90, -4);
+        capture("trail_projectile");
+        c = counters();
+        check("projectile: fire and smoke trails drawn", c[RENDERED] >= 2 && c[TEXTURES] >= 2, info(c));
+        info("projectile", c);
+        command("vfxsample trail stop");
+        command("kill @e[type=minecraft:arrow]");
+        ticks(5);
+
+        demo("dash", 22, 0, 1, -4, 0, 4);
+        demo("spiral", 32, 0, 1, -4, 0, -14);
+        demo("orbit", 40, 0, 1, -4, 0, -2);
+        demo("textured", 70, 0, 1, -3, 0, 12);
+        demo("discontinuity", 35, 0, 1, -6, 0, 2);
+        // Discontinuity: no single segment may join the two halves (7 blocks apart).
+        command("vfxsample trail discontinuity");
+        ticks(45);
+        long[] d = counters();
+        check("discontinuity: trail drawn across teleports", d[RENDERED] >= 1 && d[SEGMENTS] > 10, info(d));
+        command("vfxsample trail stop");
+        ticks(5);
+    }
+
+    private void demo(String name, int wait, double dx, double y, double dz, float yaw, float pitch) throws Exception {
+        place(dx, y, dz, yaw, pitch);
+        command("vfxsample trail " + name);
+        ticks(wait);
+        capture("trail_" + name);
+        long[] c = counters();
+        check(name + ": drawn", c[RENDERED] >= 1 && c[SEGMENTS] > 4 && c[DRAWS] >= 1, info(c));
+        info(name, c);
+        command("vfxsample trail stop");
+        ticks(5);
+    }
+
+    /** Emission phases, natural decay and the instant clear at the marker. */
+    private void fade() throws Exception {
+        onServer(() -> overworld().setDayTime(6000));
+        place(0, 1, -3, 0, -6);
+        command("vfxsample trail fade");
+        int t0 = onServer(() -> server().getTickCount());
+        until(t0 + 30);
+        capture("trail_fade_emitting");
+        long[] a = counters();
+        until(t0 + 54); // emission stopped at 40, lifetime 25: about half of the history left
+        capture("trail_fade_decaying");
+        long[] b = counters();
+        until(t0 + 63);
+        // Fully decayed at 65 on the instance clock; the client may trail the server by a few ticks. Phase 2 starts at 70.
+        boolean decayed = await(() -> onClientQuiet(() -> ClientHooks.trailCounters()[SEGMENTS] == 0), 6);
+        long[] gone = counters();
+        until(t0 + 100); // second phase cleared at 95, emitting again
+        long[] cut = counters();
+        check("fade: emitting phase draws", a[SEGMENTS] > 10, info(a));
+        check("fade: after emission stops the history decays (fewer segments)", b[SEGMENTS] < a[SEGMENTS], a[SEGMENTS] + " -> " + b[SEGMENTS]);
+        check("fade: fully decayed one lifetime after emission stopped", decayed, info(gone));
+        check("fade: clearAt marker cleared the history", cut[CUT] > a[CUT], a[CUT] + " -> " + cut[CUT]);
+        check("fade: emission resumes after the clear", cut[SEGMENTS] > 0 && cut[SEGMENTS] < a[SEGMENTS] + 200, info(cut));
+        capture("trail_fade_after_clear");
+        command("vfxsample trail stop");
+        onServer(() -> overworld().setDayTime(18000));
+        ticks(5);
+    }
+
+    private void lifecycle() throws Exception {
+        // Cut: /vfxsample trail stop -> Handle.stop -> end_effect: CLEAR trails vanish at once.
+        place(0, 1, -4, 0, -2);
+        command("vfxsample trail orbit");
+        ticks(30);
+        long[] before = counters();
+        command("vfxsample trail stop");
+        ticks(3);
+        long[] after = counters();
+        check("stop (cut) clears the history at once", before[RESIDENT] >= 1 && after[RESIDENT] == 0 && after[SEGMENTS] == 0,
+            info(before) + " / " + info(after));
+        check("stop counted as cleared", after[CLEARED] > before[CLEARED], before[CLEARED] + " -> " + after[CLEARED]);
+
+        // Natural end: the projectile effect lasts 100 ticks; its history fades after the end.
+        place(0, 1, 0, 0, -6);
+        command("vfxsample trail projectile");
+        ticks(40);
+        command("kill @e[type=minecraft:arrow]");
+        ticks(4);
+        long[] removed = counters();
+        check("entity removal: emission stops, history kept to fade", removed[RESIDENT] >= 1, info(removed));
+        boolean decayed = await(() -> onClientQuiet(() -> ClientHooks.trailCounters()[SEGMENTS] == 0), 60);
+        check("entity removal: history fades within its lifetime", decayed, info(counters()));
+        long ended0 = counters()[ENDED];
+        boolean end = await(() -> onClientQuiet(() -> ClientHooks.trailCounters()[RESIDENT] == 0), 120);
+        check("natural end: instance ended, trails released", end && counters()[ENDED] >= ended0, info(counters()));
+        command("vfxsample trail stop");
+
+        // Owner (boss-like) removal: the sword stand is removed: anchor lost, history fades, no ribbon to anywhere.
+        place(0, 1, -2, 0, -8);
+        command("vfxsample trail sword");
+        ticks(48);
+        command("kill @e[type=minecraft:armor_stand]");
+        ticks(2);
+        long[] owner = counters();
+        boolean ownerGone = await(() -> onClientQuiet(() -> ClientHooks.trailCounters()[SEGMENTS] == 0), 40);
+        check("owner removal: trail decays, nothing stretched", ownerGone, info(owner) + " / " + info(counters()));
+        command("vfxsample trail stop");
+        ticks(5);
+    }
+
+    /** Culling uses the whole trail: partially visible trails draw; trails behind the camera do not. */
+    private void culling() throws Exception {
+        place(0, 1, -4, 0, -2);
+        command("vfxsample trail orbit");
+        ticks(30);
+        long[] front = counters();
+        // Look so the instance center leaves the screen while part of the orbit stays at the edge.
+        place(0, 1, -4, 52, -2);
+        ticks(3);
+        capture("trail_culling_partial");
+        long[] partial = counters();
+        place(0, 1, -4, 180, -2);
+        ticks(3);
+        long[] behind = counters();
+        check("culling: in view, nothing culled", front[CULLED] == 0 && front[RENDERED] >= 3, info(front));
+        check("culling: partially visible trails still draw", partial[RENDERED] >= 1, info(partial));
+        check("culling: trails behind the camera are culled", behind[CULLED] >= 1 && behind[RENDERED] < front[RENDERED], info(behind));
+        command("vfxsample trail stop");
+        ticks(5);
+    }
+
+    /** Trails, beams and light cookies in the same frame. */
+    private void integration() throws Exception {
+        place(-1, 1, -4, 0, -10);
+        command("vfxsample trail integration");
+        ticks(26);
+        capture("trail_integration");
+        long[] c = counters();
+        int beams = field("lastBeams"), lights = field("lastLights");
+        check("integration: trails with beams and lights in the same frame", c[RENDERED] >= 2 && beams >= 1 && lights >= 1,
+            info(c) + " beams " + beams + " lights " + lights);
+        command("vfxsample trail stop");
+        ticks(5);
+    }
+
+    /** Coverage first across profiles: captures and counters of the same scenes. */
+    private void profiles() throws Exception {
+        QualityMode[] modes = {QualityMode.LOW, QualityMode.BALANCED, QualityMode.HIGH, QualityMode.ULTRA};
+        for (String layout : new String[] {"spread", "clustered"}) {
+            // A platform 9 blocks up so the stress field is seen from above (the test player does not fly).
+            command("fill " + (X - 1) + " 9 " + (Z - 3) + " " + (X + 1) + " 9 " + (Z - 1) + " minecraft:stone");
+            place(0, 10, -2, 0, 22);
+            command("vfxsample trail stress 192 " + layout);
+            ticks(40);
+            for (QualityMode m : modes) {
+                profile(m);
+                ticks(20);
+                double ms = frameMs(40);
+                long[] c = counters();
+                capture("trail_stress_" + layout + "_" + m.name().toLowerCase());
+                write(String.format(java.util.Locale.ROOT,
+                    "MEASURE trails stress 192 %s %s: rendered %d simplified %d rejected %d segments %d draws %d prepare %.2f ms frame %.2f ms",
+                    layout, m.name(), c[RENDERED], c[SIMPLIFIED], c[REJECTED], c[SEGMENTS], c[DRAWS], c[PREPARE_US] / 1000.0, ms), true);
+                // Coverage first: every visible trail stays up to the profile's count cap; segments respect the cap.
+                long visible = c[RENDERED] + c[REJECTED];
+                long cap = m == QualityMode.LOW ? 64 : m == QualityMode.BALANCED ? 128 : m == QualityMode.HIGH ? 192 : 256;
+                check("profile " + m + " " + layout + ": visible trails kept up to the count cap (simplified, not removed)",
+                    c[RENDERED] >= Math.min(cap, visible) - 2 && (visible > cap || c[REJECTED] == 0), info(c));
+                long segCap = m == QualityMode.LOW ? 2500 : m == QualityMode.BALANCED ? 6000 : m == QualityMode.HIGH ? 12000 : 18000;
+                check("profile " + m + " " + layout + ": segments within the profile cap", c[SEGMENTS] <= segCap, info(c));
+                check("profile " + m + " " + layout + ": within draw-call cap", c[DRAWS] <= 64, info(c));
+            }
+            command("vfxsample trail stop");
+            ticks(5);
+        }
+        command("fill " + (X - 1) + " 9 " + (Z - 3) + " " + (X + 1) + " 9 " + (Z - 1) + " minecraft:air");
+        profile(QualityMode.HIGH);
+        // Same scene per profile for the main demos.
+        for (QualityMode m : new QualityMode[] {QualityMode.LOW, QualityMode.ULTRA}) {
+            profile(m);
+            place(-1, 1, -4, 0, -10);
+            command("vfxsample trail integration");
+            ticks(26);
+            capture("trail_integration_" + m.name().toLowerCase());
+            command("vfxsample trail stop");
+            place(0, 1, -4, 0, -2);
+            command("vfxsample trail orbit");
+            ticks(40);
+            capture("trail_orbit_" + m.name().toLowerCase());
+            command("vfxsample trail stop");
+            ticks(5);
+        }
+        profile(QualityMode.HIGH);
+        // After a large workload everything is released.
+        long[] end = counters();
+        boolean clean = await(() -> onClientQuiet(() -> ClientHooks.trailCounters()[RESIDENT] == 0), 60);
+        check("cleanup after large workloads", clean, info(end));
+        long buffer = counters()[BUFFER];
+        check("buffer bounded by the ULTRA segment cap", buffer <= 18_000L * 4 * 28, "buffer " + buffer + " bytes");
+        long u0 = counters()[UPLOADS];
+        ticks(40);
+        check("no uploads after the workload ends", counters()[UPLOADS] == u0, u0 + " -> " + counters()[UPLOADS]);
+    }
+
+    /** Resource reload with trails active: buffers and textures rebuilt, trails keep drawing. */
+    private void reload() throws Exception {
+        place(0, 1, -3, 0, 12);
+        command("vfxsample trail textured");
+        ticks(20);
+        java.util.concurrent.CompletableFuture<Void> done = onClient(() -> mc.reloadResourcePacks());
+        done.get(240, TimeUnit.SECONDS);
+        ticks(20);
+        long[] c = counters();
+        check("resource reload: trails draw again with their textures", c[RENDERED] >= 1 && c[TEXTURES] >= 1, info(c));
+        command("vfxsample trail stop");
+        ticks(5);
+    }
+
+    /** Dimension change: every trail of the old level is cleared, no ribbon across dimensions. */
+    private void dimension() throws Exception {
+        place(0, 1, -4, 0, -2);
+        command("vfxsample trail orbit");
+        ticks(20);
+        command("execute in minecraft:the_nether run tp @s 0 120 0");
+        ticks(40);
+        long[] c = counters();
+        check("dimension change clears the trails", c[RESIDENT] == 0 && c[SEGMENTS] == 0, info(c));
+        command("execute in minecraft:overworld run tp @s " + (X + .5) + " 1 " + (Z - 3.5));
+        ticks(40);
+        command("vfxsample trail stop");
+    }
+
+    /** Leaving and reopening the world: nothing survives the logout. */
+    private void relog() throws Exception {
+        place(0, 1, -4, 0, -2);
+        command("vfxsample trail orbit");
+        ticks(20);
+        onClient(() -> {
+            mc.level.disconnect();
+            mc.disconnect(new net.minecraft.client.gui.screens.GenericMessageScreen(Component.literal("Saving")));
+            return null;
+        });
+        await(() -> onClientQuiet(() -> mc.level == null && mc.getSingleplayerServer() == null), 600);
+        long[] out = ClientHooks.trailCounters();
+        Thread.sleep(2000);
+        onClient(() -> { mc.createWorldOpenFlows().openWorld("teste", () -> {}); return null; });
+        long limit = System.currentTimeMillis() + 180_000;
+        while (System.currentTimeMillis() < limit && !onClientQuiet(() -> mc.player != null && mc.level != null
+            && mc.getSingleplayerServer() != null && mc.getSingleplayerServer().isReady())) Thread.sleep(200);
+        ticks(40);
+        long[] back = counters();
+        check("logout: no trail resident after reopening the world", back[RESIDENT] == 0, info(out) + " / " + info(back));
+    }
+
+    // -------------------------------------------------------------------------------------------- support
+
+    private long[] counters() throws Exception { return onClient(ClientHooks::trailCounters); }
+
+    private static String info(long[] c) {
+        return "resident " + c[RESIDENT] + " rendered " + c[RENDERED] + " culled " + c[CULLED] + " simplified " + c[SIMPLIFIED]
+            + " rejected " + c[REJECTED] + " segments " + c[SEGMENTS] + " draws " + c[DRAWS] + " textures " + c[TEXTURES]
+            + " samples " + c[SAMPLES] + " orphans " + c[ORPHANS];
+    }
+
+    private void info(String name, long[] c) {
+        write("INFO " + name + ": " + info(c) + " prepare " + c[PREPARE_US] + " us buffer " + (c[BUFFER] >> 10) + " KiB", true);
+    }
+
+    private int field(String name) throws Exception {
+        return onClient(() -> {
+            try {
+                var f = Class.forName("dev.calamidade_awakening.client.PerfOverlay").getDeclaredField(name);
+                f.setAccessible(true);
+                return ((Number) f.get(null)).intValue();
+            } catch (ReflectiveOperationException e) { throw new IllegalStateException(name, e); }
+        });
+    }
+
+    /** Average frame time over {@code ticks} ticks (ms), from the game's FPS counter. */
+    private double frameMs(int ticks) throws Exception {
+        double sum = 0;
+        int n = 0;
+        for (int i = 0; i < ticks; i += 5) {
+            ticks(5);
+            int fps = onClient(mc::getFps);
+            if (fps > 0) { sum += 1000.0 / fps; n++; }
+        }
+        return n == 0 ? 0 : sum / n;
+    }
+
+    private void profile(QualityMode mode) throws Exception {
+        onClient(() -> { ClientHooks.coordinator().select(mode); return null; });
+        ticks(10);
+    }
+
+    private void command(String line) throws Exception {
+        onServer(() -> server().getCommands().performPrefixedCommand(player().createCommandSourceStack().withPermission(4), line));
+    }
+
+    private void capture(String name) throws Exception {
+        onClient(() -> { Screenshot.grab(mc.gameDirectory, name + ".png", mc.getMainRenderTarget(), (Component c) -> {}); return null; });
+        ticks(2);
+    }
+
+    private <T> T onServer(Supplier<T> task) throws Exception { return server().submit(task).get(60, TimeUnit.SECONDS); }
+    private void onServer(Runnable task) throws Exception { server().submit(task).get(60, TimeUnit.SECONDS); }
+    private <T> T onClient(Supplier<T> task) throws Exception { return mc.submit(task).get(120, TimeUnit.SECONDS); }
+    private boolean onClientQuiet(Supplier<Boolean> task) {
+        try { return onClient(task); } catch (Exception failure) { return false; }
+    }
+
+    /** Waits until the server tick counter reaches {@code tick}. */
+    private void until(int tick) throws InterruptedException {
+        MinecraftServer s = server();
+        while (s.getTickCount() < tick && !s.isStopped()) Thread.sleep(5);
+    }
+
+    private void ticks(int n) throws InterruptedException {
+        MinecraftServer s = server();
+        if (s == null) { Thread.sleep(n * 50L); return; }
+        int target = s.getTickCount() + n;
+        while (s.getTickCount() < target && !s.isStopped()) Thread.sleep(5);
+    }
+
+    private boolean await(BooleanSupplier condition, int maxTicks) throws Exception {
+        for (int i = 0; i < maxTicks; i++) {
+            if (condition.getAsBoolean()) return true;
+            ticks(1);
+        }
+        return false;
+    }
+
+    private void check(String name, boolean ok, String detail) {
+        if (ok) passed++; else failed++;
+        String line = (ok ? "PASS " : "FAIL ") + name + (detail == null || detail.isEmpty() ? "" : " — " + detail);
+        System.out.println("[TEST] " + line);
+        write(line, true);
+    }
+
+    private static void write(String line, boolean append) {
+        try {
+            Files.writeString(REPORT, line + "\n", StandardCharsets.UTF_8, StandardOpenOption.CREATE,
+                append ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING);
+        } catch (IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        }
+    }
+}

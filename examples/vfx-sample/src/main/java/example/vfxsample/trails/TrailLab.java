@@ -133,7 +133,7 @@ public final class TrailLab {
                 .alpha(Trail.Curve.linear(.35f, 0)).taper(0, 1).priority(Light.Priority.DECORATIVE).build());
 
         def(SPIRAL, 90, 6);
-        Effects.timeline(SPIRAL, Timeline.builder(90).track("head", keyframe(0, 0f), keyframe(60, 1.6f, Easing.EASE_OUT),
+        Effects.timeline(SPIRAL, Timeline.builder(90).track("head", keyframe(0, 0f), keyframe(70, 1.6f, Easing.SMOOTH),
             keyframe(90, 1.6f)).track("fade", keyframe(0, 1f), keyframe(70, 1f), keyframe(90, 0f, Easing.SMOOTH)).build());
         Effects.trails(SPIRAL,
             Trail.path(Point.center(), Trail.Paths.helix(1.8, 6, 3, .3)).segments(110).facing(Trail.Facing.TRANSPORT)
@@ -177,9 +177,9 @@ public final class TrailLab {
             out[0] = 3 * Math.cos(a); out[1] = 1.5 + 3 * Math.sin(a) * .6; out[2] = 3 * Math.sin(a) * .8;
         };
         Effects.trails(FADE,
-            Trail.blade(Point.center(), pivot, spin).lifetime(25).emitPhase("first").blend(Trail.Blend.ALPHA)
+            Trail.blade(Point.center(), pivot, spin).lifetime(25).maxSamples(192).emitPhase("first").blend(Trail.Blend.ALPHA)
                 .texture(INK).gradient(0xff101018, 0xe0282038, 0x00403060).alpha(Trail.Curve.points(1, .9f, 0)).build(),
-            Trail.blade(Point.center(), pivot, spin).lifetime(25).emitPhase("second").clearAt("cut")
+            Trail.blade(Point.center(), pivot, spin).lifetime(25).maxSamples(192).emitPhase("second").clearAt("cut")
                 .texture(INK).blend(Trail.Blend.ALPHA).gradient(0xff181010, 0xe0402020, 0x00602020).build());
 
         def(DISCONTINUITY, 160, 10);
@@ -334,14 +334,18 @@ public final class TrailLab {
         ServerPlayer player = source.getPlayerOrException();
         stop(player.getUUID());
         int instances = (count + 3) / 4;
-        Vec3 center = ahead(player, 14);
+        Vec3 center = ahead(player, 24);
         var rng = new java.util.Random(42);
         int ok = 0;
         for (int i = 0; i < instances; i++) {
             Vec3 at;
             if (clustered) at = center.add(rng.nextGaussian() * 2, 0, rng.nextGaussian() * 2);
-            else at = center.add((i % 8 - 3.5) * 6, 0, (i / 8 - 2.5) * 6);
-            if (start(player, STRESS, at)) ok++;
+            else at = center.add((i % 8 - 3.5) * 4.5, 0, (i / 8 - 2.5) * 4.5);
+            // Script source: lab load must not count against the player's own 16 instances (server source limits).
+            var h = Effects.start(STRESS, player.serverLevel(), Placement.at(at, player.getYRot() + 180, 0)
+                .withSource(dev.calamidade_awakening.api.v1.EffectSource.script()));
+            h.ifPresent(handle -> LIVE.computeIfAbsent(player.getUUID(), k -> new ArrayList<>()).add(handle));
+            if (h.isPresent()) ok++;
         }
         int k = ok;
         source.sendSuccess(() -> Component.translatableWithFallback("command.vfxsample.trail.stress",

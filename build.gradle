@@ -136,6 +136,18 @@ neoForge {
             programArgument '--height'; programArgument providers.gradleProperty('luz.altura').getOrElse('720')
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
         }
+        // 0.16.0: native trails in game (Trail Laboratory of the vfx-sample), one client launch.
+        trailsGame {
+            client()
+            sourceSet = sourceSets.testeJogo
+            gameDirectory = layout.projectDirectory.dir('run/test-trails').asFile
+            systemProperty 'calamidade.teste', 'trails'
+            systemProperty 'calamidade.trails.cases', providers.gradleProperty('trails.cases').getOrElse('')
+            systemProperty 'calamidade.trails.debug', providers.gradleProperty('trails.debug').getOrElse('false')
+            programArgument '--quickPlaySingleplayer'; programArgument 'teste'
+            programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
+            loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
+        }
         // 0.15.0: regressão de efeitos órfãos (eclipse do Sentinela, reabrir o mundo, kill, respawn), com o vfx-sample.
         testeOrfaos {
             client()
@@ -969,6 +981,46 @@ tasks.register('testeLuz') {
         lines.findAll { it.startsWith('MEDIDA') || it.startsWith('RESUMO') }.each { logger.lifecycle(it) }
         logger.lifecycle("testeLuz: ${lines.count { it.startsWith('PASS') }} verificações passaram, ${failed.size()} falharam (${report})")
         if (!failed.isEmpty()) throw new GradleException('testeLuz:\n' + failed.join('\n'))
+    }
+}
+
+// 0.16.0: native trails in game (xvfb-run -a ./gradlew testTrailsGame): every Trail Laboratory demo with a capture,
+// emission and decay, cut, natural end, entity and owner removal, culling, integration with beams and lights, quality
+// profiles, reload, dimension change and relog. Report in run/test-trails/calamidade-trails.txt. Requires testGame.
+def testTrailsDir = layout.projectDirectory.dir('run/test-trails').asFile
+def prepareTrailsGame = tasks.register('prepareTrailsGame') {
+    group = 'verification'
+    description = 'Copies the testGame world and the vfx-sample JAR to run/test-trails.'
+    mustRunAfter 'testeJogo'
+    doLast {
+        def world = new File(testeJogoDir, 'world')
+        if (!world.isDirectory()) throw new GradleException('prepareTrailsGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
+        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        if (sample.isEmpty()) throw new GradleException('prepareTrailsGame: run ./gradlew -p examples/vfx-sample build first')
+        ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testTrailsDir, it)) }
+        project.delete(new File(testTrailsDir, 'calamidade-trails.txt'))
+        project.copy { from world; into new File(testTrailsDir, 'saves/teste'); exclude 'session.lock'; exclude 'data/calamidade_awakening_*' }
+        project.copy { from sample; into new File(testTrailsDir, 'mods') }
+        new File(testTrailsDir, 'options.txt').text = ['onboardAccessibility:false', 'pauseOnLostFocus:false',
+            'renderDistance:8', 'simulationDistance:8', 'guiScale:2', 'tutorialStep:none', 'skipMultiplayerWarning:true',
+            'narrator:0', 'soundCategory_master:0.0', 'renderClouds:"false"', 'joinedFirstServer:true', 'lang:en_us',
+            'maxFps:260', 'enableVsync:false'].join('\n') + '\n'
+    }
+}
+tasks.configureEach { task -> if (task.name == 'runTrailsGame') task.dependsOn prepareTrailsGame }
+tasks.register('testTrailsGame') {
+    group = 'verification'
+    description = 'Native trails in game with the Trail Laboratory (needs a screen: xvfb-run); fails if a case fails.'
+    dependsOn 'runTrailsGame'
+    doLast {
+        def report = new File(testTrailsDir, 'calamidade-trails.txt')
+        if (!report.exists()) throw new GradleException('testTrailsGame: the report was not written')
+        def lines = report.readLines('UTF-8')
+        def failed = lines.findAll { it.startsWith('FAIL') }
+        if (!lines.contains('END trails')) failed << "FAIL incomplete script (missing 'END trails')"
+        lines.findAll { it.startsWith('MEASURE') }.each { logger.lifecycle(it) }
+        logger.lifecycle("testTrailsGame: ${lines.count { it.startsWith('PASS') }} checks passed, ${failed.size()} failed (${report})")
+        if (!failed.isEmpty()) throw new GradleException('testTrailsGame:\n' + failed.join('\n'))
     }
 }
 

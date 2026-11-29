@@ -80,6 +80,8 @@ public final class CalamidadeTeste {
         if (FMLEnvironment.dist == Dist.CLIENT && "chefe".equals(System.getProperty("calamidade.teste"))) RoteiroChefe.registrar();
         if (FMLEnvironment.dist == Dist.CLIENT && "orfaos".equals(System.getProperty("calamidade.teste"))) RoteiroOrfaos.registrar();
         if (FMLEnvironment.dist == Dist.CLIENT && "luz".equals(System.getProperty("calamidade.teste"))) RoteiroLuz.registrar();
+        // 0.16.0: native trails (Trail Laboratory of the vfx-sample).
+        if (FMLEnvironment.dist == Dist.CLIENT && "trails".equals(System.getProperty("calamidade.teste"))) TrailScript.register();
     }
 
     private static ResourceLocation id(String path) { return ResourceLocation.fromNamespaceAndPath(ID, path); }
@@ -305,7 +307,7 @@ public final class CalamidadeTeste {
     private static void started(ServerStartedEvent event) {
         String fase = System.getProperty("calamidade.teste");
         if (fase == null || fase.isBlank() || fase.equals("cliente") || fase.equals("medicao") || fase.equals("atlas")
-            || fase.equals("ceu") || fase.equals("chefe") || fase.equals("orfaos") || fase.equals("luz") || fase.equals("backdrop") || fase.equals("estrelas") || fase.equals("imagens")) return;
+            || fase.equals("ceu") || fase.equals("chefe") || fase.equals("orfaos") || fase.equals("luz") || fase.equals("trails") || fase.equals("backdrop") || fase.equals("estrelas") || fase.equals("imagens")) return;
         Thread thread = new Thread(new Roteiro(event.getServer(), fase), "Calamidade teste em jogo");
         thread.setDaemon(true);
         thread.start();

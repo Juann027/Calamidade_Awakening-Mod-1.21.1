@@ -58,6 +58,10 @@ final class TrailFrame {
     /** Ended instances whose histories still fade (orphans) are bounded. */
     static final int MAX_ORPHANS = 128;
 
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+    /** -Dcalamidade.trails.debug=true: logs culled trails with their bounds (diagnostics). */
+    private static final boolean DEBUG = Boolean.getBoolean("calamidade.trails.debug");
+    private int debugFrames;
     private final StageScene scene;
     private final TrailMesher mesher = new TrailMesher();
     private final TrailBudget budget = new TrailBudget();
@@ -114,6 +118,12 @@ final class TrailFrame {
         boolean ended;
         double range;
         Basis basis;
+        /** Anchor entity id (−1 without one), last center and timeline age seen (classifying an end_effect). */
+        int entityId = -1;
+        Vec3 lastCenter;
+        double lastLocal;
+        /** An end_effect arrived: classified on the next frame (the entity removal may arrive after it). */
+        boolean pendingEnd;
         Instance(long order, VisualKind kind) {
             this.order = order;
             this.kind = kind;
@@ -147,10 +157,47 @@ final class TrailFrame {
         textures.clear();
     }
 
-    /** A cut of an instance ({@code end_effect} or reconciliation): CLEAR trails go at once, FADE ones decay. */
+    /**
+     * An {@code end_effect} (or a reconciliation drop) for an instance. The server sends it for explicit stops, but
+     * also when the instance ends naturally, when its anchor entity is removed (a projectile hits) and when the player
+     * leaves its range; only an explicit cut may clear. Without a new packet the client classifies it: a natural end
+     * (the timeline reached its end) fades at once; otherwise the decision waits one frame, so the entity removal
+     * that travels with it can arrive, and an anchor gone or a player out of range also fades. What remains is a cut,
+     * which follows each trail's {@link Trail.StopMode}.
+     */
     void stopped(long order) {
         Instance inst = live.get(order);
         if (inst == null) return;
+        if (inst.lastLocal >= inst.kind.duration - 3) { end(inst); return; }
+        inst.pendingEnd = true;
+    }
+
+    /** Natural end, anchor loss or range exit: emission stops, histories fade. */
+    private void end(Instance inst) {
+        inst.pendingEnd = false;
+        if (!inst.ended) { inst.ended = true; stats.ended++; stats.endedTotal++; }
+        for (Emitter e : inst.emitters) {
+            if (e.history != null) { e.history.interrupt(); e.emitting = false; }
+            else e.pathCount = 0;
+        }
+    }
+
+    /** Classifies pending ends (see {@link #stopped}). */
+    private void classify(ClientLevel current, Vec3 cam) {
+        for (Iterator<Instance> it = live.values().iterator(); it.hasNext(); ) {
+            Instance inst = it.next();
+            if (!inst.pendingEnd) continue;
+            var entity = inst.entityId < 0 ? null : current.getEntity(inst.entityId);
+            boolean anchorGone = inst.entityId >= 0 && (entity == null || entity.isRemoved() || !entity.isAlive());
+            boolean outOfRange = inst.lastCenter != null && cam != null && inst.lastCenter.distanceTo(cam) > inst.range - 2;
+            if (anchorGone || outOfRange) { end(inst); continue; }
+            if (cut(inst)) it.remove();
+        }
+    }
+
+    /** An explicit cut: CLEAR trails go at once, FADE ones decay. Returns true when nothing is left. */
+    private boolean cut(Instance inst) {
+        inst.pendingEnd = false;
         boolean keep = false;
         for (Emitter e : inst.emitters) {
             if (e.trail.stopMode() == Trail.StopMode.FADE && e.history != null) {
@@ -160,7 +207,8 @@ final class TrailFrame {
             else e.pathCount = 0;
         }
         stats.cleared++;
-        if (keep) inst.ended = true; else live.remove(order);
+        if (keep) inst.ended = true;
+        return !keep;
     }
 
     /** Resident trails (instances with at least one non-empty emitter); tests and F7. */
@@ -168,6 +216,7 @@ final class TrailFrame {
 
     /** Samples, culls, budgets, builds and draws the trails of this frame. */
     private double now;
+    private String lastProfile = "";
 
     void render(RenderLevelStageEvent event, float partial, dev.calamidade_awakening.api.FrameLimits frameLimits) {
         long started = System.nanoTime();
@@ -185,6 +234,7 @@ final class TrailFrame {
         disabled = false;
         if (current == null) return;
         now = current.getGameTime() + partial;
+        classify(current, event.getCamera().getPosition());
         update(current, partial);
         if (live.isEmpty()) {
             stats.prepareMs = 0;
@@ -193,6 +243,8 @@ final class TrailFrame {
         Vec3 cam = event.getCamera().getPosition();
         collect(event.getFrustum(), cam);
         var limits = limits(frameLimits);
+        // A profile change is deliberate: levels and the CPU governor start again from that profile.
+        if (!limits.name().equals(lastProfile)) { budget.reset(); lastProfile = limits.name(); }
         stats.limits = limits.name() + " " + limits.trails() + "/" + limits.segments() + "/" + limits.draws();
         int drawn = build(cam, limits);
         stats.prepareMs = (System.nanoTime() - started) / 1e6;
@@ -203,7 +255,7 @@ final class TrailFrame {
     private void resetStats() {
         var s = stats;
         s.resident = s.rendered = s.culled = s.simplified = s.rejected = s.ended = s.samples = s.segments = s.vertices
-            = s.draws = s.textures = s.orphans = s.uploads = s.cut = 0;
+            = s.draws = s.textures = s.orphans = s.uploads = 0;
     }
 
     /** Trail limits of the profile in use, scaled by the client option. */
@@ -223,6 +275,7 @@ final class TrailFrame {
             if (kind == null || kind.trails().isEmpty()) continue;
             seen.add(event.order());
             Instance inst = live.computeIfAbsent(event.order(), o -> new Instance(o, kind));
+            if (inst.pendingEnd) continue;
             inst.ended = false;
             sample(inst, event, now, partial);
         }
@@ -261,6 +314,9 @@ final class TrailFrame {
         Vec3 center = scene.origin(event, partial);
         Basis basis = scene.basis(event, partial);
         inst.basis = basis;
+        inst.entityId = event.entityId();
+        inst.lastLocal = local;
+        if (center != null) inst.lastCenter = center;
         for (Emitter e : inst.emitters) {
             Trail tr = e.trail;
             Trail.State st = tr.sample(sampler);
@@ -437,7 +493,12 @@ final class TrailFrame {
                 double dy = Math.max(0, Math.max(bounds.minY - cam.y, cam.y - bounds.maxY));
                 double dz = Math.max(0, Math.max(bounds.minZ - cam.z, cam.z - bounds.maxZ));
                 double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                if (distance > inst.range || (frustum != null && !frustum.isVisible(bounds))) { stats.culled++; continue; }
+                if (distance > inst.range || (frustum != null && !frustum.isVisible(bounds))) {
+                    stats.culled++;
+                    if (DEBUG && (debugFrames++ & 63) == 0)
+                        LOGGER.info("trail culled: order {} trail {} bounds {} camera {} distance {}", inst.order, e.index, bounds, cam, distance);
+                    continue;
+                }
                 int sub = e.history != null ? e.trail.smoothing() : 0;
                 int estimate = Math.max(1, (int) Math.ceil((points - 1) * (1 + sub * .35)));
                 int priority = TrailBudget.priority(e.trail.priority().ordinal(), inst.kind.hero());

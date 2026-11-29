@@ -365,6 +365,18 @@ public final class ClientHooks {
     /** 0.16.0: resident trail instances (tests). */
     public static int residentTrails() { return TRAILS.resident(); }
 
+    /**
+     * 0.16.0: trail counters of the last frame (tests): resident, rendered, culled, simplified, rejected (frame), ended
+     * (total), orphans, samples, segments, vertices, draws, textures, buffer bytes, uploads (total), cleared by stops
+     * (total), cleared at markers (frame), rejected (total), prepare time in microseconds.
+     */
+    public static long[] trailCounters() {
+        var t = TRAILS.stats;
+        return new long[] {t.resident, t.rendered, t.culled, t.simplified, t.rejected, t.endedTotal, t.orphans, t.samples,
+            t.segments, t.vertices, t.draws, t.textures, t.bufferBytes, t.uploadsTotal, t.cleared, t.cut, t.rejectedTotal,
+            Math.round(t.prepareMs * 1000)};
+    }
+
     /** 0.16.0: one-line trail counters of the last frame (tests, F7). */
     public static String trailSummary() { return PerfOverlay.trailSummary(); }
 

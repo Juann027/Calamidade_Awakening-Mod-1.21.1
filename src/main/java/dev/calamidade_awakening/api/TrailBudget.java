@@ -50,10 +50,10 @@ public final class TrailBudget {
         /** Defaults of a quality profile (measured costs: docs/TRAILS-0.16.md, "Budgets"). */
         public static Limits of(QualityProfile profile) {
             return switch (profile) {
-                case LOW -> new Limits("LOW", 24, 2_500, 16, 1, 6, 1.0);
-                case BALANCED -> new Limits("BALANCED", 64, 6_000, 32, 2, 3, 1.5);
-                case HIGH -> new Limits("HIGH", 128, 12_000, 48, 3, 1.5, 2.5);
-                case ULTRA -> new Limits("ULTRA", 192, 18_000, 64, 4, .75, 3.0);
+                case LOW -> new Limits("LOW", 64, 2_500, 16, 1, 6, 1.0);
+                case BALANCED -> new Limits("BALANCED", 128, 6_000, 32, 2, 3, 1.5);
+                case HIGH -> new Limits("HIGH", 192, 12_000, 48, 3, 1.5, 2.5);
+                case ULTRA -> new Limits("ULTRA", 256, 18_000, 64, 4, .75, 3.0);
             };
         }
 
