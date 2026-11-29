@@ -187,6 +187,11 @@ public final class ClientHooks {
             TRAILS.shader(null);
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "trail"), TrailFrame.FORMAT), TRAILS::shader);
+            // 0.16.1: composite of the shared selective bloom of emissive trails.
+            TRAILS.glowShader(null);
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "emission_bloom"), DefaultVertexFormat.POSITION),
+                TRAILS::glowShader);
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "energy"),
                 DefaultVertexFormat.POSITION_COLOR), GEOMETRY::shader);

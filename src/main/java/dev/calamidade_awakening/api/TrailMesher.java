@@ -20,6 +20,15 @@ public final class TrailMesher {
          * +1 right edge), the edge softness 0..1 and the intensity / {@link Trail#MAX_INTENSITY}.
          */
         void vertex(float x, float y, float z, float u, float v, int argb, float across, float softness, float glow);
+
+        /**
+         * (0.16.1) The same vertex with its normalized trail age (0 head .. 1 tail), read by the emissive path. The
+         * mesher calls this one; the default forwards to the 0.16.0 method.
+         */
+        default void vertex(float x, float y, float z, float u, float v, int argb, float across, float softness, float glow,
+                            float age) {
+            vertex(x, y, z, u, v, argb, across, softness, glow);
+        }
     }
 
     /** Per-draw settings; mutable and reused by the caller. Vectors are world space. */
@@ -40,6 +49,11 @@ public final class TrailMesher {
         public int maxSkip = 1;
         /** Most segments emitted. */
         public int segmentLimit = Integer.MAX_VALUE;
+        /**
+         * (0.16.1) Geometry width multiplier around the center line (1 + outer halo spread of an emissive trail; 1
+         * otherwise). The across coordinate stays -1..1 over the widened quad.
+         */
+        public double halo = 1;
     }
 
     /** Largest polyline after subdivision. */
@@ -267,6 +281,12 @@ public final class TrailMesher {
                 double cx = lerp(px[i], qx[i], tr.pivot()), cy = lerp(py[i], qy[i], tr.pivot()), cz = lerp(pz[i], qz[i], tr.pivot());
                 lx[i] = cx + (px[i] - cx) * scale; ly[i] = cy + (py[i] - cy) * scale; lz[i] = cz + (pz[i] - cz) * scale;
                 ex[i] = cx + (qx[i] - cx) * scale; ey[i] = cy + (qy[i] - cy) * scale; ez[i] = cz + (qz[i] - cz) * scale;
+                if (s.halo != 1) {
+                    // Outer halo: widen around the middle of the drawn span (the body keeps its exact place).
+                    double mx = (lx[i] + ex[i]) * .5, my = (ly[i] + ey[i]) * .5, mz = (lz[i] + ez[i]) * .5;
+                    lx[i] = mx + (lx[i] - mx) * s.halo; ly[i] = my + (ly[i] - my) * s.halo; lz[i] = mz + (lz[i] - mz) * s.halo;
+                    ex[i] = mx + (ex[i] - mx) * s.halo; ey[i] = my + (ey[i] - my) * s.halo; ez[i] = mz + (ez[i] - mz) * s.halo;
+                }
                 valid[i] = true;
                 continue;
             }
@@ -279,7 +299,7 @@ public final class TrailMesher {
             if (tl < 1e-7) {
                 // Repeated point: reuse the previous direction, or skip the point when nothing is known yet.
                 if (!hasPrev) { valid[i] = false; continue; }
-                double half = tr.width() * scale * .5;
+                double half = tr.width() * scale * .5 * s.halo;
                 lx[i] = px[i] - prevX * half; ly[i] = py[i] - prevY * half; lz[i] = pz[i] - prevZ * half;
                 ex[i] = px[i] + prevX * half; ey[i] = py[i] + prevY * half; ez[i] = pz[i] + prevZ * half;
                 valid[i] = true;
@@ -332,7 +352,7 @@ public final class TrailMesher {
             ox /= ol; oy /= ol; oz /= ol;
             prevX = ox; prevY = oy; prevZ = oz;
             hasPrev = true;
-            double half = tr.width() * scale * .5;
+            double half = tr.width() * scale * .5 * s.halo;
             lx[i] = px[i] - ox * half; ly[i] = py[i] - oy * half; lz[i] = pz[i] - oz * half;
             ex[i] = px[i] + ox * half; ey[i] = py[i] + oy * half; ez[i] = pz[i] + oz * half;
             valid[i] = true;
@@ -356,6 +376,7 @@ public final class TrailMesher {
         float v0 = 0, v1 = 1;
         if (frames > 1) { v0 = (frame + .002f) / frames; v1 = (frame + .998f) / frames; }
         else { v0 = tr.vOffset(); v1 = tr.vOffset() + tr.vScale(); }
+        lastV0 = v0; lastV1 = v1;
         double span = Math.max(1e-4, headOdo - tailOdo);
         boolean whiteA = tr.edgeColorA() == 0xffffffff, whiteB = tr.edgeColorB() == 0xffffffff;
         for (int i = 0; i < n; i++) {
@@ -374,10 +395,11 @@ public final class TrailMesher {
             if (lenL < 1e-12 && lenR < 1e-12) continue;
             float ui = us[i], uj = us[j];
             int ciA = colA[i], ciB = colB[i], cjA = colA[j], cjB = colB[j];
-            vertex(sink, s, lx[i], ly[i], lz[i], ui, v0, ciA, -1, soft, glow);
-            vertex(sink, s, ex[i], ey[i], ez[i], ui, v1, ciB, 1, soft, glow);
-            vertex(sink, s, ex[j], ey[j], ez[j], uj, v1, cjB, 1, soft, glow);
-            vertex(sink, s, lx[j], ly[j], lz[j], uj, v0, cjA, -1, soft, glow);
+            float ai = (float) age[i], aj = (float) age[j];
+            vertex(sink, s, lx[i], ly[i], lz[i], ui, v0, ciA, -1, soft, glow, ai);
+            vertex(sink, s, ex[i], ey[i], ez[i], ui, v1, ciB, 1, soft, glow, ai);
+            vertex(sink, s, ex[j], ey[j], ez[j], uj, v1, cjB, 1, soft, glow, aj);
+            vertex(sink, s, lx[j], ly[j], lz[j], uj, v0, cjA, -1, soft, glow, aj);
             emitted++;
         }
         return emitted;
@@ -392,9 +414,15 @@ public final class TrailMesher {
     }
 
     private static void vertex(Sink sink, Style s, double x, double y, double z, float u, float v, int argb,
-                               float across, float soft, float glow) {
-        sink.vertex((float) (x - s.camX), (float) (y - s.camY), (float) (z - s.camZ), u, v, argb, across, soft, glow);
+                               float across, float soft, float glow, float age) {
+        sink.vertex((float) (x - s.camX), (float) (y - s.camY), (float) (z - s.camZ), u, v, argb, across, soft, glow, age);
     }
+
+    /** First and last texture V of the last emitted trail (frame rows or the V offset and scale), for the emissive path. */
+    public float lastV0() { return lastV0; }
+    /** See {@link #lastV0()}. */
+    public float lastV1() { return lastV1; }
+    private float lastV0, lastV1 = 1;
 
     /** Gradient × tint × alpha curve × weight at a normalized age. */
     static int color(Trail tr, Trail.State st, double a) {

@@ -160,6 +160,7 @@ public final class Beam {
     private final int coreColor, haloColor, pulses;
     private final Map<Param, String> tracks;
     private final String weightPhase;
+    private final Emission emission;
 
     private Beam(Builder b) {
         from = b.from; to = b.to; coreWidth = b.coreWidth; haloWidth = b.haloWidth; intensity = b.intensity;
@@ -168,6 +169,7 @@ public final class Beam {
         noise = b.noise; reveal = b.reveal;
         tracks = Collections.unmodifiableMap(new EnumMap<>(b.tracks));
         weightPhase = b.weightPhase;
+        emission = b.emission;
     }
 
     /**
@@ -214,12 +216,15 @@ public final class Beam {
     public String weightPhase() { return weightPhase; }
     /** True when some parameter, the weight or the phase depends on the timeline. */
     public boolean animated() { return !tracks.isEmpty() || weightPhase != null; }
+    /** (0.16.1) Emissive composition of the beam, or null for the 0.9 look (white core, saturated halo). */
+    public Emission emission() { return emission; }
 
     /**
      * Checks that every track and the phase this beam reads exist in {@code timeline}, which may be null only when
      * nothing is {@link #animated() animated}. Called by {@link Effects#beams}.
      */
     public void validate(Timeline timeline) {
+        if (emission != null) emission.validate(timeline);
         if (!animated()) return;
         if (timeline == null)
             throw new IllegalArgumentException("Beam reads tracks or a phase: register the effect's timeline first");
@@ -264,6 +269,7 @@ public final class Beam {
         private int coreColor = 0xffffffff, haloColor = 0xff66ccff, pulses;
         private final Map<Param, String> tracks = new EnumMap<>(Param.class);
         private String weightPhase;
+        private Emission emission;
 
         private Builder(Point from, Point to) {
             this.from = Objects.requireNonNull(from, "from");
@@ -351,6 +357,18 @@ public final class Beam {
 
         /** Immutable beam. Tracks and phase are checked against the timeline at registration. */
         public Beam build() { return new Beam(this); }
+
+        /**
+         * (0.16.1) Emissive composition around the beam axis: the beam keeps its widths ({@code coreWidth} is the
+         * core, {@code haloWidth} the visible edge of the shape, {@link Emission#haloSpread()} how far past it the outer
+         * halo reaches), its pulses, wave, noise and reveal; the emission gives the core its color and falloff, the
+         * colored body (the beam's halo color × {@link Emission#body()}), the inner-to-outer halo, the longitudinal
+         * tint and intensity from start (0) to end (1), and composes the light over the scene in linear light with the
+         * hue-preserving tone: a saturated beam stays saturated at any intensity, white only where
+         * {@link Emission#whiteHot()} asks for it. Emission core width, offset, across curve, mask and bloom do not
+         * apply to beams (their own core width and the analytic halo already describe them). Null keeps the 0.9 look.
+         */
+        public Builder emission(Emission value) { emission = Objects.requireNonNull(value, "emission"); return this; }
 
         private static float range(String what, float value, float min, float max) {
             if (!(value >= min && value <= max))

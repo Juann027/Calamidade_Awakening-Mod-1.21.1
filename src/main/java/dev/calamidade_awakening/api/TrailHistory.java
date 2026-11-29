@@ -188,6 +188,16 @@ public final class TrailHistory {
         return true;
     }
 
+    /** (0.16.1) Longest base-to-tip span of the stored samples (sweeps; 0 when empty), blocks. */
+    public double maxSpan() {
+        double m = 0;
+        for (int i = 0, n = count(); i < n; i++) {
+            double x = bx(i) - ax(i), y = by(i) - ay(i), z = bz(i) - az(i);
+            m = Math.max(m, x * x + y * y + z * z);
+        }
+        return Math.sqrt(m);
+    }
+
     private static void include(double[] o, double x, double y, double z) {
         o[0] = Math.min(o[0], x); o[1] = Math.min(o[1], y); o[2] = Math.min(o[2], z);
         o[3] = Math.max(o[3], x); o[4] = Math.max(o[4], y); o[5] = Math.max(o[5], z);

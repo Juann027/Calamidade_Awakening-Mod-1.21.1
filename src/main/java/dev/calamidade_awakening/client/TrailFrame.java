@@ -8,11 +8,13 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import dev.calamidade_awakening.api.Basis;
+import dev.calamidade_awakening.api.EmissionMath;
 import dev.calamidade_awakening.api.QualityProfile;
 import dev.calamidade_awakening.api.TrailBudget;
 import dev.calamidade_awakening.api.TrailHistory;
 import dev.calamidade_awakening.api.TrailMesher;
 import dev.calamidade_awakening.api.VisualKind;
+import dev.calamidade_awakening.api.v1.Emission;
 import dev.calamidade_awakening.api.v1.Point;
 import dev.calamidade_awakening.api.v1.Timeline;
 import dev.calamidade_awakening.api.v1.Trail;
@@ -48,10 +50,13 @@ import java.util.Map;
  * captured pose.
  */
 final class TrailFrame {
-    /** Position 12, UV 8, color 4, normal 3 + 1 padding = {@link TrailBudget#VERTEX_BYTES}. */
+    /**
+     * Position 12, UV 8, color 4, normal 3 + 1 padding, UV2 4 (0.16.1: emission row and trail age) =
+     * {@link TrailBudget#VERTEX_BYTES}.
+     */
     static final VertexFormat FORMAT = VertexFormat.builder().add("Position", VertexFormatElement.POSITION)
         .add("UV0", VertexFormatElement.UV0).add("Color", VertexFormatElement.COLOR)
-        .add("Normal", VertexFormatElement.NORMAL).padding(1).build();
+        .add("Normal", VertexFormatElement.NORMAL).padding(1).add("UV2", VertexFormatElement.UV2).build();
     static final String DEFAULT_TEXTURE = "calamidade_awakening:textures/trail/soft.png";
     /** Most motion-function sub-steps per frame (exact procedural motion at low frame rates). */
     static final int MAX_SUBSTEPS = 8;
@@ -77,6 +82,12 @@ final class TrailFrame {
     private final List<Drawable> drawables = new ArrayList<>();
     private final List<TrailBudget.Request> requests = new ArrayList<>();
     private final TrailMesher.Style style = new TrailMesher.Style();
+    /** 0.16.1: emission rows of the frame and the shared selective bloom. */
+    private final TrailEmission emission = new TrailEmission();
+    private final EmissionGlow glow = new EmissionGlow();
+    private final boolean[] runBloom = new boolean[TrailBudget.MAX_DRAWS];
+    private int emissionTexture;
+    private String profile = "BALANCED";
 
     /** F7 counters of the last frame. */
     final Stats stats = new Stats();
@@ -84,6 +95,9 @@ final class TrailFrame {
     static final class Stats {
         int resident, rendered, culled, simplified, rejected, ended, samples, segments, vertices, draws, textures,
             orphans, uploads, cut, cleared;
+        /** 0.16.1: emissive trails drawn, of them blooming, glow draw calls, composites (0 or 1). */
+        int emissive, blooming, glowDraws, composites;
+        long glowBytes;
         long bufferBytes;
         double prepareMs;
         String limits = "";
@@ -100,6 +114,8 @@ final class TrailFrame {
         boolean emitting;
         double lastTime = Double.NaN, lastLocal, lastBaseX, lastBaseY, lastBaseZ;
         Trail.State state;
+        /** 0.16.1: animated emission values of the frame (null without an emission). */
+        Emission.State emission;
         Emitter(Trail trail, int index) {
             this.trail = trail;
             this.index = index;
@@ -143,6 +159,9 @@ final class TrailFrame {
 
     void shader(ShaderInstance value) { shader = value; }
 
+    /** 0.16.1: composite shader of the shared selective bloom. */
+    void glowShader(ShaderInstance value) { glow.shader(value); }
+
     /** Clears every trail at once (level change, logout, option off). */
     void clear() {
         live.clear();
@@ -157,6 +176,9 @@ final class TrailFrame {
         bytes = null;
         bufferBytes = 0;
         textures.clear();
+        emission.release();
+        glow.release();
+        emissionTexture = 0;
     }
 
     /**
@@ -241,11 +263,13 @@ final class TrailFrame {
         update(current, partial);
         if (live.isEmpty()) {
             stats.prepareMs = 0;
+            glow.idleFrame();
             return;
         }
         Vec3 cam = event.getCamera().getPosition();
         collect(event.getFrustum(), cam);
         var limits = limits(frameLimits);
+        profile = limits.name();
         // A profile change is deliberate: levels and the CPU governor start again from that profile.
         if (!limits.name().equals(lastProfile)) { budget.reset(); lastProfile = limits.name(); }
         stats.limits = limits.name() + " " + limits.trails() + "/" + limits.segments() + "/" + limits.draws();
@@ -253,12 +277,14 @@ final class TrailFrame {
         stats.prepareMs = (System.nanoTime() - started) / 1e6;
         budget.measured(stats.prepareMs, limits);
         if (drawn > 0) draw(event);
+        else glow.idleFrame();
     }
 
     private void resetStats() {
         var s = stats;
         s.resident = s.rendered = s.culled = s.simplified = s.rejected = s.ended = s.samples = s.segments = s.vertices
             = s.draws = s.textures = s.orphans = s.uploads = 0;
+        s.emissive = s.blooming = s.glowDraws = s.composites = 0;
     }
 
     /** Trail limits of the profile in use, scaled by the client option. */
@@ -325,6 +351,7 @@ final class TrailFrame {
             Trail tr = e.trail;
             Trail.State st = tr.sample(sampler);
             e.state = st;
+            e.emission = tr.emission() == null ? null : tr.emission().sample(sampler);
             // clearAt: the local age crossed the marker since the last frame.
             if (tr.clearMarker() != null && !Double.isNaN(e.lastTime)) {
                 int tick = inst.kind.timeline().tick(tr.clearMarker());
@@ -492,6 +519,14 @@ final class TrailFrame {
                 }
                 double pad = e.trail.kind() == Trail.Kind.SWEEP ? .25
                     : e.trail.width() * Math.max(1, e.trail.widthCurve().max()) * Math.max(1, e.state.width()) * .5 + .1;
+                if (e.emission != null && e.emission.haloSpread() > 0) {
+                    // 0.16.1: the outer halo widens the drawn ribbon; bounds and culling include it.
+                    double spread = Math.min(e.emission.haloSpread(), EmissionMath.maxSpread(profile));
+                    if (e.trail.kind() == Trail.Kind.SWEEP) {
+                        double span = e.history.maxSpan() * Math.max(1, e.trail.widthCurve().max()) * Math.max(1, e.state.width());
+                        pad += span * spread * .5;
+                    } else pad = (pad - .1) * (1 + spread) + .1;
+                }
                 AABB bounds = new AABB(box[0] - pad, box[1] - pad, box[2] - pad, box[3] + pad, box[4] + pad, box[5] + pad);
                 double dx = Math.max(0, Math.max(bounds.minX - cam.x, cam.x - bounds.maxX));
                 double dy = Math.max(0, Math.max(bounds.minY - cam.y, cam.y - bounds.maxY));
@@ -536,12 +571,12 @@ final class TrailFrame {
             if (plan.levels()[i] < 0) continue;
             Drawable d = drawables.get(i);
             String tex = d.emitter().trail.texture() == null ? DEFAULT_TEXTURE : d.emitter().trail.texture();
-            items.add(new Item(d, plan.levels()[i], tex, d.emitter().trail.blend() == Trail.Blend.ADDITIVE ? 1 : 0));
+            items.add(new Item(d, plan.levels()[i], tex, glBlend(d.emitter().trail) == Trail.Blend.ADDITIVE ? 1 : 0));
         }
         // Covering blends first, then additive; grouped by state to share draw calls; far to near inside a group.
         items.sort(java.util.Comparator.<Item>comparingInt(Item::order)
             .thenComparing(it -> it.d().emitter().trail.throughWalls())
-            .thenComparing(it -> it.d().emitter().trail.blend())
+            .thenComparing(it -> glBlend(it.d().emitter().trail))
             .thenComparing(Item::texture)
             .thenComparing(it -> it.d().emitter().trail.pixelated())
             .thenComparing(java.util.Comparator.comparingDouble((Item it) -> it.d().distance()).reversed()));
@@ -551,26 +586,48 @@ final class TrailFrame {
         Sink sink = new Sink(builder);
         int remaining = limits.segments();
         int quads = 0, drawn = 0;
+        emission.begin();
+        int bloomLevels = glow.ready() ? EmissionMath.bloomLevels(limits.name()) : 0;
         java.util.Set<String> used = new java.util.HashSet<>();
         for (Item it : items) {
             Trail tr = it.d().emitter().trail;
+            Trail.Blend gl = glBlend(tr);
             boolean depth = !tr.throughWalls();
-            boolean newRun = runs == 0 || runBlend[runs - 1] != tr.blend() || runDepth[runs - 1] != depth
+            boolean newRun = runs == 0 || runBlend[runs - 1] != gl || runDepth[runs - 1] != depth
                 || runPixel[runs - 1] != tr.pixelated() || !it.texture().equals(textures.name(runTexture[runs - 1]));
             if (newRun && runs >= limits.draws()) { stats.rejected++; stats.rejectedTotal++; continue; }
             if (remaining <= 0) { stats.rejected++; stats.rejectedTotal++; continue; }
+            Emitter em = it.d().emitter();
+            int row = 0;
+            float spread = 0;
+            if (em.emission != null) {
+                row = emission.reserve();
+                spread = row > 0 ? Math.min(em.emission.haloSpread(), EmissionMath.maxSpread(limits.name())) : 0;
+            }
+            sink.row = row;
+            style.halo = 1 + spread;
             int segs = mesh(it.d(), it.level(), cam, limits, remaining, sink);
+            style.halo = 1;
             if (segs <= 0) continue;
+            float bloom = 0;
+            if (row > 0) {
+                bloom = bloomLevels > 0 ? em.emission.bloom() : 0;
+                emission.write(tr, em.state, tr.emission(), em.emission, spread, bloom, mesher.lastV0(), mesher.lastV1());
+                stats.emissive++;
+                if (bloom > 0) stats.blooming++;
+            }
             if (newRun) {
                 runFirst[runs] = quads;
                 runQuads[runs] = 0;
-                runBlend[runs] = tr.blend();
+                runBloom[runs] = false;
+                runBlend[runs] = gl;
                 runDepth[runs] = depth;
                 runPixel[runs] = tr.pixelated();
                 runTexture[runs] = textures.index(it.texture());
                 runs++;
             }
             runQuads[runs - 1] += segs;
+            if (bloom > 0) runBloom[runs - 1] = true;
             quads += segs;
             remaining -= segs;
             drawn++;
@@ -583,6 +640,7 @@ final class TrailFrame {
             return 0;
         }
         for (int r = 0; r < runs; r++) runTex[r] = textures.resolve(textures.name(runTexture[r]), DEFAULT_TEXTURE);
+        emissionTexture = emission.upload();
         if (buffer == null) buffer = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
         buffer.bind();
         buffer.upload(mesh);
@@ -630,9 +688,16 @@ final class TrailFrame {
     /** Writes mesher vertices into the buffer. */
     private static final class Sink implements TrailMesher.Sink {
         final BufferBuilder b;
+        /** 0.16.1: emission row + 1 of the trail being meshed (0 = the 0.16.0 path). */
+        int row;
         Sink(BufferBuilder b) { this.b = b; }
         @Override public void vertex(float x, float y, float z, float u, float v, int argb, float across, float softness, float glow) {
-            b.addVertex(x, y, z).setUv(u, v).setColor(argb).setNormal(across, softness, glow);
+            vertex(x, y, z, u, v, argb, across, softness, glow, 0);
+        }
+        @Override public void vertex(float x, float y, float z, float u, float v, int argb, float across, float softness, float glow,
+                                     float age) {
+            b.addVertex(x, y, z).setUv(u, v).setColor(argb).setNormal(across, softness, glow)
+                .setUv2(row, Math.round(Math.clamp(age, 0f, 1f) * 32767));
         }
     }
 
@@ -657,7 +722,10 @@ final class TrailFrame {
                 tex.setFilter(!runPixel[r], false);
                 shader.setDefaultUniforms(VertexFormat.Mode.QUADS, modelView, projection, Minecraft.getInstance().getWindow());
                 shader.setSampler("Sampler0", tex.getId());
+                // 0.16.1: the emission rows (any valid texture when no trail of the frame is emissive: never read).
+                shader.setSampler("CaEmissionData", emissionTexture != 0 ? emissionTexture : tex.getId());
                 shader.safeGetUniform("CaBlend").set(switch (runBlend[r]) { case ALPHA -> 0f; case ADDITIVE -> 1f; case PREMULTIPLIED -> 2f; });
+                shader.safeGetUniform("CaGlow").set(0f);
                 shader.apply();
                 if (runDepth[r]) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
                 switch (runBlend[r]) {
@@ -669,6 +737,7 @@ final class TrailFrame {
                 shader.clear();
                 calls++;
             }
+            glowPass(modelView, projection, type);
         } finally {
             VertexBuffer.unbind();
             RenderSystem.setShader(() -> previous);
@@ -679,5 +748,51 @@ final class TrailFrame {
             if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
         }
         stats.draws = calls;
+    }
+
+    /**
+     * 0.16.1: shared selective bloom. Runs holding at least one blooming trail draw again into the glow buffer
+     * (non-blooming rows discard there), then one mip generation and one composite. Called inside {@link #draw}'s
+     * state guard, with the trail vertex buffer bound.
+     */
+    private void glowPass(Matrix4f modelView, Matrix4f projection, VertexFormat.IndexType type) {
+        boolean any = false;
+        for (int r = 0; r < runs; r++) any |= runBloom[r];
+        if (!any || emissionTexture == 0 || !glow.ready()) { glow.idleFrame(); stats.glowBytes = glow.bytes(); return; }
+        var target = Minecraft.getInstance().getMainRenderTarget();
+        if (!glow.begin(target.width, target.height)) { stats.glowBytes = glow.bytes(); return; }
+        int calls = 0;
+        try {
+            RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ONE);
+            for (int r = 0; r < runs; r++) {
+                if (!runBloom[r]) continue;
+                var tex = runTex[r];
+                shader.setDefaultUniforms(VertexFormat.Mode.QUADS, modelView, projection, Minecraft.getInstance().getWindow());
+                shader.setSampler("Sampler0", tex.getId());
+                shader.setSampler("CaEmissionData", emissionTexture);
+                shader.safeGetUniform("CaGlow").set(1f);
+                shader.apply();
+                if (runDepth[r]) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
+                GL11.glDrawElements(GL11.GL_TRIANGLES, runQuads[r] * 6, type.asGLType, (long) runFirst[r] * 6 * type.bytes);
+                shader.clear();
+                calls++;
+            }
+        } finally {
+            VertexBuffer.unbind();
+            float strength = ("BALANCED".equals(profile) ? .85f : 1f) * ClientConfig.screenEffects();
+            glow.finish(strength, EmissionMath.bloomLevels(profile));
+            buffer.bind();
+        }
+        stats.glowDraws = calls;
+        stats.composites = 1;
+        stats.glowBytes = glow.bytes();
+    }
+
+    /**
+     * GL blend of a trail's run: an emissive ALPHA trail composes as premultiplied (its body covers, its glow adds),
+     * every other trail keeps its own blend.
+     */
+    static Trail.Blend glBlend(Trail tr) {
+        return tr.emission() != null && tr.blend() == Trail.Blend.ALPHA ? Trail.Blend.PREMULTIPLIED : tr.blend();
     }
 }

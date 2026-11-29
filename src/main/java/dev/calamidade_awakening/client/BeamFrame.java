@@ -1,7 +1,9 @@
 package dev.calamidade_awakening.client;
 
 import cyou.rimuru.rimulib.mc1211.client.api.FxApi;
+import dev.calamidade_awakening.api.EmissionMath;
 import dev.calamidade_awakening.api.EnginePasses;
+import dev.calamidade_awakening.api.v1.Emission;
 import dev.calamidade_awakening.api.v1.Beam;
 import dev.calamidade_awakening.config.ClientConfig;
 import net.minecraft.world.phys.Vec3;
@@ -15,12 +17,16 @@ import java.util.List;
  */
 final class BeamFrame {
     static final String PROGRAM = "calamidade_awakening:beams";
-    static final int TEXELS = 7, ROWS = 128;
+    static final int TEXELS = 19, ROWS = 128;
+    /** 0.16.1: entries of the longitudinal emission table (texels 11..18). */
+    static final int ALONG = 8;
     /** An end closer than this to the camera (blocks) marks a beam attached to the viewer (its own laser). */
     static final double ATTACHED = 2.0;
 
     /** One resolved beam: ends relative to the camera (end before the reveal), its state and the instance clock. */
     record Resolved(StageScene.Sample sample, int index, Vec3 from, Vec3 to, Beam.State state) {
+        /** The beam definition. */
+        Beam beam() { return sample.kind().beams().get(index); }
         /** End actually drawn (start + reveal × length), camera-relative. */
         Vec3 revealedEnd() { return from.add(to.subtract(from).scale(state.reveal())); }
     }
@@ -96,7 +102,9 @@ final class BeamFrame {
             k = put(k, s.waveAmplitude(), s.waveLength(), realAge * s.waveSpeed(), s.noise());
             // 6: attached to the viewer (an end within 2 blocks of the camera): the shader caps the angular width
             boolean attached = r.from().length() < ATTACHED || r.revealedEnd().length() < ATTACHED;
-            k = put(k, attached ? 1 : 0, 0, 0, 0);
+            Emission em = r.beam().emission();
+            k = put(k, attached ? 1 : 0, em != null ? 1 : 0, 0, 0);
+            k = em == null ? k + (TEXELS - 7) * 4 : emission(k, r, em, gain, access);
         }
         int id = texture.upload(data, count);
         frame.pass(PROGRAM, u -> {
@@ -104,6 +112,36 @@ final class BeamFrame {
             u.f4("CaBeamInfo", count, 0, 0, 0);
         });
     }
+
+    /**
+     * 0.16.1: emission texels 7..18 of a beam: 7 core × intensity, core fraction; 8 inner halo, spread; 9 outer
+     * halo, white-hot; 10 body, -, codes, -; 11..18 longitudinal tint × intensity (start to end).
+     */
+    private int emission(int k, Resolved r, Emission em, float gain, float access) {
+        Emission.State es = em.sample(r.sample().time().timeline());
+        Beam.State s = r.state();
+        float g = gain * es.gain();
+        float halo = g * access;
+        float coreFraction = s.haloWidth() > 1e-4f ? Math.clamp(s.coreWidth() / s.haloWidth(), 0f, 1f) : 1f;
+        Emission.linear(em.coreColor(), c);
+        k = put(k, c[0] * es.coreIntensity() * g, c[1] * es.coreIntensity() * g, c[2] * es.coreIntensity() * g, coreFraction);
+        Emission.linear(em.haloInner(), c);
+        k = put(k, c[0] * es.haloIntensity() * halo, c[1] * es.haloIntensity() * halo, c[2] * es.haloIntensity() * halo, es.haloSpread());
+        Emission.linear(em.haloOuter(), c);
+        k = put(k, c[0] * es.haloIntensity() * halo, c[1] * es.haloIntensity() * halo, c[2] * es.haloIntensity() * halo, es.whiteHot());
+        Emission.linear(s.haloColor(), c);
+        float body = es.body() * halo;
+        k = put(k, c[0] * body, c[1] * body, c[2] * body, EmissionMath.codes(em, 0));
+        var along = em.along();
+        for (int i = 0; i < ALONG; i++) {
+            float t = i / (ALONG - 1f);
+            em.gradientLinear(t, c);
+            k = put(k, c[0], c[1], c[2], along == null ? 1 : Math.max(0, along.at(t)));
+        }
+        return k;
+    }
+
+    private final float[] c = new float[3];
 
     private int put(int k, float x, float y, float z, float w) {
         data[k] = x; data[k + 1] = y; data[k + 2] = z; data[k + 3] = w;

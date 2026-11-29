@@ -366,6 +366,7 @@ public final class Trail {
     private final Light.Priority priority;
     private final Map<Param, String> tracks;
     private final String emitPhase, weightPhase, clearMarker;
+    private final Emission emission;
 
     private Trail(Builder b) {
         kind = b.kind; head = b.head; tip = b.tip; points = b.points; path = b.path; motion = b.motion; tipMotion = b.tipMotion;
@@ -380,6 +381,7 @@ public final class Trail {
         pixelated = b.pixelated; throughWalls = b.throughWalls; priority = b.priority;
         tracks = Collections.unmodifiableMap(new EnumMap<>(b.tracks));
         emitPhase = b.emitPhase; weightPhase = b.weightPhase; clearMarker = b.clearMarker;
+        emission = b.emission;
     }
 
     /** Motion trail: the history of one point (projectile, dash, orb, moving anchor). */
@@ -543,9 +545,15 @@ public final class Trail {
     public String clearMarker() { return clearMarker; }
     /** True for history kinds (motion and sweep). */
     public boolean history() { return kind != Kind.PATH; }
+    /**
+     * (0.16.1) Emissive composition of the ribbon, or null for the 0.16.0 look and path (no halo geometry, display
+     * space colors). See {@link Builder#emission}.
+     */
+    public Emission emission() { return emission; }
 
     /** Checks tracks, phases and the marker against the effect's timeline (called by {@link Effects#trails}). */
     public void validate(Timeline timeline) {
+        if (emission != null) emission.validate(timeline);
         boolean needs = !tracks.isEmpty() || emitPhase != null || weightPhase != null || clearMarker != null;
         if (!needs) return;
         if (timeline == null)
@@ -650,6 +658,7 @@ public final class Trail {
         private Light.Priority priority = Light.Priority.NORMAL;
         private final Map<Param, String> tracks = new EnumMap<>(Param.class);
         private String emitPhase, weightPhase, clearMarker;
+        private Emission emission;
 
         private Builder(Kind kind, Point head, Point tip) {
             this.kind = kind; this.head = head; this.tip = tip;
@@ -847,6 +856,20 @@ public final class Trail {
             clearMarker = marker;
             return this;
         }
+
+        /**
+         * (0.16.1) Emissive composition: a transverse profile (core, colored body, inner and outer halo) and its
+         * evolution along the trail, computed in linear light with a hue-preserving tone, an optional texture mask
+         * and an optional selective bloom. The trail's gradient, edge colors and color ramp stay the body color; its
+         * alpha curve stays the opacity, the emission's {@link Emission.Builder#along} curve is the independent
+         * head-to-tail decay; {@link #intensity} keeps its 0.16.0 meaning (display brightness) and scales everything.
+         * An outer halo ({@code spread > 0}) widens the drawn ribbon by {@code 1 + spread} around the same center
+         * line (one quad per segment, as before; bounds and culling include it); the body, its texture and a sweep's
+         * real surface keep their exact place. With {@link Blend#ALPHA} or {@link Blend#PREMULTIPLIED} the body still
+         * covers (ink, smoke, dark energy) and the core and halo add light on top; {@link Emission#body()} is then
+         * ignored. Null (default) keeps the 0.16.0 path unchanged.
+         */
+        public Builder emission(Emission value) { emission = Objects.requireNonNull(value, "emission"); return this; }
 
         /** Builds the trail. */
         public Trail build() { return new Trail(this); }

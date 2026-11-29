@@ -1,0 +1,10 @@
+{
+  "blend": {"func": "add", "srcrgb": "1", "dstrgb": "1"},
+  "vertex": "calamidade_awakening:emission_bloom",
+  "fragment": "calamidade_awakening:emission_bloom",
+  "attributes": ["Position"],
+  "samplers": [{"name": "Sampler0"}],
+  "uniforms": [
+    {"name": "CaBloom", "type": "float", "count": 4, "values": [0.0, 4.0, 0.0, 0.0]}
+  ]
+}

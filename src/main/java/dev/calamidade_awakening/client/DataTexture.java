@@ -73,4 +73,10 @@ final class DataTexture {
         }
         return id;
     }
+
+    /** (0.16.1) Deletes the GL texture; the next upload creates it again. Render thread only. */
+    void release() {
+        if (id != 0) GL11.glDeleteTextures(id);
+        id = 0;
+    }
 }

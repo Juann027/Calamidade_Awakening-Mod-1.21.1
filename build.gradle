@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.calamidade_awakening'
-version = '0.16.0'
+version = '0.16.1'
 base { archivesName = 'calamidade_awakening' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -232,6 +232,16 @@ tasks.register('testTrails', JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'dev.calamidade_awakening.TrailCheck'
+}
+
+// 0.16.1: shared emissive composition pure tests (falloffs, tone, gradients, profile, API, halo geometry, quality,
+// GLSL copies). Also part of checkBudget.
+tasks.register('testEmission', JavaExec) {
+    group = 'verification'
+    description = 'Emission API and composition tests (pure, no game launch).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.calamidade_awakening.EmissionCheck'
 }
 
 tasks.register('checkFrustum', JavaExec) {

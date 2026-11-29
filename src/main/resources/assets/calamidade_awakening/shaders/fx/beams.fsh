@@ -10,11 +10,19 @@
 //   3: cor do halo × intensidade × peso × intensidade dos efeitos de tela, número de pulsos
 //   4: deslocamento dos pulsos (blocos), comprimento do pulso (blocos), ganho dos pulsos, tempo do ruído
 //   5: amplitude da ondulação (blocos), comprimento de onda (blocos), deslocamento da onda (blocos), amplitude do ruído
-//   6: x = 1 quando uma ponta está a menos de 2 blocos da câmera (feixe que sai dos olhos de quem olha)
+//   6: x = 1 quando uma ponta está a menos de 2 blocos da câmera (feixe que sai dos olhos de quem olha);
+//      y = 1 with an Emission (0.16.1)
+// 0.16.1 Emission (only when 6.y = 1), linear light:
+//   7: core color × intensity, core fraction     8: inner halo × intensity, spread past the halo width
+//   9: outer halo × intensity, white-hot         10: body (halo color × body), -, -, codes (falloffs)
+//   11-18: longitudinal tint (rgb) × intensity (w), start to end
+// Emissive beams add into a separate linear sum composed over the scene with the hue-preserving tone; the 0.9
+// path is unchanged.
 uniform sampler2D CaBeamData;
 uniform vec4 CaBeamInfo;   // x: número de feixes
 
 #include "calamidade_fx.glsl"
+#include "calamidade_emission.glsl"
 
 vec4 beamTexel(int k, int i) {
     return texelFetch(CaBeamData, ivec2(k, i), 0);
@@ -27,6 +35,8 @@ void main() {
     float sceneDist = length(scenePosAt(texCoord));
     int count = int(CaBeamInfo.x + 0.5);
     vec3 light = vec3(0.0);
+    vec3 elight = vec3(0.0);
+    float whiteSum = 0.0;
     for (int i = 0; i < 128; i++) {
         if (i >= count) break;
         vec4 t0 = beamTexel(0, i);
@@ -52,6 +62,9 @@ void main() {
             halo = min(halo, hit.x * 0.012);
         }
         float reach = 5.0 * max(max(halo, core), pix) + lateral + pix;
+        bool emissive = t6.y > 0.5;
+        float spread = emissive ? beamTexel(8, i).w : 0.0;
+        if (emissive) reach = max(reach, max(halo, pix) * (1.0 + spread) + lateral + pix);
         // Ponta acesa enquanto o feixe nasce.
         float tipT;
         float tipD = reveal < 0.999 ? rayPointDist(vec3(0.0), rd, b, tipT) : 1e9;
@@ -92,6 +105,33 @@ void main() {
         float pulse = 0.0;
         if (pulses > 0.5 && fullLen > 1e-3)
             pulse = caPulseTrain(hit.y * len - t4.x, fullLen / pulses, t4.y) * t4.z;
+        if (emissive) {
+            // 0.16.1 Emission: core (own color and falloff), colored body (the halo color), inner-to-outer halo past
+            // the halo width, longitudinal tint and intensity; at least one pixel wide, thinner beams dimmer.
+            vec4 e7 = beamTexel(7, i), e8 = beamTexel(8, i), e9 = beamTexel(9, i), e10 = beamTexel(10, i);
+            int codes = int(e10.w + 0.5);
+            int coreMode = codes & 7, haloMode = (codes >> 3) & 7;
+            float shape = max(halo, pix);
+            float thin = halo / shape;
+            float coreW = max(core, pix);
+            float ca = core > 0.0 ? caeFalloff(d / coreW, coreMode) * (core / coreW) : 0.0;
+            float hk = clamp((d - coreW) / max(shape * (1.0 + spread) - coreW, 1e-4), 0.0, 1.0);
+            float ha = d <= coreW ? 1.0 : caeFalloff(hk, haloMode);
+            float bodyV = 1.0 - smoothstep(0.65, 1.0, d / shape);
+            float sPos = clamp(hit.y * reveal, 0.0, 1.0) * 7.0;
+            int li = min(int(sPos), 6);
+            vec4 al = mix(beamTexel(11 + li, i), beamTexel(12 + li, i), sPos - float(li));
+            vec3 eL = (e7.rgb * ca + (mix(e8.rgb, e9.rgb, hk) * ha + e10.rgb * bodyV) * thin) * al.rgb * al.w
+                * vis * (1.0 + 1.5 * pulse);
+            if (tipD < reach) {
+                float tipPix = max(gPix * tipT, 1e-5);
+                float tip = caBeamHalo(tipD, max(halo, core * 3.0) * 0.8, tipPix) * caDepthFade(tipT, sceneDist, 0.3);
+                eL += (e7.rgb * 0.5 + e8.rgb) * tip * (1.0 - smoothstep(0.9, 0.999, reveal));
+            }
+            elight += eL;
+            whiteSum += e9.w * dot(eL, vec3(0.2126, 0.7152, 0.0722));
+            continue;
+        }
         // Núcleo na cor do núcleo; halo a 55% da cor do halo no eixo, caindo com a distância.
         light += vis * (t2.rgb * coreV * (1.0 + 1.5 * pulse) + t3.rgb * haloV * (0.55 + 1.5 * pulse));
         if (tipD < reach) {
@@ -100,5 +140,12 @@ void main() {
             light += (t2.rgb * 0.5 + t3.rgb) * tip * (1.0 - smoothstep(0.9, 0.999, reveal));
         }
     }
-    fragColor = vec4(color + light, 1.0);
+    vec3 outColor = color + light;
+    float el = dot(elight, vec3(0.2126, 0.7152, 0.0722));
+    if (el > 1e-6) {
+        // Linear composition over the scene; only ever brightens (pixels without emissive light stay unchanged).
+        vec3 lin = caeToLinear(min(outColor, vec3(1.0))) + elight;
+        outColor = max(outColor, caeToDisplay(caeTone(lin, whiteSum / el)));
+    }
+    fragColor = vec4(outColor, 1.0);
 }

@@ -644,6 +644,7 @@ public final class Light {
     private final float yaw, pitch, roll, angle, softness, sizeX, sizeY;
     private final int[] ramp, gradient;
     private final Priority priority;
+    private final Emission emission;
 
     private Light(Builder b) {
         shape = b.shape; from = b.from; to = b.to; beam = b.beam; color = b.color; colorSet = b.colorSet;
@@ -656,6 +657,7 @@ public final class Light {
         yaw = b.yaw; pitch = b.pitch; roll = b.roll; angle = b.angle; softness = b.softness; sizeX = b.sizeX; sizeY = b.sizeY;
         ramp = b.ramp; gradient = b.gradient;
         priority = b.priority;
+        emission = b.emission;
     }
 
     /** Point light at {@code at}. Defaults: white, intensity 1, reach 8 blocks, falloff 2, no flicker. */
@@ -766,7 +768,9 @@ public final class Light {
      * (0.15.0) True when the engine needs the per-instance {@link #projection} of this light: oriented lights and the
      * EMISSIVE and OVERRIDE modes. False for the 0.9 lights, which keep the fast path.
      */
-    public boolean projected() { return oriented() || blend == Blend.EMISSIVE || blend == Blend.OVERRIDE; }
+    public boolean projected() { return oriented() || blend == Blend.EMISSIVE || blend == Blend.OVERRIDE || emission != null; }
+    /** (0.16.1) Emissive composition of the light's own projection, or null for the 0.15 look. */
+    public Emission emission() { return emission; }
     /** (0.15.0) Base yaw of a spot or projector in the instance frame, degrees. */
     public float yaw() { return yaw; }
     /** (0.15.0) Base pitch of a spot or projector, degrees (90 = down). */
@@ -841,6 +845,7 @@ public final class Light {
      * nothing is {@link #animated() animated}. Called by {@link Effects#lights}.
      */
     public void validate(Timeline timeline) {
+        if (emission != null) emission.validate(timeline);
         if (!animated()) return;
         if (timeline == null)
             throw new IllegalArgumentException("Light reads tracks or a phase: register the effect's timeline first");
@@ -918,6 +923,7 @@ public final class Light {
         private float yaw, pitch = 90, roll, angle = 40, softness, sizeX, sizeY;
         private int[] ramp = new int[0], gradient = new int[0];
         private Priority priority = Priority.NORMAL;
+        private Emission emission;
 
         private Builder(Shape shape, Point from, Point to, Beam beam, float radius, float width) {
             this.shape = shape; this.from = from; this.to = to; this.beam = beam; this.radius = radius; this.width = width;
@@ -1127,6 +1133,21 @@ public final class Light {
 
         /** Immutable light. Tracks, phase and the linked beam are checked at registration. */
         public Light build() { return new Light(this); }
+
+        /**
+         * (0.16.1) Opt-in emissive composition of the light's own projection. The profile runs across the light:
+         * from the center of a spot or projector image to its edge, from the light's position to its reach for the
+         * other shapes ({@link Emission#offset()}, the across curve, the mask and bloom do not apply). The core
+         * gets its color and falloff, the body is the light's own color (and distance gradient) × {@link Emission#body()},
+         * the halo moves from {@code inner} to {@code outer} toward the edge ({@link Emission#haloSpread()} stretches
+         * it past the edge; the light's mask still bounds it). For {@link Blend#EMISSIVE} and {@link Blend#OVERRIDE}
+         * the light is also tone mapped per light in linear light <em>before</em> the cookie coverage is applied: a
+         * strong saturated projection keeps its hue, white appears only where {@link Emission#whiteHot()} asks for it,
+         * and the cookie's detail and colored gradients survive any intensity. ADD, SOFT and SUBTRACT keep their
+         * composition and only take the colored profile. Environmental lighting stays independent: a trail or beam
+         * with an emission never creates lights. Null (default) keeps the 0.15 look and path.
+         */
+        public Builder emission(Emission value) { emission = Objects.requireNonNull(value, "emission"); return this; }
 
         static float range(String what, float value, float min, float max) {
             if (!(value >= min && value <= max))

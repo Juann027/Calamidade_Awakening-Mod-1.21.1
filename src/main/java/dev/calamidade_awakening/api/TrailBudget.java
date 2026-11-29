@@ -30,8 +30,8 @@ public final class TrailBudget {
     public static final int MAX_LEVEL = 3;
     /** Calm frames before a level may drop. */
     public static final int RELAX_FRAMES = 30;
-    /** Bytes per vertex of the trail format (position 12, uv 8, color 4, normal 3 + pad 1). */
-    public static final int VERTEX_BYTES = 28;
+    /** Bytes per vertex of the trail format (position 12, uv 8, color 4, normal 3 + pad 1, since 0.16.1 uv2 4). */
+    public static final int VERTEX_BYTES = 32;
 
     /**
      * Applied limits: trails drawn, segments (quads) per frame, draw calls, profile subdivisions, base simplification

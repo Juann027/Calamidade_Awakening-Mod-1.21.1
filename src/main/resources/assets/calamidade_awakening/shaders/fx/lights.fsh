@@ -18,6 +18,10 @@
 //   8: retângulo do quadro seguinte
 //   9-11: paradas 2 a 4 do gradiente (cor × ganho); w: mistura dos quadros, nível máximo de mipmap, nitidez
 //   12: força da composição (OVERRIDE: × peso da instância), detalhe da superfície, contraste da máscara, viés de mip
+// 0.16.1 Emission (code bit 18), linear light: 13 core × intensity, core width; 14 inner halo, spread; 15 outer halo,
+//   white-hot; 16 body, -, codes (falloffs), -. The profile runs across the light (spot or projector image center to
+//   edge, otherwise the distance gradient position). EMISSIVE and OVERRIDE tone the profile per light BEFORE the
+//   attenuation and the cookie coverage multiply it, so hue, gradients and cookie detail survive any intensity.
 // Código < 4 (formas da 0.9 com curva e composição padrão): o mesmo caminho da 0.14, sem textura nem texels extras.
 // Ordem da composição de um pixel, fixa e independente da ordem das luzes: cena iluminada por ADD, SOFT e a parte não
 // emissiva de EMISSIVE; escurecida por SUBTRACT; substituída por OVERRIDE (cobertura 1 - prod(1 - w), alvo = média
@@ -41,6 +45,7 @@ uniform vec4 CaTileM2;
 uniform vec4 CaTileM3;
 
 #include "calamidade_fx.glsl"
+#include "calamidade_emission.glsl"
 
 vec4 lightTexel(int k, int i) {
     return texelFetch(CaLightData, ivec2(k, i), 0);
@@ -167,6 +172,8 @@ void main() {
     }
     int count = int(CaLightInfo.x + 0.5);
     vec3 light = vec3(0.0), soft = vec3(0.0), dark = vec3(0.0), emit = vec3(0.0), overSum = vec3(0.0);
+    vec3 eLin = vec3(0.0);
+    float eWhite = 0.0;
     float overW = 0.0, overKeep = 1.0;
     bool extended = false;
     // Sombreamento da superfície (textura sob a luz), usado só por DETAIL de EMISSIVE e OVERRIDE.
@@ -238,6 +245,7 @@ void main() {
         float radius = t0.w;
         float k = 0.0;
         float x = 0.0;          // posição no gradiente de distância
+        float tc = -1.0;        // 0.16.1: position across the light (spot and projector images: center 0, edge 1)
         vec2 st = vec2(0.0), gx = vec2(0.0), gy = vec2(0.0);
         bool projected = false;
         if (shape <= 1) {
@@ -278,6 +286,7 @@ void main() {
                 float mask;
                 if (square) {
                     mask = edge(tq.x, t3.w) * edge(tq.y, t3.w);
+                    tc = 2.0 * max(abs(tq.x), abs(tq.y));
                     st = tq;
                     vec3 qx = q + ddx, qy = q + ddy;
                     float zx = max(dot(qx, dir), 1e-4), zy = max(dot(qy, dir), 1e-4);
@@ -286,6 +295,7 @@ void main() {
                     projected = true;
                 } else {
                     float rr = length(tq) * 2.0;
+                    tc = rr;
                     mask = 1.0 - smoothstep(1.0 - max(t3.w, 1e-3), 1.0, rr);
                 }
                 k = attenuate(x, t1.w, curve) * mask * wrapNdl(n, -q / max(len, 1e-4));
@@ -294,6 +304,7 @@ void main() {
                 x = radius > 0.0 ? z / radius : 1.0;
                 vec2 half_ = max(vec2(t4.w, t5.w), vec2(1e-3));
                 vec2 tq = vec2(dot(q, t4.xyz), dot(q, t5.xyz)) / (2.0 * half_);
+                tc = 2.0 * max(abs(tq.x), abs(tq.y));
                 float mask = edge(tq.x, t3.w) * edge(tq.y, t3.w);
                 st = tq;
                 gx = vec2(dot(ddx, t4.xyz), dot(ddx, t5.xyz)) / (2.0 * half_);
@@ -322,11 +333,24 @@ void main() {
             tint = colored ? cs.rgb / max(cs.a, 1e-4) : vec3(1.0);
             f = tint * cover;
         }
+        bool emissive = ((code >> 18) & 1) == 1;
+        float eWh = 0.0;
+        if (emissive) {
+            // 0.16.1 Emission profile across the light; c (the light's color and gradient) is the body.
+            vec4 e13 = lightTexel(13, i), e14 = lightTexel(14, i), e15 = lightTexel(15, i), e16 = lightTexel(16, i);
+            int ecodes = int(e16.z + 0.5);
+            float dd = clamp(tc >= 0.0 ? tc : x, 0.0, 1.0);
+            float ca = e13.w > 1e-4 ? caeFalloff(dd / e13.w, ecodes & 7) : 0.0;
+            float hk = caeHaloPosition(dd, e13.w, e14.w);
+            float ha = dd <= e13.w ? 1.0 : caeFalloff(hk, (ecodes >> 3) & 7);
+            c = e13.rgb * ca + mix(e14.rgb, e15.rgb, hk) * ha + c * e16.x;
+            eWh = e15.w;
+        }
         if (blend == 4) {
             // OVERRIDE: c = cor × intensidade (sem o peso), t12.x = força × peso da instância.
             float w = clamp(t12.x * cover * k, 0.0, 1.0);
             if (w > 0.0) {
-                vec3 target = c * tint * mix(1.0, shade, t12.y);
+                vec3 target = (emissive ? caeToDisplay(caeTone(c * tint, eWh)) : c * tint) * mix(1.0, shade, t12.y);
                 overSum += w * target;
                 overW += w;
                 overKeep *= 1.0 - w;
@@ -337,7 +361,13 @@ void main() {
         if (blend == 0) light += add;
         else if (blend == 1) soft += add;
         else if (blend == 2) dark += add;
-        else {
+        else if (emissive) {
+            // 0.16.1: the profile toned per light, then attenuation and cookie coverage (detail survives intensity).
+            light += add * (1.0 - t12.x);
+            vec3 e = caeTone(c * tint, eWh) * (k * cover * t12.x) * mix(1.0, shade, t12.y);
+            eLin += e;
+            eWhite += eWh * dot(e, vec3(0.2126, 0.7152, 0.0722));
+        } else {
             // EMISSIVE: a parte t12.x sai da superfície (detalhe opcional), o resto é ADD.
             light += add * (1.0 - t12.x);
             emit += add * t12.x * mix(1.0, shade, t12.y);
@@ -358,6 +388,11 @@ void main() {
         // Núcleo quente: o que passa do branco num canal transborda para os outros (neon que estoura em branco).
         float over = max(max(lit.r, max(lit.g, lit.b)) - 1.0, 0.0);
         lit += vec3(over * 0.5);
+    }
+    float eL = dot(eLin, vec3(0.2126, 0.7152, 0.0722));
+    if (eL > 1e-6) {
+        // 0.16.1: emissive lights composed in linear light over the lit scene, hue preserving; only brightens.
+        lit = max(lit, caeToDisplay(caeTone(caeToLinear(min(lit, vec3(1.0))) + eLin * (1.0 - fog), eWhite / eL)));
     }
     fragColor = vec4(lit, 1.0);
 }
