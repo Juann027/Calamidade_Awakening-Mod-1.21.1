@@ -1223,6 +1223,7 @@ Immutable emissive composition of a luminous visual (0.16.1): how the effect its
 | `float bloom()` | Selective bloom strength (0 = no bloom). |
 | `float bloomRadius()` | Selective bloom radius, 0 (tight) .. 1 (wide). |
 | `float offset()` | Core offset across the shape, -1..1. |
+| `float backdrop()` | Darkening of what lies behind the body, 0 (pure light, default) .. 1 (the body fully covers the backdrop). |
 | `Trail.Curve along()` | Emission intensity along the shape (trail age, beam start to end), or null to follow the host's opacity. |
 | `Trail.Curve across()` | Emission multiplier across the shape, 0 (left edge, sweep base) .. 1 (right edge, sweep tip). |
 | `int[] gradient()` | Longitudinal tint, ARGB stops (a copy). |
@@ -1262,6 +1263,7 @@ Builder; every setter validates its range and throws `IllegalArgumentException` 
 | `Emission.Builder gradient(int... argb)` | Longitudinal tint of core and halo, 1..`MAX_STOPS` ARGB stops evenly spaced along the shape (trail age, beam start to end), interpolated in linear light. |
 | `Emission.Builder whiteHot(float amount)` | How much of the energy above the displayable range turns into white, 0..1 (default 0): 0 keeps the chosen hue and saturation at any intensity, 1 overexposes to white like a camera. |
 | `Emission.Builder bloom(float strength, float radius)` | Opt-in selective bloom (trails): `strength` 0..`MAX_BLOOM` of the emission goes into the engine's shared glow buffer, spread with a `radius` 0 (tight) .. 1 (wide). |
+| `Emission.Builder backdrop(float amount)` | Darkens what lies behind the body by `amount` (0..1, default 0) before the light is added, for trails and beams: additive light can only brighten, so over a bright daytime sky a saturated neon washes toward white; a little backdrop (0.2..0.5) keeps it saturated and readable without turning it into an opaque ribbon. |
 | `Emission.Builder mask(Emission.Mask value)` | What the host's texture controls (default ALPHA). |
 | `Emission.Builder track(Emission.Param param, String track)` | Binds a parameter to a timeline track of the host effect. |
 | `Emission build()` | Builds the emission. |
@@ -1311,6 +1313,7 @@ Parameters that can come from a timeline track (`Builder.track`), clamped to the
 | `BLOOM` | Selective bloom strength, 0..`MAX_BLOOM`. |
 | `OFFSET` | Core offset across the shape, -1..1. |
 | `GAIN` | Multiplier of the whole emission (core, halo and body), 0..4. |
+| `BACKDROP` | Backdrop darkening behind the body, 0..1. |
 | `float min` | Range of the parameter. |
 | `float max` | Range of the parameter. |
 | `float clamp(float value)` | The value clamped to the range (NaN becomes the lowest valid value). |
@@ -1323,7 +1326,7 @@ Animated values of one frame (constants unless a track is bound).
 
 | Member | Description |
 |---|---|
-| `new State(float coreIntensity, float coreWidth, float haloIntensity, float haloSpread, float body, float whiteHot, float bloom, float offset, float gain)` | Canonical constructor: coreIntensity, coreWidth, haloIntensity, haloSpread, body, whiteHot, bloom, offset, gain. |
+| `new State(float coreIntensity, float coreWidth, float haloIntensity, float haloSpread, float body, float whiteHot, float bloom, float offset, float gain, float backdrop)` | Canonical constructor: coreIntensity, coreWidth, haloIntensity, haloSpread, body, whiteHot, bloom, offset, gain, backdrop. |
 | `float coreIntensity()` | Core intensity, linear light. |
 | `float coreWidth()` | Core width, fraction of the half-width. |
 | `float haloIntensity()` | Halo intensity, linear light. |
@@ -1333,6 +1336,7 @@ Animated values of one frame (constants unless a track is bound).
 | `float bloom()` | Selective bloom strength. |
 | `float offset()` | Core offset, -1..1. |
 | `float gain()` | Multiplier of the whole emission. |
+| `float backdrop()` | Darkening of what lies behind the body, 0..1. |
 
 ## Light
 

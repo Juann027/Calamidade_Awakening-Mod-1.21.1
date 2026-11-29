@@ -15,13 +15,14 @@ import org.lwjgl.opengl.GL30;
  * Shared selective bloom of emissive trails (0.16.1). Only trails whose {@code Emission} asks for bloom draw a second
  * time, into one engine-owned glow buffer: an RGBA16F texture the size of the frame, with the frame's own depth
  * attached read-only (the glow is occluded exactly like the trail). After the trails of the frame, the buffer's
- * mipmap chain is generated in one call and a single full-screen composite ({@code emission_bloom}) adds the blurred
- * glow to the scene. One buffer, one mip generation and one composite per frame, whatever the number of glowing
- * trails; nothing is allocated before the first glowing trail and the buffer is released after
+ * mip levels are filled by a short 13-tap downsample chain ({@code emission_bloom_down}, one pass per level, each a
+ * quarter of the one before) and a single full-screen composite ({@code emission_bloom}) adds the blurred glow to the
+ * scene with a cubic B-spline reconstruction. One buffer, one chain and one composite per frame, whatever the number
+ * of glowing trails; nothing is allocated before the first glowing trail and the buffer is released after
  * {@value #IDLE_FRAMES} frames without one, on a resource reload and at logout.
  *
  * <p>Limits: the glow is the trails' emission only (beams use their analytic halo, lights illuminate surfaces), the
- * blur is a mip pyramid (box levels read with a 4-tap tent), and the final image is still the game's 8-bit frame: the
+ * blur is a mip pyramid (dual-filter downsample, B-spline upsample in one composite), and the final image is still the game's 8-bit frame: the
  * glow is computed in linear light and tone mapped before it is added, so it is genuinely selective but not an HDR
  * pipeline.
  */
@@ -29,16 +30,18 @@ final class EmissionGlow {
     static final int IDLE_FRAMES = 600;
     private int fbo, texture, width, height, levels, idle;
     private int previousFbo, viewportX, viewportY, viewportW, viewportH;
-    private ShaderInstance composite;
+    private ShaderInstance composite, down;
     private long bytes;
 
     void shader(ShaderInstance value) { composite = value; }
+
+    void downShader(ShaderInstance value) { down = value; }
 
     /** Bytes held by the glow buffer (F7). */
     long bytes() { return bytes; }
 
     /** True when the composite shader is loaded. */
-    boolean ready() { return composite != null; }
+    boolean ready() { return composite != null && down != null; }
 
     /** Counts a frame without glowing trails; releases the buffer once idle long enough. */
     void idleFrame() {
@@ -86,37 +89,66 @@ final class EmissionGlow {
         // The shared depth is detached so the frame's depth texture is never left referenced by two framebuffers.
         GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT, GL11.GL_TEXTURE_2D, 0, 0);
         GL30.glFramebufferRenderbuffer(GL30.GL_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT, GL30.GL_RENDERBUFFER, 0);
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
-        GL11.glViewport(viewportX, viewportY, viewportW, viewportH);
-        int bound = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
-        GL30.glGenerateMipmap(GL11.GL_TEXTURE_2D);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, bound);
-        if (composite == null || strength <= 0) return;
+        if (composite == null || down == null || strength <= 0) {
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
+            GL11.glViewport(viewportX, viewportY, viewportW, viewportH);
+            return;
+        }
         boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
         int srcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB), dstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
         int srcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA), dstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
         boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
         ShaderInstance previous = RenderSystem.getShader();
+        int bound = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         try {
             RenderSystem.disableDepthTest();
             RenderSystem.depthMask(false);
+            // Downsample chain: level L from level L-1, the sampler restricted to L-1 (no feedback loop).
+            RenderSystem.disableBlend();
+            int top = Math.min(Math.clamp(mipLevels, 2, 6), levels - 1);
+            for (int l = 1; l <= top; l++) {
+                int sw = Math.max(1, width >> (l - 1)), sh = Math.max(1, height >> (l - 1));
+                GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, l);
+                GL11.glViewport(0, 0, Math.max(1, width >> l), Math.max(1, height >> l));
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_BASE_LEVEL, l - 1);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, l - 1);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, bound);
+                down.setSampler("Sampler0", texture);
+                down.safeGetUniform("CaDown").set(1f / sw, 1f / sh, 0f, 0f);
+                fullscreen(down);
+            }
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_BASE_LEVEL, 0);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, top);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, bound);
+            GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, 0);
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
+            GL11.glViewport(viewportX, viewportY, viewportW, viewportH);
             RenderSystem.enableBlend();
             RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ZERO, GL11.GL_ONE);
             composite.setSampler("Sampler0", texture);
-            composite.safeGetUniform("CaBloom").set(strength, Math.clamp(mipLevels, 2, Math.min(6, levels - 1)), 0f, 0f);
-            RenderSystem.setShader(() -> composite);
-            var b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
-            b.addVertex(-1, -1, 0); b.addVertex(1, -1, 0); b.addVertex(1, 1, 0); b.addVertex(-1, 1, 0);
-            BufferUploader.drawWithShader(b.buildOrThrow());
+            composite.safeGetUniform("CaBloom").set(strength, (float) top, 0f, 0f);
+            fullscreen(composite);
         } finally {
+            if (GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING) != previousFbo) {
+                GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
+                GL11.glViewport(viewportX, viewportY, viewportW, viewportH);
+            }
             RenderSystem.setShader(() -> previous);
             RenderSystem.blendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
             RenderSystem.depthMask(depthMask);
             if (depthTest) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
             if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
         }
+    }
+
+    private static void fullscreen(ShaderInstance shader) {
+        RenderSystem.setShader(() -> shader);
+        var b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
+        b.addVertex(-1, -1, 0); b.addVertex(1, -1, 0); b.addVertex(1, 1, 0); b.addVertex(-1, 1, 0);
+        BufferUploader.drawWithShader(b.buildOrThrow());
     }
 
     private void ensure(int w, int h) {

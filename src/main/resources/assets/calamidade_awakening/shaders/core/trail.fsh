@@ -108,7 +108,8 @@ void main() {
     }
     if (CaGlow > 0.5) {
         // Shared glow buffer: linear energy × bloom strength; alpha carries luminance × radius (radius estimate).
-        vec3 g = (emitL + bodyL) * p3.w * fade;
+        // Tone-bounded energy: a very intense core spreads as much as a merely bright one (predictable bloom).
+        vec3 g = caeTone(emitL + bodyL, 0.0) * p3.w * fade;
         float l = dot(g, vec3(0.2126, 0.7152, 0.0722));
         if (l < 1e-5) discard;
         fragColor = vec4(g, l * p4.z);
@@ -116,9 +117,12 @@ void main() {
     }
     float whiteHot = p2.w;
     if (!covering) {
+        // Light (premultiplied blend, ONE / ONE_MINUS_SRC_ALPHA): alpha 0 is pure additive light; the optional
+        // backdrop darkens what lies behind the body so a saturated color stays saturated over a bright sky.
         vec3 c = caeToDisplay(caeTone(emitL + bodyL, whiteHot)) * fade;
-        if (c.r + c.g + c.b < 1e-4) discard;
-        fragColor = vec4(c, 1.0);
+        float backdrop = row(5).w * bodyMask * mBody * vertexColor.a * fade;
+        if (c.r + c.g + c.b < 1e-4 && backdrop < 1e-3) discard;
+        fragColor = vec4(c, backdrop);
         return;
     }
     // Covering body (0.16.0 look) plus the emission added on top; premultiplied output, ONE / ONE_MINUS_SRC_ALPHA.

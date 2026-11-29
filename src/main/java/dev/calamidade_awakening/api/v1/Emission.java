@@ -38,6 +38,11 @@ import java.util.regex.Pattern;
  * that never washes out, {@code whiteHot(1)} an overexposed plasma; a white core is just {@code core(0xffffffff, ...)},
  * never imposed.
  *
+ * <p><b>Intensities.</b> Core, halo and body intensities are linear light: 1 is the color itself, 2 twice the
+ * energy. The host's own brightness multiplier (the trail's {@code intensity}, the beam's and the light's intensity
+ * and weight) multiplies the core and the halo linearly; the trail body keeps the 0.16.0 meaning of the trail
+ * intensity (a display-space brightness, applied as {@code intensity^2.2} in linear light).
+ *
  * <p><b>Opt-in and compatibility.</b> A trail, beam or light without an emission draws exactly as in 0.16.0, through
  * the same path. With {@link #none()} (or {@code body(1)} and nothing else) a trail keeps its look but gains the
  * linear-light gradient and the hue-preserving tone.
@@ -116,7 +121,9 @@ public final class Emission {
         /** Core offset across the shape, -1..1. */
         OFFSET(-1, 1),
         /** Multiplier of the whole emission (core, halo and body), 0..4. */
-        GAIN(0, 4);
+        GAIN(0, 4),
+        /** Backdrop darkening behind the body, 0..1. */
+        BACKDROP(0, 1);
 
         /** Range of the parameter. */
         public final float min, max;
@@ -139,12 +146,14 @@ public final class Emission {
      * @param bloom         selective bloom strength
      * @param offset        core offset, -1..1
      * @param gain          multiplier of the whole emission
+     * @param backdrop      darkening of what lies behind the body, 0..1
      */
     public record State(float coreIntensity, float coreWidth, float haloIntensity, float haloSpread, float body,
-                        float whiteHot, float bloom, float offset, float gain) {}
+                        float whiteHot, float bloom, float offset, float gain, float backdrop) {}
 
     private final int core, haloInner, haloOuter;
-    private final float coreIntensity, coreWidth, haloIntensity, haloSpread, body, whiteHot, bloom, bloomRadius, offset;
+    private final float coreIntensity, coreWidth, haloIntensity, haloSpread, body, whiteHot, bloom, bloomRadius, offset,
+        backdrop;
     private final Falloff coreFalloff, haloFalloff;
     private final Trail.Curve along, across;
     private final int[] gradient;
@@ -155,6 +164,7 @@ public final class Emission {
         core = b.core; haloInner = b.haloInner; haloOuter = b.haloOuter;
         coreIntensity = b.coreIntensity; coreWidth = b.coreWidth; haloIntensity = b.haloIntensity; haloSpread = b.haloSpread;
         body = b.body; whiteHot = b.whiteHot; bloom = b.bloom; bloomRadius = b.bloomRadius; offset = b.offset;
+        backdrop = b.backdrop;
         coreFalloff = b.coreFalloff; haloFalloff = b.haloFalloff; along = b.along; across = b.across;
         gradient = b.gradient; mask = b.mask;
         tracks = Collections.unmodifiableMap(new EnumMap<>(b.tracks));
@@ -219,6 +229,8 @@ public final class Emission {
     public float bloomRadius() { return bloomRadius; }
     /** Core offset across the shape, -1..1. */
     public float offset() { return offset; }
+    /** Darkening of what lies behind the body, 0 (pure light, default) .. 1 (the body fully covers the backdrop). */
+    public float backdrop() { return backdrop; }
     /** Emission intensity along the shape (trail age, beam start to end), or null to follow the host's opacity. */
     public Trail.Curve along() { return along; }
     /** Emission multiplier across the shape, 0 (left edge, sweep base) .. 1 (right edge, sweep tip). */
@@ -255,7 +267,7 @@ public final class Emission {
         return new State(value(Param.CORE_INTENSITY, coreIntensity, timeline), value(Param.CORE_WIDTH, coreWidth, timeline),
             value(Param.HALO_INTENSITY, haloIntensity, timeline), value(Param.HALO_SPREAD, haloSpread, timeline),
             value(Param.BODY, body, timeline), value(Param.WHITE_HOT, whiteHot, timeline), value(Param.BLOOM, bloom, timeline),
-            value(Param.OFFSET, offset, timeline), value(Param.GAIN, 1, timeline));
+            value(Param.OFFSET, offset, timeline), value(Param.GAIN, 1, timeline), value(Param.BACKDROP, backdrop, timeline));
     }
 
     private float value(Param param, float constant, Timeline.Sampler timeline) {
@@ -307,7 +319,7 @@ public final class Emission {
     public static final class Builder {
         private int core = 0xffffffff, haloInner = 0xffffffff, haloOuter = 0xffffffff;
         private float coreIntensity, coreWidth = .3f, haloIntensity, haloSpread, body = 1, whiteHot, bloom,
-            bloomRadius = .5f, offset;
+            bloomRadius = .5f, offset, backdrop;
         private Falloff coreFalloff = Falloff.SMOOTH, haloFalloff = Falloff.GAUSSIAN;
         private Trail.Curve along, across = Trail.Curve.constant(1);
         private int[] gradient = {0xffffffff};
@@ -386,6 +398,14 @@ public final class Emission {
             bloomRadius = range("bloom radius", radius, 0, 1);
             return this;
         }
+        /**
+         * Darkens what lies behind the body by {@code amount} (0..1, default 0) before the light is added, for trails
+         * and beams: additive light can only brighten, so over a bright daytime sky a saturated neon washes toward
+         * white; a little backdrop (0.2..0.5) keeps it saturated and readable without turning it into an opaque
+         * ribbon. The halo past the edge never darkens. Ignored by lights and by covering trail blends (their body
+         * already covers).
+         */
+        public Builder backdrop(float amount) { backdrop = range("backdrop", amount, 0, 1); return this; }
         /** What the host's texture controls (default ALPHA). */
         public Builder mask(Mask value) { mask = Objects.requireNonNull(value, "mask"); return this; }
         /** Binds a parameter to a timeline track of the host effect. */

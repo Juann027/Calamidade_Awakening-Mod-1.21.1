@@ -192,6 +192,10 @@ public final class ClientHooks {
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "emission_bloom"), DefaultVertexFormat.POSITION),
                 TRAILS::glowShader);
+            TRAILS.glowDownShader(null);
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "emission_bloom_down"), DefaultVertexFormat.POSITION),
+                TRAILS::glowDownShader);
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "energy"),
                 DefaultVertexFormat.POSITION_COLOR), GEOMETRY::shader);

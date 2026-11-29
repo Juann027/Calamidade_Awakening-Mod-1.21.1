@@ -162,6 +162,9 @@ final class TrailFrame {
     /** 0.16.1: composite shader of the shared selective bloom. */
     void glowShader(ShaderInstance value) { glow.shader(value); }
 
+    /** 0.16.1: downsample shader of the shared selective bloom. */
+    void glowDownShader(ShaderInstance value) { glow.downShader(value); }
+
     /** Clears every trail at once (level change, logout, option off). */
     void clear() {
         live.clear();
@@ -789,10 +792,12 @@ final class TrailFrame {
     }
 
     /**
-     * GL blend of a trail's run: an emissive ALPHA trail composes as premultiplied (its body covers, its glow adds),
-     * every other trail keeps its own blend.
+     * GL blend of a trail's run: every emissive trail composes with the premultiplied function (ONE,
+     * ONE_MINUS_SRC_ALPHA): an additive one writes alpha 0 (pure added light, exactly the additive result) or the
+     * backdrop darkening, a covering one its body coverage with the glow added. Trails without an emission keep
+     * their own blend.
      */
     static Trail.Blend glBlend(Trail tr) {
-        return tr.emission() != null && tr.blend() == Trail.Blend.ALPHA ? Trail.Blend.PREMULTIPLIED : tr.blend();
+        return tr.emission() != null ? Trail.Blend.PREMULTIPLIED : tr.blend();
     }
 }

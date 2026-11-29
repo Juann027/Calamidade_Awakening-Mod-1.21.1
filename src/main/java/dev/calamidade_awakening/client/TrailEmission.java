@@ -13,7 +13,8 @@ import dev.calamidade_awakening.api.v1.Trail;
  * uploaded while no trail has an emission; a trail never needs its own draw call or shader for its style.
  *
  * <p>Row texels: 0 core × intensity, core width; 1 inner halo × intensity, spread; 2 outer halo × intensity,
- * white-hot; 3 body, offset, codes, bloom; 4 v0, v1, bloom radius, opacity (state alpha × weight); 5 left edge color;
+ * white-hot; 3 body, offset, codes, bloom; 4 v0, v1, bloom radius, opacity (state alpha × weight); 5 left edge color,
+ * backdrop;
  * 6 right edge color; 7-8 the across curve at 8 points; 9-24 the along table; 25-40 the body table.
  */
 final class TrailEmission {
@@ -41,7 +42,9 @@ final class TrailEmission {
      */
     void write(Trail tr, Trail.State st, Emission em, Emission.State es, float spread, float bloom, float v0, float v1) {
         int k = count * EmissionMath.TRAIL_TEXELS * 4;
-        float gain = es.gain() * EmissionMath.linearIntensity(st.intensity());
+        // Core and halo follow the trail brightness linearly; the body keeps its 0.16.0 display meaning (i^2.2).
+        float gain = es.gain() * st.intensity();
+        float bodyGain = es.gain() * EmissionMath.linearIntensity(st.intensity());
         boolean covering = tr.blend() != Trail.Blend.ADDITIVE;
         int flags = (em.along() != null ? 1 : 0) | (covering ? 2 : 0) | (tr.blend() == Trail.Blend.PREMULTIPLIED ? 4 : 0);
         Emission.linear(em.coreColor(), c);
@@ -50,10 +53,10 @@ final class TrailEmission {
         k = put(k, c[0] * es.haloIntensity() * gain, c[1] * es.haloIntensity() * gain, c[2] * es.haloIntensity() * gain, spread);
         Emission.linear(em.haloOuter(), c);
         k = put(k, c[0] * es.haloIntensity() * gain, c[1] * es.haloIntensity() * gain, c[2] * es.haloIntensity() * gain, es.whiteHot());
-        k = put(k, es.body() * gain, es.offset(), EmissionMath.codes(em, flags), bloom);
+        k = put(k, es.body() * bodyGain, es.offset(), EmissionMath.codes(em, flags), bloom);
         k = put(k, v0, v1, em.bloomRadius(), Math.clamp(st.alpha() * st.weight(), 0f, 1f));
         Emission.linear(tr.edgeColorA(), c);
-        k = put(k, c[0], c[1], c[2], 0);
+        k = put(k, c[0], c[1], c[2], covering ? 0 : es.backdrop());
         Emission.linear(tr.edgeColorB(), c);
         k = put(k, c[0], c[1], c[2], 0);
         Trail.Curve across = em.across();
