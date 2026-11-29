@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.calamidade_awakening'
-version = '0.15.0'
+version = '0.16.0'
 base { archivesName = 'calamidade_awakening' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -300,7 +300,18 @@ tasks.register('checkShaders') {
                     def body = new StringBuilder()
                     shader.getText('UTF-8').split('\n', -1).each { line ->
                         def m = line.trim() =~ /^#moj_import <([a-z0-9_.-]+):([a-z0-9_.\/-]+)>$/
-                        if (m.matches()) {
+                        // 0.16.0: "#moj_import <file.glsl>" (no namespace) is the game's own include, read from the
+                        // client resources JAR of the build (never copied into the repository); its #version is dropped.
+                        def vanilla = line.trim() =~ /^#moj_import <([a-z0-9_.\/-]+)>$/
+                        if (!m.matches() && vanilla.matches()) {
+                            def extra = fileTree(layout.buildDirectory.dir('moddev/artifacts')) { include '*client-extra*.jar' }.files
+                            if (extra.isEmpty()) throw new GradleException("${shader}: #moj_import <${vanilla.group(1)}> needs the game resources (run a build first)")
+                            def jar = new java.util.zip.ZipFile(extra.iterator().next())
+                            def entry = jar.getEntry('assets/minecraft/shaders/include/' + vanilla.group(1))
+                            if (entry == null) throw new GradleException("${shader}: #moj_import <${vanilla.group(1)}> not found in the game resources")
+                            jar.getInputStream(entry).getText('UTF-8').split('\n', -1).each { l -> if (!l.trim().startsWith('#version')) body.append(l).append('\n') }
+                            jar.close()
+                        } else if (m.matches()) {
                             def include = new File(root, "${m.group(1)}/shaders/include/${m.group(2)}")
                             if (!include.isFile()) throw new GradleException("${shader}: #moj_import ${m.group(1)}:${m.group(2)} não encontrado")
                             body.append(include.getText('UTF-8')).append('\n')

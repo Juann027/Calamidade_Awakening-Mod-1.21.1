@@ -349,7 +349,7 @@ public final class Trail {
     private final Point head, tip;
     private final Point[] points;
     private final Path path;
-    private final Motion motion;
+    private final Motion motion, tipMotion;
     private final float width, pivot, minDistance, interval, angle, breakDistance, breakSpeed, intensity, softness,
         uScale, vScale, uOffset, vOffset, uScroll, fps, spanHead, spanLength;
     private final int lifetime, maxSamples, smoothing, segments, frames;
@@ -368,7 +368,7 @@ public final class Trail {
     private final String emitPhase, weightPhase, clearMarker;
 
     private Trail(Builder b) {
-        kind = b.kind; head = b.head; tip = b.tip; points = b.points; path = b.path; motion = b.motion;
+        kind = b.kind; head = b.head; tip = b.tip; points = b.points; path = b.path; motion = b.motion; tipMotion = b.tipMotion;
         width = b.width; pivot = b.pivot; minDistance = b.minDistance; interval = b.interval; angle = b.angle;
         breakDistance = b.breakDistance; breakSpeed = b.breakSpeed; intensity = b.intensity; softness = b.softness;
         uScale = b.uScale; vScale = b.vScale; uOffset = b.uOffset; vOffset = b.vOffset; uScroll = b.uScroll; fps = b.fps;
@@ -394,6 +394,18 @@ public final class Trail {
         Objects.requireNonNull(tip, "tip");
         if (base.equals(tip)) throw new IllegalArgumentException("Sweep points must be different: " + base);
         return new Builder(Kind.SWEEP, base, tip);
+    }
+
+    /**
+     * Procedural blade: a sweep whose base and tip are {@code origin + base(t)} and {@code origin + tip(t)} (instance
+     * frame), evaluated at exact sub-steps and in sync with the timeline (the functions may read its tracks). For
+     * weapon arcs of spells and bosses without a rig; with a rig, use {@link #sweep} with two sockets.
+     */
+    public static Builder blade(Point origin, Motion base, Motion tip) {
+        Builder b = new Builder(Kind.SWEEP, Objects.requireNonNull(origin, "origin"), origin);
+        b.motion = Objects.requireNonNull(base, "base");
+        b.tipMotion = Objects.requireNonNull(tip, "tip");
+        return b;
     }
 
     /** Procedural ribbon along {@code path} (instance frame) from {@code origin}. */
@@ -431,8 +443,10 @@ public final class Trail {
     public Point point(int i) { return points[i]; }
     /** Procedural path (null unless made with {@link #path}). */
     public Path path() { return path; }
-    /** Procedural motion of the head (null when none). */
+    /** Procedural motion of the head (motion) or of the base (sweep); null when none. */
     public Motion motionFunction() { return motion; }
+    /** Procedural motion of the sweep tip (null when none). */
+    public Motion tipMotionFunction() { return tipMotion; }
     /** Ribbon width, blocks (motion and path; sweeps take their span from the two points). */
     public float width() { return width; }
     /** Sweep: point of the span kept fixed when the width curve scales it, 0 base .. 1 tip. */
@@ -548,8 +562,21 @@ public final class Trail {
     }
 
     /**
-     * Animated values of one frame. {@code tint} is the color ramp tint (white without a ramp), {@code emit} whether
-     * the trail samples this frame.
+     * Animated values of one frame.
+     *
+     * @param weight    weight of the whole trail, 0..1 (weight phase × {@link Param#WEIGHT})
+     * @param width     width multiplier ({@link Param#WIDTH}, 1 without a track)
+     * @param alpha     opacity multiplier, 0..1
+     * @param intensity brightness multiplier, 0..{@value #MAX_INTENSITY}
+     * @param tint      color ramp tint, ARGB (white without a ramp)
+     * @param head      paths: head of the visible span, 0..2
+     * @param length    paths: length of the visible span, 0..1
+     * @param uOffset   texture U offset
+     * @param frame     sprite sheet frame (fractional; wrapped by the renderer)
+     * @param offsetX   motion: head offset x, instance frame, blocks
+     * @param offsetY   motion: head offset y, instance frame, blocks
+     * @param offsetZ   motion: head offset z, instance frame, blocks
+     * @param emit      true when the trail samples this frame
      */
     public record State(float weight, float width, float alpha, float intensity, int tint, float head, float length,
                         float uOffset, float frame, float offsetX, float offsetY, float offsetZ, boolean emit) {
@@ -594,6 +621,7 @@ public final class Trail {
         return track == null ? constant : param.clamp(timeline.value(track));
     }
 
+    /** Readable form, such as {@code Trail[MOTION, ANCHOR(0.0, 0.2, 0.0), 10 ticks]}. */
     @Override public String toString() {
         return "Trail[" + kind + ", " + head + (tip != null ? " -> " + tip : "") + ", " + lifetime + " ticks]";
     }
@@ -604,7 +632,7 @@ public final class Trail {
         private final Point head, tip;
         private Point[] points;
         private Path path;
-        private Motion motion;
+        private Motion motion, tipMotion;
         private float width = .5f, pivot = .5f, minDistance = .12f, interval = 1, angle = 6, breakDistance = 12,
             breakSpeed = 16, intensity = 1, softness = .35f, uScale = 1, vScale = 1, uOffset, vOffset, uScroll, fps,
             spanHead = 1, spanLength = 1;
@@ -693,10 +721,23 @@ public final class Trail {
             spanLength = range("span length", length, 0, 1);
             return this;
         }
-        /** Motion: procedural head offset (instance frame), sampled at exact sub-steps between frames. */
+        /**
+         * Procedural offset (instance frame) of the motion head, or of the sweep base, sampled at exact sub-steps
+         * between frames (orbits, dashes, procedural blades in sync with the timeline).
+         */
         public Builder motion(Motion function) {
-            if (kind != Kind.MOTION) throw new IllegalArgumentException("A motion function applies to motion trails");
+            if (kind == Kind.PATH) throw new IllegalArgumentException("A motion function applies to motion and sweep trails");
             motion = Objects.requireNonNull(function, "function");
+            return this;
+        }
+        /**
+         * Sweep: procedural offset (instance frame) of the tip, sampled with the base at the same sub-steps. With
+         * {@link #motion} it describes a procedural blade without any rig: {@code base + motion(t)} to
+         * {@code tip + tipMotion(t)}.
+         */
+        public Builder tipMotion(Motion function) {
+            if (kind != Kind.SWEEP) throw new IllegalArgumentException("A tip motion applies to sweep trails");
+            tipMotion = Objects.requireNonNull(function, "function");
             return this;
         }
         /** Width direction of single-line ribbons (default CAMERA). */

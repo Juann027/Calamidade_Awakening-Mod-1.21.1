@@ -268,5 +268,15 @@
   "notice.calamidade_awakening.low_quality.auto": "AUTO switched to LOW to keep the frame rate.",
   "notice.calamidade_awakening.low_quality.disable": "This notice can be turned off in the client config (quality.lowQualityWarning).",
   "calamidade_awakening.configuration.lowQualityWarning": "LOW quality notice",
-  "calamidade_awakening.configuration.lowQualityWarning.tooltip": "Show the \"Reduced Visual Quality\" notice in the chat when LOW is selected (F8 or the Atlas) or when AUTO moves into LOW. It never blocks or asks for confirmation; AUTO notices have a cooldown."
+  "calamidade_awakening.configuration.lowQualityWarning.tooltip": "Show the \"Reduced Visual Quality\" notice in the chat when LOW is selected (F8 or the Atlas) or when AUTO moves into LOW. It never blocks or asks for confirmation; AUTO notices have a cooldown.",
+  "perf.calamidade_awakening.page.4": "trails",
+  "perf.calamidade_awakening.trails.idle": "Trails: none resident (no cost)",
+  "perf.calamidade_awakening.trails.where": "Trails: %s resident · %s rendered · %s culled · %s simplified · %s rejected by budget · %s orphans fading",
+  "perf.calamidade_awakening.trails.life": "  ended naturally %s (total) · rejected by budget %s (total) · cleared by stops %s · cleared at markers %s",
+  "perf.calamidade_awakening.trails.geometry": "  samples %s · segments %s · vertices %s · draw calls %s · textures %s",
+  "perf.calamidade_awakening.trails.gpu": "  buffer %s KiB · uploads this frame %s (total %s) · CPU %s ms · limits %s (trails/segments/draws)",
+  "calamidade_awakening.configuration.trails": "Native trails",
+  "calamidade_awakening.configuration.trails.tooltip": "Native trails and ribbons of effects (0.16.0). Off: no trail is sampled or drawn.",
+  "calamidade_awakening.configuration.trailDetail": "Trail detail (%)",
+  "calamidade_awakening.configuration.trailDetail.tooltip": "Percent of the quality profile's trail and segment caps (25 to 200). Lower values simplify trails sooner; shapes and reach stay."
 }

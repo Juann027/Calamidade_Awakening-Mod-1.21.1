@@ -134,6 +134,9 @@ public final class Sample {
         // 1.5.0 — receitas de docs/ai/receitas/, cada uma um efeito real: /vfxsample receita <nome>.
         // 1.7.0 — também o cajado, os pilares e o zumbi, que registram itens e blocos no barramento do mod.
         example.vfxsample.receitas.Receitas.register(bus);
+        // 1.15.0 — Trail Laboratory (engine 0.16.0, Combat VFX phase 1): /vfxsample trail <demo>.
+        example.vfxsample.trails.TrailLab.register();
+        NeoForge.EVENT_BUS.addListener(example.vfxsample.trails.TrailLab::tick);
 
         NeoForge.EVENT_BUS.addListener(this::commands);
         NeoForge.EVENT_BUS.addListener(this::logout);
@@ -163,6 +166,8 @@ public final class Sample {
         Cmd.then(root, example.vfxsample.receitas.DimensaoTeste.comandoCeu(), "ceu");
         Cmd.then(root, example.vfxsample.receitas.DimensaoTeste.comandoDimensao(), "dimensao");
         Cmd.then(root, example.vfxsample.receitas.EclipseGlobal.comando(), "evento");
+        // 1.15.0 — Trail Laboratory.
+        root.then(example.vfxsample.trails.TrailLab.command());
         // 1.10.0 — Boss API demo boss.
         Cmd.then(root, example.vfxsample.receitas.SentinelaEclipse.comando(), "chefe");
         event.getDispatcher().register(root);
@@ -231,11 +236,13 @@ public final class Sample {
             stop(player.getUUID());
             beaconStopFor(player.getUUID());
             example.vfxsample.receitas.Receitas.parar(player.getUUID());
+            example.vfxsample.trails.TrailLab.stop(player.getUUID());
         }
     }
     private void shutdown(ServerStoppedEvent event) {
         last.clear();
         beacons.clear();
         example.vfxsample.receitas.Receitas.limpar();
+        example.vfxsample.trails.TrailLab.clear();
     }
 }

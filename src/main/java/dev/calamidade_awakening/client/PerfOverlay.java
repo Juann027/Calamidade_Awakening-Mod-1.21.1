@@ -30,9 +30,9 @@ public final class PerfOverlay {
     private static final int WINDOW = 240;
 
     private static boolean visible;
-    /** Fase 4: F7 page (1 general, 2 coverage and lights, 3 sky and terrain); F7 cycles hidden, 1, 2, 3. */
+    /** Fase 4: F7 page (1 general, 2 coverage and lights, 3 sky and terrain, 0.16.0: 4 trails); F7 cycles hidden, 1..4. */
     private static int page = 1;
-    static final int PAGES = 3;
+    static final int PAGES = 4;
     private static String renderer;
     // Fase 4: where the scene went (instances and declared lights) and the coverage counters of the lights pass.
     private static StageScene.Coverage coverage = StageScene.Coverage.NONE;
@@ -205,6 +205,20 @@ public final class PerfOverlay {
         terrainZones = zones; terrainStandIns = standIns; terrainPool = pool;
     }
     /** Structure stand-in meshes drawn, their vertices and the build time of the newest mesh, ms (0.11.0). */
+    // 0.16.0: trail counters of the last frame.
+    private static TrailFrame.Stats trailStats;
+    static void trails(TrailFrame.Stats stats) { trailStats = stats; }
+
+    /** 0.16.0: compact one-line trail summary (tests and the trails page). */
+    static String trailSummary() {
+        var t = trailStats;
+        if (t == null) return "trails: none";
+        return String.format(java.util.Locale.ROOT,
+            "trails: resident %d rendered %d culled %d simplified %d rejected %d ended %d orphans %d samples %d segments %d vertices %d draws %d textures %d buffer %dKiB uploads %d prepare %.2fms limits %s",
+            t.resident, t.rendered, t.culled, t.simplified, t.rejected, t.endedTotal, t.orphans, t.samples, t.segments,
+            t.vertices, t.draws, t.textures, t.bufferBytes >> 10, t.uploads, t.prepareMs, t.limits);
+    }
+
     static void meshes(int count, int vertices, double buildMs) { meshes = count; meshVertices = vertices; meshBuildMs = buildMs; }
     private static double meshBuildMs;
 
@@ -439,6 +453,8 @@ public final class PerfOverlay {
             if (!spProblem.isEmpty()) lines.add(Component.literal(spProblem.length() > 110 ? spProblem.substring(0, 110) + "…" : spProblem));
         }
         lines.add(Component.translatableWithFallback(PREFIX + "world", "Global events: %s", worldEvents));
+        section(lines, 4);
+        trailLines(lines);
         section(lines, 1);
         if (!"release".equals(dev.calamidade_awakening.CalamidadeAwakening.BUILD))
             lines.add(Component.literal("Build: " + dev.calamidade_awakening.CalamidadeAwakening.BUILD));
@@ -447,6 +463,27 @@ public final class PerfOverlay {
         if (CostProbe.running()) lines.add(Component.literal(CostProbe.status()));
         if (recording != null) lines.add(Component.translatableWithFallback(PREFIX + "recording", "Recording: %s s left",
             Math.max(0, (recordingEnds - System.currentTimeMillis() + 999) / 1000)));
+    }
+
+    /** 0.16.0: the trails page: where the trails went, geometry, GPU traffic and the limits in use. */
+    private static void trailLines(Sectioned lines) {
+        var t = trailStats;
+        if (t == null || (t.resident == 0 && t.endedTotal == 0)) {
+            lines.add(Component.translatableWithFallback(PREFIX + "trails.idle", "Trails: none resident (no cost)"));
+            return;
+        }
+        lines.add(Component.translatableWithFallback(PREFIX + "trails.where",
+            "Trails: %s resident · %s rendered · %s culled · %s simplified · %s rejected by budget · %s orphans fading",
+            t.resident, t.rendered, t.culled, t.simplified, t.rejected, t.orphans));
+        lines.add(Component.translatableWithFallback(PREFIX + "trails.life",
+            "  ended naturally %s (total) · rejected by budget %s (total) · cleared by stops %s · cleared at markers %s",
+            t.endedTotal, t.rejectedTotal, t.cleared, t.cut));
+        lines.add(Component.translatableWithFallback(PREFIX + "trails.geometry",
+            "  samples %s · segments %s · vertices %s · draw calls %s · textures %s",
+            t.samples, t.segments, t.vertices, t.draws, t.textures));
+        lines.add(Component.translatableWithFallback(PREFIX + "trails.gpu",
+            "  buffer %s KiB · uploads this frame %s (total %s) · CPU %s ms · limits %s (trails/segments/draws)",
+            t.bufferBytes >> 10, t.uploads, t.uploadsTotal, format(t.prepareMs), t.limits));
     }
 
     /** Switches the section the next lines belong to (the anonymous list of {@link #sections}). */
@@ -492,7 +529,7 @@ public final class PerfOverlay {
         var lines = new ArrayList<Component>(lines(page));
         lines.add(1, Component.translatableWithFallback(PREFIX + "page", "Page %s/%s (%s: next) · %s",
             page, PAGES, TOGGLE.getTranslatedKeyMessage(), Component.translatableWithFallback(PREFIX + "page." + page,
-                page == 1 ? "general" : page == 2 ? "coverage and lights" : "sky and terrain")));
+                page == 1 ? "general" : page == 2 ? "coverage and lights" : page == 3 ? "sky and terrain" : "trails")));
         // Fase 4: long lines wrap at the GUI width instead of leaving the screen; nothing is drawn below its bottom.
         int max = Math.max(120, graphics.guiWidth() - 12);
         var rows = new ArrayList<net.minecraft.util.FormattedCharSequence>();

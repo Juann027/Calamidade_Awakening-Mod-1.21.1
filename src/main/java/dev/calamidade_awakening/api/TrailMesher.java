@@ -226,6 +226,20 @@ public final class TrailMesher {
         }
     }
 
+    /**
+     * Point at {@code s} (0..1, uniform per span) of the centripetal Catmull-Rom curve through {@code count} (>= 2)
+     * control points, into {@code out[0..2]} (procedural ribbons through points).
+     */
+    public static void curvePoint(double[] xs, double[] ys, double[] zs, int count, double s, double[] out) {
+        double f = Math.clamp(s, 0, 1) * (count - 1);
+        int i = Math.min((int) f, count - 2);
+        double k = f - i;
+        int a = Math.max(0, i - 1), d = Math.min(count - 1, i + 2);
+        double[] ox = new double[1], oy = new double[1], oz = new double[1];
+        catmull(xs, ys, zs, a == i ? i : a, i, i + 1, d == i + 1 ? i + 1 : d, k, ox, oy, oz, 0);
+        out[0] = ox[0]; out[1] = oy[0]; out[2] = oz[0];
+    }
+
     private static double knot(double ax, double ay, double az, double bx, double by, double bz) {
         return Math.max(1e-6, Math.pow(d2(ax, ay, az, bx, by, bz), .25));
     }

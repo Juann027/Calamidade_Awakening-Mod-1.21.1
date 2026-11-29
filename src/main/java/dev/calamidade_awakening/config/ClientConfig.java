@@ -40,6 +40,9 @@ public final class ClientConfig {
     private static final ModConfigSpec.BooleanValue COVERAGE;
     /** (phase 5) "Reduced Visual Quality" notice when LOW is selected or AUTO enters LOW. */
     private static final ModConfigSpec.BooleanValue LOW_QUALITY_WARNING;
+    /** (0.16.0) Native trails on or off, and their detail scale (percent of the profile's trail and segment caps). */
+    private static final ModConfigSpec.BooleanValue TRAILS;
+    private static final ModConfigSpec.IntValue TRAIL_DETAIL;
     private static boolean migrated;
 
     static {
@@ -108,6 +111,14 @@ public final class ClientConfig {
             .comment("Show the \"Reduced Visual Quality\" notice in the chat when LOW is selected (F8 or the Atlas) or when AUTO moves into LOW (0.15.0). It never blocks or asks for confirmation; AUTO notices have a cooldown.")
             .translation("calamidade_awakening.configuration.lowQualityWarning")
             .define("lowQualityWarning", true);
+        TRAILS = builder
+            .comment("Native trails and ribbons of effects (0.16.0). Off: no trail is sampled or drawn (their history is cleared).")
+            .translation("calamidade_awakening.configuration.trails")
+            .define("trails", true);
+        TRAIL_DETAIL = builder
+            .comment("Trail detail (0.16.0): percent of the quality profile's trail and segment caps (25 to 200). Lower values simplify trails sooner; shapes and reach stay.")
+            .translation("calamidade_awakening.configuration.trailDetail")
+            .defineInRange("trailDetail", 100, 25, 200);
         builder.pop();
         // 0.13.0: boss bars of addons (Boss API).
         builder.comment("Boss bars (0.13.0) drawn with a custom style by addons that use the Boss API.")
@@ -233,6 +244,24 @@ public final class ClientConfig {
     }
 
     /** (fase 4) Coverage first; true until the config file is loaded. */
+    /** (0.16.0) Trails enabled; true until the config file is loaded. */
+    public static boolean trails() {
+        try {
+            return TRAILS.get();
+        } catch (IllegalStateException notLoaded) {
+            return true;
+        }
+    }
+
+    /** (0.16.0) Trail detail percent (25..200); 100 until the config file is loaded. */
+    public static int trailDetail() {
+        try {
+            return TRAIL_DETAIL.get();
+        } catch (IllegalStateException notLoaded) {
+            return 100;
+        }
+    }
+
     public static boolean coverage() {
         try {
             return COVERAGE.get();

@@ -58,6 +58,8 @@ public final class ClientHooks {
     private static final RimuStageBackend BACKEND = new RimuStageBackend(COORDINATOR, FILMS, ATMOSPHERE, BEAMS, LIGHTS,
         TERRAIN_FRAME, SKY);
     private static final MeshRenderer GEOMETRY = new MeshRenderer();
+    /** Native trails and ribbons (0.16.0): own lane, batched world geometry after the meshes. */
+    private static final TrailFrame TRAILS = new TrailFrame(SCENE);
     static {
         CostProbe.install(COORDINATOR);
         PerfOverlay.qualityLine = ClientHooks::qualityLine;
@@ -97,6 +99,7 @@ public final class ClientHooks {
             NetClientApi.receive(dev.calamidade_awakening.net.EndEffect.PACKET, (packet, context) ->
                 Minecraft.getInstance().execute(() -> {
                     SCENE.remove(packet.order());
+                    TRAILS.stopped(packet.order());
                     TERRAIN.forget(packet.order());
                     FILMS.end(packet.order());
                     COORDINATOR.invalidate();
@@ -106,6 +109,7 @@ public final class ClientHooks {
                 Minecraft.getInstance().execute(() -> {
                     var gone = SCENE.reconcile(packet.orders());
                     for (long order : gone) {
+                        TRAILS.stopped(order);
                         TERRAIN.forget(order);
                         FILMS.end(order);
                     }
@@ -171,12 +175,18 @@ public final class ClientHooks {
                 SKY_OBJECTS.clear();
                 // 0.15.0: cookie images may have changed with the resource packs; they load again on use.
                 Minecraft.getInstance().execute(() -> LIGHTS.cookies().clear());
+                // 0.16.0: trail buffers and the trail texture cache are rebuilt on use; histories stay.
+                Minecraft.getInstance().execute(TRAILS::release);
             });
         }
 
         @SubscribeEvent
         public static void shaders(RegisterShadersEvent event) throws IOException {
             GEOMETRY.shader(null);
+            // 0.16.0: native trails.
+            TRAILS.shader(null);
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "trail"), TrailFrame.FORMAT), TRAILS::shader);
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "energy"),
                 DefaultVertexFormat.POSITION_COLOR), GEOMETRY::shader);
@@ -352,6 +362,12 @@ public final class ClientHooks {
         return 1;
     }
 
+    /** 0.16.0: resident trail instances (tests). */
+    public static int residentTrails() { return TRAILS.resident(); }
+
+    /** 0.16.0: one-line trail counters of the last frame (tests, F7). */
+    public static String trailSummary() { return PerfOverlay.trailSummary(); }
+
     /** True while a HERO effect is resident on this client. */
     public static boolean heroActive() { return SCENE.heroActive(); }
 
@@ -365,6 +381,9 @@ public final class ClientHooks {
         // 0.15.0: resident instances and light cookies go with the world (the next level clears the scene anyway).
         SCENE.updateLevel(null);
         LIGHTS.cookies().clear();
+        // 0.16.0: trails and their buffers go with the world.
+        TRAILS.clear();
+        TRAILS.release();
     }
 
     /**
@@ -547,6 +566,9 @@ public final class ClientHooks {
         var look = event.getCamera().getLookVector();
         var plan = COORDINATOR.plan(event.getCamera().getPosition(), new Vec3(look.x(), look.y(), look.z()), partial);
         GEOMETRY.render(event, plan, partial);
+        // 0.16.0: trails have their own lane (every resident instance with trails, not only the drawn ones).
+        TRAILS.render(event, partial, plan.limits());
+        PerfOverlay.trails(TRAILS.stats);
         PerfOverlay.plan(plan);
         PerfOverlay.vertices(GEOMETRY.lastVertices());
     }

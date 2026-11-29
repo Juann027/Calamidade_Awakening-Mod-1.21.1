@@ -73,5 +73,16 @@
   "command.vfxsample.coverage.arena": "arena: %s instances, %s lights (%s cookies). F8 compares profiles; F7 page 2 explains every loss.",
   "command.vfxsample.coverage.combat": "combat: 2 CRITICAL reticles among 64 decorative lights (%s instances)",
   "command.vfxsample.coverage.instances": " (%s instances)",
-  "command.vfxsample.coverage.stress": "stress %s: %s lights in %s instances"
+  "command.vfxsample.coverage.stress": "stress %s: %s lights in %s instances",
+  "command.vfxsample.trail.sword": "sword: swept surface between two captured rig sockets (real client arm pose of an armor stand, not GeckoLib)",
+  "command.vfxsample.trail.projectile": "projectile: fire and smoke trails following a real arrow",
+  "command.vfxsample.trail.dash": "dash: simulated moving anchor (procedural zig-zag), electric sprite sheet",
+  "command.vfxsample.trail.spiral": "spiral: procedural helix ribbons revealed by the HEAD track (rotation-minimizing frame)",
+  "command.vfxsample.trail.orbit": "orbit: three orbiting motion trails and a procedural band",
+  "command.vfxsample.trail.textured": "textured: repeat-mapped runes with UV scrolling and gradients, plus a premultiplied slash",
+  "command.vfxsample.trail.fade": "fade: emits 0-40 and 70-110 ticks, decays naturally in between, cleared instantly at tick 95 (ink style)",
+  "command.vfxsample.trail.discontinuity": "discontinuity: the anchor teleports 7 blocks every second; no ribbon joins the two positions",
+  "command.vfxsample.trail.integration": "integration: timeline-driven blade (ink + energy), light cookie and beam at the impact",
+  "command.vfxsample.trail.stress": "stress: %s instances, %s trails (%s); F7 page 4 shows the trail budget",
+  "command.vfxsample.trail.stopped": "trail lab: %s instances stopped"
 }

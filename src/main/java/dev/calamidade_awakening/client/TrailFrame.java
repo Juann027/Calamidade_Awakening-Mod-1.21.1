@@ -1,0 +1,618 @@
+package dev.calamidade_awakening.client;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.VertexBuffer;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
+import dev.calamidade_awakening.api.Basis;
+import dev.calamidade_awakening.api.QualityProfile;
+import dev.calamidade_awakening.api.TrailBudget;
+import dev.calamidade_awakening.api.TrailHistory;
+import dev.calamidade_awakening.api.TrailMesher;
+import dev.calamidade_awakening.api.VisualKind;
+import dev.calamidade_awakening.api.v1.Point;
+import dev.calamidade_awakening.api.v1.Timeline;
+import dev.calamidade_awakening.api.v1.Trail;
+import dev.calamidade_awakening.config.ClientConfig;
+import dev.calamidade_awakening.net.StageEvent;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.joml.Matrix4f;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL14;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Native trails of the frame (0.16.0, Combat VFX phase 1). Own lane: every resident instance with trails is sampled
+ * every frame (drawn or not, so an instance over the effect cap or off screen keeps a correct history), its history
+ * is culled by the bounds of the whole trail (not the anchor), the {@link TrailBudget} simplifies before it removes,
+ * and every kept trail goes into one persistent dynamic vertex buffer, uploaded once and drawn with one call per run
+ * of trails sharing texture, blend and depth state. Nothing is built, uploaded or bound while no trail is resident.
+ *
+ * <p>Life cycle: a natural end or a release lets the history fade out over its lifetime (emission stops); a cut
+ * ({@code end_effect}, live-list reconciliation) clears it unless the trail asks for {@link Trail.StopMode#FADE};
+ * a level change, logout or the trails option clears everything; a resource reload releases the buffer and the
+ * texture cache. History is world space, sampled after the entities are rendered, so rig sockets use this frame's
+ * captured pose.
+ */
+final class TrailFrame {
+    /** Position 12, UV 8, color 4, normal 3 + 1 padding = {@link TrailBudget#VERTEX_BYTES}. */
+    static final VertexFormat FORMAT = VertexFormat.builder().add("Position", VertexFormatElement.POSITION)
+        .add("UV0", VertexFormatElement.UV0).add("Color", VertexFormatElement.COLOR)
+        .add("Normal", VertexFormatElement.NORMAL).padding(1).build();
+    static final String DEFAULT_TEXTURE = "calamidade_awakening:textures/trail/soft.png";
+    /** Most motion-function sub-steps per frame (exact procedural motion at low frame rates). */
+    static final int MAX_SUBSTEPS = 8;
+    /** Ended instances whose histories still fade (orphans) are bounded. */
+    static final int MAX_ORPHANS = 128;
+
+    private final StageScene scene;
+    private final TrailMesher mesher = new TrailMesher();
+    private final TrailBudget budget = new TrailBudget();
+    private final TrailTextures textures = new TrailTextures();
+    private final Map<Long, Instance> live = new HashMap<>();
+    private ShaderInstance shader;
+    private ByteBufferBuilder bytes;
+    private VertexBuffer buffer;
+    private long bufferBytes;
+    private ClientLevel level;
+    private boolean disabled;
+    private final double[] tmp = new double[3], box = new double[6];
+    private final List<Drawable> drawables = new ArrayList<>();
+    private final List<TrailBudget.Request> requests = new ArrayList<>();
+    private final TrailMesher.Style style = new TrailMesher.Style();
+
+    /** F7 counters of the last frame. */
+    final Stats stats = new Stats();
+
+    static final class Stats {
+        int resident, rendered, culled, simplified, rejected, ended, samples, segments, vertices, draws, textures,
+            orphans, uploads, cut, cleared;
+        long bufferBytes;
+        double prepareMs;
+        String limits = "";
+        int endedTotal, rejectedTotal, uploadsTotal;
+    }
+
+    /** One trail of one instance. */
+    private static final class Emitter {
+        final Trail trail;
+        final int index;
+        final TrailHistory history;
+        final double[] xs, ys, zs, ages;
+        int pathCount;
+        boolean emitting;
+        double lastTime = Double.NaN, lastLocal, lastBaseX, lastBaseY, lastBaseZ;
+        Trail.State state;
+        Emitter(Trail trail, int index) {
+            this.trail = trail;
+            this.index = index;
+            history = trail.history() ? new TrailHistory(trail.maxSamples()) : null;
+            int n = trail.history() ? 0 : trail.segments() + 1;
+            xs = new double[n]; ys = new double[n]; zs = new double[n]; ages = new double[n];
+        }
+        boolean empty() { return history != null ? history.empty() : pathCount < 2; }
+    }
+
+    /** The trails of one instance; {@code ended} once the instance left the scene (histories fade). */
+    private static final class Instance {
+        final long order;
+        final VisualKind kind;
+        final Emitter[] emitters;
+        boolean ended;
+        double range;
+        Basis basis;
+        Instance(long order, VisualKind kind) {
+            this.order = order;
+            this.kind = kind;
+            var list = kind.trails();
+            emitters = new Emitter[list.size()];
+            for (int i = 0; i < emitters.length; i++) emitters[i] = new Emitter(list.get(i), i);
+            range = kind.range;
+        }
+    }
+
+    /** A trail competing for this frame. */
+    private record Drawable(Instance instance, Emitter emitter, double distance, int key) {}
+
+    TrailFrame(StageScene scene) { this.scene = scene; }
+
+    void shader(ShaderInstance value) { shader = value; }
+
+    /** Clears every trail at once (level change, logout, option off). */
+    void clear() {
+        live.clear();
+        budget.reset();
+    }
+
+    /** Releases GPU buffers and the texture cache (resource reload, logout); trails keep their history. */
+    void release() {
+        if (buffer != null) buffer.close();
+        buffer = null;
+        if (bytes != null) bytes.close();
+        bytes = null;
+        bufferBytes = 0;
+        textures.clear();
+    }
+
+    /** A cut of an instance ({@code end_effect} or reconciliation): CLEAR trails go at once, FADE ones decay. */
+    void stopped(long order) {
+        Instance inst = live.get(order);
+        if (inst == null) return;
+        boolean keep = false;
+        for (Emitter e : inst.emitters) {
+            if (e.trail.stopMode() == Trail.StopMode.FADE && e.history != null) {
+                e.history.interrupt();
+                keep = true;
+            } else if (e.history != null) e.history.clear();
+            else e.pathCount = 0;
+        }
+        stats.cleared++;
+        if (keep) inst.ended = true; else live.remove(order);
+    }
+
+    /** Resident trails (instances with at least one non-empty emitter); tests and F7. */
+    int resident() { return live.size(); }
+
+    /** Samples, culls, budgets, builds and draws the trails of this frame. */
+    private double now;
+
+    void render(RenderLevelStageEvent event, float partial, dev.calamidade_awakening.api.FrameLimits frameLimits) {
+        long started = System.nanoTime();
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel current = mc.level;
+        resetStats();
+        if (current != level) {
+            level = current;
+            clear();
+        }
+        if (!ClientConfig.trails()) {
+            if (!disabled) { clear(); disabled = true; }
+            return;
+        }
+        disabled = false;
+        if (current == null) return;
+        now = current.getGameTime() + partial;
+        update(current, partial);
+        if (live.isEmpty()) {
+            stats.prepareMs = 0;
+            return;
+        }
+        Vec3 cam = event.getCamera().getPosition();
+        collect(event.getFrustum(), cam);
+        var limits = limits(frameLimits);
+        stats.limits = limits.name() + " " + limits.trails() + "/" + limits.segments() + "/" + limits.draws();
+        int drawn = build(cam, limits);
+        stats.prepareMs = (System.nanoTime() - started) / 1e6;
+        budget.measured(stats.prepareMs, limits);
+        if (drawn > 0) draw(event);
+    }
+
+    private void resetStats() {
+        var s = stats;
+        s.resident = s.rendered = s.culled = s.simplified = s.rejected = s.ended = s.samples = s.segments = s.vertices
+            = s.draws = s.textures = s.orphans = s.uploads = s.cut = 0;
+    }
+
+    /** Trail limits of the profile in use, scaled by the client option. */
+    static TrailBudget.Limits limits(dev.calamidade_awakening.api.FrameLimits limits) {
+        if (limits.test()) return TrailBudget.Limits.unlimited();
+        QualityProfile profile = QualityProfile.BALANCED;
+        for (var p : QualityProfile.values()) if (p.name().equals(limits.name())) profile = p;
+        return TrailBudget.Limits.of(profile).scaled(ClientConfig.trailDetail());
+    }
+
+    /** Samples every resident instance with trails; ended instances only decay. */
+    private void update(ClientLevel current, float partial) {
+        double now = current.getGameTime() + partial;
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        for (StageEvent event : scene.events()) {
+            VisualKind kind = VisualKind.byId(event.visual());
+            if (kind == null || kind.trails().isEmpty()) continue;
+            seen.add(event.order());
+            Instance inst = live.computeIfAbsent(event.order(), o -> new Instance(o, kind));
+            inst.ended = false;
+            sample(inst, event, now, partial);
+        }
+        int orphans = 0;
+        for (Iterator<Instance> it = live.values().iterator(); it.hasNext(); ) {
+            Instance inst = it.next();
+            if (!seen.contains(inst.order)) {
+                if (!inst.ended) { inst.ended = true; stats.ended++; stats.endedTotal++; }
+                boolean any = false;
+                for (Emitter e : inst.emitters) {
+                    if (e.history == null) { e.pathCount = 0; continue; }
+                    if (e.emitting) { e.history.interrupt(); e.emitting = false; }
+                    e.history.expire(now, e.trail.lifetime());
+                    if (!e.history.empty()) any = true;
+                }
+                if (!any) { it.remove(); continue; }
+                orphans++;
+            }
+            for (Emitter e : inst.emitters) if (e.history != null) stats.samples += e.history.count();
+        }
+        // Orphans are bounded: the oldest ended instances go first.
+        if (orphans > MAX_ORPHANS) {
+            int drop = orphans - MAX_ORPHANS;
+            for (Iterator<Instance> it = live.values().iterator(); it.hasNext() && drop > 0; ) {
+                if (it.next().ended) { it.remove(); drop--; }
+            }
+        }
+        stats.orphans = Math.min(orphans, MAX_ORPHANS);
+        stats.resident = live.size();
+    }
+
+    private void sample(Instance inst, StageEvent event, double now, float partial) {
+        double realAge = now - event.tick();
+        double local = scene.localAge(event, realAge);
+        Timeline.Sampler sampler = inst.kind.clock().at(local);
+        Vec3 center = scene.origin(event, partial);
+        Basis basis = scene.basis(event, partial);
+        inst.basis = basis;
+        for (Emitter e : inst.emitters) {
+            Trail tr = e.trail;
+            Trail.State st = tr.sample(sampler);
+            e.state = st;
+            // clearAt: the local age crossed the marker since the last frame.
+            if (tr.clearMarker() != null && !Double.isNaN(e.lastTime)) {
+                int tick = inst.kind.timeline().tick(tr.clearMarker());
+                if (e.lastLocal < tick && local >= tick) {
+                    if (e.history != null) e.history.clear();
+                    stats.cut++;
+                }
+            }
+            if (e.history == null) {
+                path(e, event, center, basis, sampler, st, partial);
+                e.lastTime = now; e.lastLocal = local;
+                continue;
+            }
+            boolean emit = st.emit() && center != null;
+            if (!emit) {
+                if (e.emitting) e.history.interrupt();
+                e.emitting = false;
+            } else if (tr.kind() == Trail.Kind.SWEEP) {
+                Vec3 a = scene.point(event, center, basis, tr.head(), partial);
+                Vec3 b = scene.point(event, center, basis, tr.tip(), partial);
+                if (a == null || b == null) { e.history.interrupt(); e.emitting = false; }
+                else {
+                    sweep(e, a, b, basis, now, local, inst.kind, rules(tr, basis));
+                    e.emitting = true;
+                }
+            } else {
+                Vec3 base = scene.point(event, center, basis, tr.head(), partial);
+                if (base == null) { e.history.interrupt(); e.emitting = false; }
+                else {
+                    base = base.add(StageScene.turn(basis, st.offsetX(), st.offsetY(), st.offsetZ()));
+                    motion(e, base, basis, now, local, inst.kind, rules(tr, basis));
+                    e.emitting = true;
+                }
+            }
+            e.history.expire(now, tr.lifetime());
+            e.lastTime = now; e.lastLocal = local;
+        }
+    }
+
+    /** Motion head: with a motion function, exact sub-steps between the last frame and now. */
+    private void motion(Emitter e, Vec3 base, Basis basis, double now, double local, VisualKind kind, TrailHistory.Rules rules) {
+        Trail.Motion fn = e.trail.motionFunction();
+        if (fn == null) {
+            e.history.offer(now, base.x, base.y, base.z, 0, 0, 0, rules);
+            return;
+        }
+        int steps = 1;
+        boolean continuous = e.emitting && !Double.isNaN(e.lastTime) && now > e.lastTime && local >= e.lastLocal;
+        if (continuous) steps = (int) Math.clamp(Math.ceil((now - e.lastTime) / .25), 1, MAX_SUBSTEPS);
+        for (int k = 1; k <= steps; k++) {
+            double f = k / (double) steps;
+            double t = continuous ? e.lastTime + (now - e.lastTime) * f : now;
+            double l = continuous ? e.lastLocal + (local - e.lastLocal) * f : local;
+            double bx = continuous ? e.lastBaseX + (base.x - e.lastBaseX) * f : base.x;
+            double by = continuous ? e.lastBaseY + (base.y - e.lastBaseY) * f : base.y;
+            double bz = continuous ? e.lastBaseZ + (base.z - e.lastBaseZ) * f : base.z;
+            tmp[0] = tmp[1] = tmp[2] = 0;
+            fn.offset(kind.clock().at(l), tmp);
+            Vec3 o = StageScene.turn(basis, tmp[0], tmp[1], tmp[2]);
+            e.history.offer(t, bx + o.x, by + o.y, bz + o.z, 0, 0, 0, rules);
+        }
+        e.lastBaseX = base.x; e.lastBaseY = base.y; e.lastBaseZ = base.z;
+    }
+
+    /** Sweep: the two points, plus procedural base and tip offsets at exact sub-steps when the trail has them. */
+    private void sweep(Emitter e, Vec3 a, Vec3 b, Basis basis, double now, double local, VisualKind kind, TrailHistory.Rules rules) {
+        Trail.Motion fa = e.trail.motionFunction(), fb = e.trail.tipMotionFunction();
+        if (fa == null && fb == null) {
+            e.history.offer(now, a.x, a.y, a.z, b.x, b.y, b.z, rules);
+            return;
+        }
+        int steps = 1;
+        boolean continuous = e.emitting && !Double.isNaN(e.lastTime) && now > e.lastTime && local >= e.lastLocal;
+        if (continuous) steps = (int) Math.clamp(Math.ceil((now - e.lastTime) / .25), 1, MAX_SUBSTEPS);
+        for (int k = 1; k <= steps; k++) {
+            double f = k / (double) steps;
+            double t = continuous ? e.lastTime + (now - e.lastTime) * f : now;
+            double l = continuous ? e.lastLocal + (local - e.lastLocal) * f : local;
+            var sampler = kind.clock().at(l);
+            double ax = a.x, ay = a.y, az = a.z, bx = b.x, by = b.y, bz = b.z;
+            if (fa != null) {
+                tmp[0] = tmp[1] = tmp[2] = 0;
+                fa.offset(sampler, tmp);
+                Vec3 o = StageScene.turn(basis, tmp[0], tmp[1], tmp[2]);
+                ax += o.x; ay += o.y; az += o.z;
+            }
+            if (fb != null) {
+                tmp[0] = tmp[1] = tmp[2] = 0;
+                fb.offset(sampler, tmp);
+                Vec3 o = StageScene.turn(basis, tmp[0], tmp[1], tmp[2]);
+                bx += o.x; by += o.y; bz += o.z;
+            }
+            e.history.offer(t, ax, ay, az, bx, by, bz, rules);
+        }
+    }
+
+    /** Procedural ribbon: evaluates the visible span of the path into world points, tail first. */
+    private void path(Emitter e, StageEvent event, Vec3 center, Basis basis, Timeline.Sampler sampler, Trail.State st, float partial) {
+        e.pathCount = 0;
+        Trail tr = e.trail;
+        if (center == null || !st.visible()) return;
+        double head = st.head(), length = st.length();
+        if (length <= 1e-4) return;
+        double s0 = Math.max(0, head - length), s1 = Math.min(1, head);
+        if (s1 - s0 <= 1e-4) return;
+        int segs = Math.max(2, (int) Math.ceil(tr.segments() * (s1 - s0)));
+        Vec3 origin;
+        double[] cx = null, cy = null, cz = null;
+        if (tr.path() != null) {
+            origin = scene.point(event, center, basis, tr.head(), partial);
+            if (origin == null) return;
+        } else {
+            int m = tr.pointCount();
+            cx = new double[m]; cy = new double[m]; cz = new double[m];
+            for (int i = 0; i < m; i++) {
+                Vec3 p = scene.point(event, center, basis, tr.point(i), partial);
+                if (p == null) return;
+                cx[i] = p.x; cy[i] = p.y; cz[i] = p.z;
+            }
+            origin = Vec3.ZERO;
+        }
+        for (int i = 0; i <= segs; i++) {
+            double s = s0 + (s1 - s0) * i / segs;
+            if (tr.path() != null) {
+                tmp[0] = tmp[1] = tmp[2] = 0;
+                tr.path().point(s, sampler, tmp);
+                Vec3 w = StageScene.turn(basis, tmp[0], tmp[1], tmp[2]);
+                e.xs[i] = origin.x + w.x; e.ys[i] = origin.y + w.y; e.zs[i] = origin.z + w.z;
+            } else {
+                TrailMesher.curvePoint(cx, cy, cz, cx.length, s, tmp);
+                e.xs[i] = tmp[0]; e.ys[i] = tmp[1]; e.zs[i] = tmp[2];
+            }
+            e.ages[i] = Math.clamp((head - s) / length, 0, 1);
+        }
+        e.pathCount = segs + 1;
+    }
+
+    private static TrailHistory.Rules rules(Trail t, Basis basis) {
+        boolean sweep = t.kind() == Trail.Kind.SWEEP;
+        Vec3 axis = StageScene.turn(basis, t.axisX(), t.axisY(), t.axisZ());
+        return new TrailHistory.Rules(t.minDistance(), t.interval(), Math.toRadians(t.adaptiveAngle()), t.breakDistance(),
+            t.breakSpeed(), sweep, !sweep && t.facing() == Trail.Facing.TRANSPORT, axis.x, axis.y, axis.z);
+    }
+
+    /** Culls every non-empty trail by its full bounds and range; fills the budget requests. */
+    private void collect(Frustum frustum, Vec3 cam) {
+        drawables.clear();
+        requests.clear();
+        int key = 0;
+        for (Instance inst : live.values()) {
+            for (Emitter e : inst.emitters) {
+                if (e.empty() || e.state == null || !e.state.visible()) continue;
+                int points;
+                if (e.history != null) {
+                    e.history.bounds(e.trail.kind() == Trail.Kind.SWEEP, box);
+                    points = e.history.count();
+                } else {
+                    box[0] = box[1] = box[2] = Double.POSITIVE_INFINITY;
+                    box[3] = box[4] = box[5] = Double.NEGATIVE_INFINITY;
+                    for (int i = 0; i < e.pathCount; i++) {
+                        box[0] = Math.min(box[0], e.xs[i]); box[1] = Math.min(box[1], e.ys[i]); box[2] = Math.min(box[2], e.zs[i]);
+                        box[3] = Math.max(box[3], e.xs[i]); box[4] = Math.max(box[4], e.ys[i]); box[5] = Math.max(box[5], e.zs[i]);
+                    }
+                    points = e.pathCount;
+                }
+                double pad = e.trail.kind() == Trail.Kind.SWEEP ? .25
+                    : e.trail.width() * Math.max(1, e.trail.widthCurve().max()) * Math.max(1, e.state.width()) * .5 + .1;
+                AABB bounds = new AABB(box[0] - pad, box[1] - pad, box[2] - pad, box[3] + pad, box[4] + pad, box[5] + pad);
+                double dx = Math.max(0, Math.max(bounds.minX - cam.x, cam.x - bounds.maxX));
+                double dy = Math.max(0, Math.max(bounds.minY - cam.y, cam.y - bounds.maxY));
+                double dz = Math.max(0, Math.max(bounds.minZ - cam.z, cam.z - bounds.maxZ));
+                double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                if (distance > inst.range || (frustum != null && !frustum.isVisible(bounds))) { stats.culled++; continue; }
+                int sub = e.history != null ? e.trail.smoothing() : 0;
+                int estimate = Math.max(1, (int) Math.ceil((points - 1) * (1 + sub * .35)));
+                int priority = TrailBudget.priority(e.trail.priority().ordinal(), inst.kind.hero());
+                drawables.add(new Drawable(inst, e, distance, key));
+                requests.add(new TrailBudget.Request(inst.order * 8 + e.index, priority, distance, estimate));
+                key++;
+            }
+        }
+    }
+
+    // Draw runs of this frame.
+    private int runs;
+    private final int[] runFirst = new int[TrailBudget.MAX_DRAWS], runQuads = new int[TrailBudget.MAX_DRAWS];
+    private final Trail.Blend[] runBlend = new Trail.Blend[TrailBudget.MAX_DRAWS];
+    private final boolean[] runDepth = new boolean[TrailBudget.MAX_DRAWS], runPixel = new boolean[TrailBudget.MAX_DRAWS];
+    private final int[] runTexture = new int[TrailBudget.MAX_DRAWS];
+    private final net.minecraft.client.renderer.texture.AbstractTexture[] runTex =
+        new net.minecraft.client.renderer.texture.AbstractTexture[TrailBudget.MAX_DRAWS];
+
+    /** Budget, ordering, geometry and upload. Returns the trails drawn. */
+    private int build(Vec3 cam, TrailBudget.Limits limits) {
+        runs = 0;
+        if (drawables.isEmpty() || shader == null) return 0;
+        var plan = budget.allocate(requests, limits);
+        stats.simplified = plan.simplified();
+        stats.rejected = plan.rejected();
+        stats.rejectedTotal += plan.rejected();
+        record Item(Drawable d, int level, String texture, int order) {}
+        List<Item> items = new ArrayList<>();
+        for (int i = 0; i < drawables.size(); i++) {
+            if (plan.levels()[i] < 0) continue;
+            Drawable d = drawables.get(i);
+            String tex = d.emitter().trail.texture() == null ? DEFAULT_TEXTURE : d.emitter().trail.texture();
+            items.add(new Item(d, plan.levels()[i], tex, d.emitter().trail.blend() == Trail.Blend.ADDITIVE ? 1 : 0));
+        }
+        // Covering blends first, then additive; grouped by state to share draw calls; far to near inside a group.
+        items.sort(java.util.Comparator.<Item>comparingInt(Item::order)
+            .thenComparing(it -> it.d().emitter().trail.throughWalls())
+            .thenComparing(it -> it.d().emitter().trail.blend())
+            .thenComparing(Item::texture)
+            .thenComparing(it -> it.d().emitter().trail.pixelated())
+            .thenComparing(java.util.Comparator.comparingDouble((Item it) -> it.d().distance()).reversed()));
+        // Draw-call cap: trails of states beyond it are rejected (counted), lowest groups last.
+        if (bytes == null) bytes = new ByteBufferBuilder(Math.max(64 * 1024, (int) Math.min(limits.bufferBytes(), 8L << 20)));
+        BufferBuilder builder = new BufferBuilder(bytes, VertexFormat.Mode.QUADS, FORMAT);
+        Sink sink = new Sink(builder);
+        int remaining = limits.segments();
+        int quads = 0, drawn = 0;
+        java.util.Set<String> used = new java.util.HashSet<>();
+        for (Item it : items) {
+            Trail tr = it.d().emitter().trail;
+            boolean depth = !tr.throughWalls();
+            boolean newRun = runs == 0 || runBlend[runs - 1] != tr.blend() || runDepth[runs - 1] != depth
+                || runPixel[runs - 1] != tr.pixelated() || !it.texture().equals(textures.name(runTexture[runs - 1]));
+            if (newRun && runs >= limits.draws()) { stats.rejected++; stats.rejectedTotal++; continue; }
+            if (remaining <= 0) { stats.rejected++; stats.rejectedTotal++; continue; }
+            int segs = mesh(it.d(), it.level(), cam, limits, remaining, sink);
+            if (segs <= 0) continue;
+            if (newRun) {
+                runFirst[runs] = quads;
+                runQuads[runs] = 0;
+                runBlend[runs] = tr.blend();
+                runDepth[runs] = depth;
+                runPixel[runs] = tr.pixelated();
+                runTexture[runs] = textures.index(it.texture());
+                runs++;
+            }
+            runQuads[runs - 1] += segs;
+            quads += segs;
+            remaining -= segs;
+            drawn++;
+            used.add(it.texture());
+        }
+        MeshData mesh = builder.build();
+        if (mesh == null || quads == 0) {
+            if (mesh != null) mesh.close();
+            runs = 0;
+            return 0;
+        }
+        for (int r = 0; r < runs; r++) runTex[r] = textures.resolve(textures.name(runTexture[r]), DEFAULT_TEXTURE);
+        if (buffer == null) buffer = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
+        buffer.bind();
+        buffer.upload(mesh);
+        VertexBuffer.unbind();
+        bufferBytes = Math.max(bufferBytes, (long) quads * 4 * TrailBudget.VERTEX_BYTES);
+        stats.uploads = 1;
+        stats.uploadsTotal++;
+        stats.rendered = drawn;
+        stats.segments = quads;
+        stats.vertices = quads * 4;
+        stats.textures = used.size();
+        stats.bufferBytes = bufferBytes;
+        return drawn;
+    }
+
+    /** Geometry of one trail at its budget level. */
+    private int mesh(Drawable d, int level, Vec3 cam, TrailBudget.Limits limits, int remaining, Sink sink) {
+        Emitter e = d.emitter();
+        Trail tr = e.trail;
+        var s = style;
+        s.trail = tr;
+        s.state = e.state;
+        s.now = now;
+        s.camX = cam.x; s.camY = cam.y; s.camZ = cam.z;
+        Basis basis = d.instance().basis;
+        Vec3 axis = basis == null ? new Vec3(tr.axisX(), tr.axisY(), tr.axisZ()) : StageScene.turn(basis, tr.axisX(), tr.axisY(), tr.axisZ());
+        s.axisX = axis.x; s.axisY = axis.y; s.axisZ = axis.z;
+        s.subdivisions = TrailBudget.subdivisions(limits, level, tr.smoothing());
+        s.simplify = TrailBudget.simplify(limits, level);
+        s.maxSkip = TrailBudget.maxSkip(level);
+        s.segmentLimit = remaining;
+        if (e.history != null) return mesher.history(e.history, s, sink);
+        if (level >= 2 && e.pathCount > 8) {
+            // Paths at high levels: every other point (ends kept).
+            int w = 0;
+            for (int i = 0; i < e.pathCount; i++) if (i % 2 == 0 || i == e.pathCount - 1) {
+                e.xs[w] = e.xs[i]; e.ys[w] = e.ys[i]; e.zs[w] = e.zs[i]; e.ages[w] = e.ages[i]; w++;
+            }
+            e.pathCount = w;
+        }
+        return mesher.path(e.xs, e.ys, e.zs, e.ages, e.pathCount, s, sink);
+    }
+
+
+    /** Writes mesher vertices into the buffer. */
+    private static final class Sink implements TrailMesher.Sink {
+        final BufferBuilder b;
+        Sink(BufferBuilder b) { this.b = b; }
+        @Override public void vertex(float x, float y, float z, float u, float v, int argb, float across, float softness, float glow) {
+            b.addVertex(x, y, z).setUv(u, v).setColor(argb).setNormal(across, softness, glow);
+        }
+    }
+
+    /** One call per run; GL state restored afterwards. */
+    private void draw(RenderLevelStageEvent event) {
+        if (runs == 0 || buffer == null || shader == null) return;
+        Matrix4f modelView = event.getModelViewMatrix(), projection = event.getProjectionMatrix();
+        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND), cull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+        boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST), depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+        int srcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB), dstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
+        int srcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA), dstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
+        ShaderInstance previous = RenderSystem.getShader();
+        VertexFormat.IndexType type = RenderSystem.getSequentialBuffer(VertexFormat.Mode.QUADS).type();
+        int calls = 0;
+        try {
+            buffer.bind();
+            RenderSystem.depthMask(false);
+            RenderSystem.disableCull();
+            RenderSystem.enableBlend();
+            for (int r = 0; r < runs; r++) {
+                var tex = runTex[r];
+                tex.setFilter(!runPixel[r], false);
+                shader.setDefaultUniforms(VertexFormat.Mode.QUADS, modelView, projection, Minecraft.getInstance().getWindow());
+                shader.setSampler("Sampler0", tex.getId());
+                shader.safeGetUniform("CaBlend").set(switch (runBlend[r]) { case ALPHA -> 0f; case ADDITIVE -> 1f; case PREMULTIPLIED -> 2f; });
+                shader.apply();
+                if (runDepth[r]) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
+                switch (runBlend[r]) {
+                    case ALPHA -> RenderSystem.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ZERO, GL11.GL_ONE);
+                    case ADDITIVE -> RenderSystem.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO, GL11.GL_ONE);
+                    case PREMULTIPLIED -> RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ZERO, GL11.GL_ONE);
+                }
+                GL11.glDrawElements(GL11.GL_TRIANGLES, runQuads[r] * 6, type.asGLType, (long) runFirst[r] * 6 * type.bytes);
+                shader.clear();
+                calls++;
+            }
+        } finally {
+            VertexBuffer.unbind();
+            RenderSystem.setShader(() -> previous);
+            RenderSystem.blendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
+            RenderSystem.depthMask(depthMask);
+            if (depth) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
+            if (cull) RenderSystem.enableCull(); else RenderSystem.disableCull();
+            if (blend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
+        }
+        stats.draws = calls;
+    }
+}

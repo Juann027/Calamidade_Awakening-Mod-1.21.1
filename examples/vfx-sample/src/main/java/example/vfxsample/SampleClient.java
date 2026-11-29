@@ -19,6 +19,8 @@ public final class SampleClient {
     /** 1.10.0 — a camada do golem que informa a pose dos olhos do Sentinela (Rig Anchors). */
     @SubscribeEvent public static void layers(net.neoforged.neoforge.client.event.EntityRenderersEvent.AddLayers e) {
         example.vfxsample.receitas.SentinelaEclipse.Client.layers(e);
+        // 1.15.0 — Trail Laboratory: blade sockets captured from the armor stand's arm.
+        example.vfxsample.trails.TrailLab.Client.layers(e);
     }
 
     @SubscribeEvent public static void setup(FMLClientSetupEvent e) {

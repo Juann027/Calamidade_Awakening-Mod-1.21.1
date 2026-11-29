@@ -147,6 +147,15 @@ public final class StageScene {
         return counts;
     }
 
+    /**
+     * 0.16.0: interpolated center of an instance (follows its anchor), or null while the anchor is not loaded. Used by
+     * the trail lane, which samples every resident instance with trails, drawn or not.
+     */
+    public Vec3 origin(StageEvent event, float partial) { return center(event, partial); }
+
+    /** 0.16.0: the client level the scene belongs to (null before the first one). */
+    public ClientLevel level() { return level; }
+
     private Vec3 center(StageEvent event, float partial) {
         if (event.entityId() < 0) return event.center();
         var entity = level.getEntity(event.entityId());
