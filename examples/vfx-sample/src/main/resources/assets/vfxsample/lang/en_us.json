@@ -101,6 +101,10 @@
   "command.vfxsample.emission.example_beam": "emission example 2: EmissiveBeam (docs/EMISSION-0.16.1.md)",
   "command.vfxsample.emission.example_cookie": "emission example 3: NeonCookie (docs/EMISSION-0.16.1.md)",
   "command.vfxsample.emission.list": "emission demos: %s; example trail|beam|cookie; stress <count>; stop",
+  "command.vfxsample.celestial.list": "celestial demos: %s; example sun|boss; stop; reset",
+  "command.vfxsample.celestial.started": "celestial %s",
+  "command.vfxsample.celestial.stopped": "celestial lab: %s demos released (fading back to vanilla)",
+  "command.vfxsample.celestial.reset": "celestial lab: %s demos ended",
   "command.vfxsample.emission.stopped": "emission lab: %s instances stopped",
   "command.vfxsample.emission.stress": "emission stress: %s instances, %s emissive trails with bloom; F7 page 4 shows the trail and glow counters"
 }

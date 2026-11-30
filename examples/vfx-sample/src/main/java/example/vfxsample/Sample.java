@@ -138,6 +138,8 @@ public final class Sample {
         example.vfxsample.trails.TrailLab.register();
         // 1.15.1 (engine 0.16.1): Emission Laboratory.
         example.vfxsample.emission.EmissionLab.register();
+        // 1.15.2 — Celestial Laboratory (engine 0.16.1).
+        example.vfxsample.celestial.CelestialLab.register();
         NeoForge.EVENT_BUS.addListener(example.vfxsample.trails.TrailLab::tick);
 
         NeoForge.EVENT_BUS.addListener(this::commands);
@@ -171,6 +173,7 @@ public final class Sample {
         // 1.15.0 — Trail Laboratory.
         root.then(example.vfxsample.trails.TrailLab.command());
         root.then(example.vfxsample.emission.EmissionLab.command());
+        root.then(example.vfxsample.celestial.CelestialLab.command());
         // 1.10.0 — Boss API demo boss.
         Cmd.then(root, example.vfxsample.receitas.SentinelaEclipse.comando(), "chefe");
         event.getDispatcher().register(root);
@@ -241,6 +244,7 @@ public final class Sample {
             example.vfxsample.receitas.Receitas.parar(player.getUUID());
             example.vfxsample.trails.TrailLab.stop(player.getUUID());
             example.vfxsample.emission.EmissionLab.stop(player.getUUID());
+            example.vfxsample.celestial.CelestialLab.stop(player.getUUID());
         }
     }
     private void shutdown(ServerStoppedEvent event) {
@@ -249,5 +253,6 @@ public final class Sample {
         example.vfxsample.receitas.Receitas.limpar();
         example.vfxsample.trails.TrailLab.clear();
         example.vfxsample.emission.EmissionLab.clear();
+        example.vfxsample.celestial.CelestialLab.clear();
     }
 }

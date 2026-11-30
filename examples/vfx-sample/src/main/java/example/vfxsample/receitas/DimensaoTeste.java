@@ -47,6 +47,9 @@ public final class DimensaoTeste {
                 .exposure(.7f).stars(1).build())
             .vanillaSky(false)
             .build())
+        // VFX Sample 1.15.2 (engine 0.16.1): dimension-specific sun and moon (Celestial), with and without the vanilla sky.
+        .state("celestial", example.vfxsample.celestial.examples.ProfileBodies.CELESTIAL)
+        .state("celestial_void", example.vfxsample.celestial.examples.ProfileBodies.CELESTIAL_VOID)
         .initial("calmo")
         .build();
 
