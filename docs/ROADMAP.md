@@ -2,7 +2,7 @@
 
 ## Current experimental priority
 
-**0.16.3 Impact & Distortion / VFX Sample 1.16.0.** Reach Shooting Star-class expressive capability through additive native APIs, coherent composition and opt-in costs. Repair existing screen effects first, then expose configurable impact grades and depth-aware distortion. See [IMPACT-0.16.3.md](IMPACT-0.16.3.md). Physical in-game artistic acceptance and performance capture remain pending. Subsequent work should prioritize reusable advanced beams, materials and particles according to visual capability gaps, with selective quality scaling and backwards compatibility. The existing 0.16.2 celestial motion hotfix remains part of this branch.
+**0.16.3 Impact & Distortion / VFX Sample 1.16.0.** Reach Shooting Star-class expressive capability through additive native APIs, coherent composition and opt-in costs. Repair existing screen effects first, then expose configurable impact grades and depth-aware distortion. See [IMPACT-0.16.3.md](IMPACT-0.16.3.md). Integrated and rebuilt with Gradle on top of the 0.16.2 celestial motion hotfix; shader probes and the in-game Impact Laboratory test (`testImpactGame`) pass under software rendering. Physical GPU artistic acceptance and performance capture remain pending. Subsequent work should prioritize reusable advanced beams, materials and particles according to visual capability gaps, with selective quality scaling and backwards compatibility. The existing 0.16.2 celestial motion hotfix remains part of this branch.
 
 ## Published versions
 

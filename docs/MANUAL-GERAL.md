@@ -3207,13 +3207,23 @@ Repeat the hero and stress tests with LOW, BALANCED and AUTO; switch screen inte
 
 ### Validation record
 
-The original Rimu fallback and new shaders are exercised by ImpactShaderCheck in a hidden OpenGL 640×360 context using deterministic color and depth textures. ImpactDistortionCheck tests bounds, timeline weights and immutability. Run the focused tasks with Java 21 (checkBudget and testImpactShaders; the latter requires an OpenGL context and LWJGL native libraries). The manual javac build uses the cached pinned NeoForge merged artifact and RimuLib dependencies because the Gradle daemon could not open its local loopback connection in this environment. Minecraft client integration, shaderpacks, in-game visual approval, cancellation under a running server, and end-to-end frame timings remain to be verified in game.
+The original Rimu fallback and new shaders are exercised by ImpactShaderCheck in a hidden OpenGL 640×360 context using deterministic color and depth textures. ImpactDistortionCheck tests bounds, timeline weights and immutability. Run the focused tasks with Java 21 (checkBudget and testImpactShaders; the latter requires an OpenGL context and LWJGL native libraries). The original delivery was compiled with javac because Gradle was unavailable to its author; the integration below rebuilt everything with the official Gradle pipeline.
 
 #### Measured synthetic cost
 
 RTX 4060, 640×360 hidden desktop OpenGL context, wall time per draw including synchronization (not a Minecraft frame benchmark). The same deterministic input and harness measured the fallback copy at 0.244 ms, inactive compositor at 0.122 ms, two native impact grades at 0.313 ms and eight overlapping native distortions at 0.347 ms. The small differences between copy and inactive composite are within measurement noise; no in-game FPS improvement is inferred.
 
 All 19 probes passed, including original fallback behavior, inactive identity, repaired requests, history, moving region, sphere and segment foreground rejection, overlapping palettes and eight overlapping distortions. The compiled ImpactLab common registration succeeded. API compatibility against the exact preceding 0.16.2 JAR passed (193 classes and 2,449 members retained); generated API reference succeeded.
+
+#### Integration validation (Gradle, in game)
+
+The external implementation was applied unchanged on `0bf6e97` (0.16.2 hotfix B; celestial orbits and anchoring kept) and rebuilt with the official pipeline. The engine sources are exactly the delivered ones; the corrections were in the test tooling only:
+
+- `testImpactShaders` did not start: the test runtime classpath lacked the LWJGL native libraries. The task now adds the host's `lwjgl`, `lwjgl-glfw` and `lwjgl-opengl` natives (3.3.3). All 19 probes pass on llvmpipe (`xvfb-run -a ./gradlew testImpactShaders`).
+- New in-game test `testImpactGame` (`ImpactScript`, one client launch with the VFX Sample): 27 checks pass. Idle: no native entry and no post pass. Compositor: every interval changes the image against the baseline (bloom, flash, desaturation, contrast, aberration, zoom blur, vignette, grain, shake, combined; afterimage is informational on a static camera). Anime: the 3-tick cut admits a grade and changes the image (mean difference 0.29), with nothing between cuts. Shockwave: one admitted distortion, visible displacement on a bookshelf wall behind it, nothing left after `stop`. Occlusion: a concrete wall in front of the shell is not displaced (difference 0.0000) while the hidden distortion is still admitted. HERO: charge vortex, timed impact cuts, then shockwave and heat column together; nothing left after the natural end. Stress: 8 distortions at HIGH; at most 4 at LOW (the LOW effect cap draws 3 instances). Motion off disables distortion.
+- llvmpipe frame times (trend only): idle about 36–42 ms, 8 overlapping shockwaves about 95 ms. The HERO scene renders under one frame per tick in software, so the script polls each rendered frame inside a timed window instead of probing one tick.
+
+Pending: physical GPU cost and artistic approval, shaderpacks, two clients on a dedicated server.
 
 <a id="cap16"></a>
 
@@ -7172,7 +7182,7 @@ O cliente usou Mesa llvmpipe com OpenGL 4.5. O teste cobriu um jogador em servid
 
 ### Current experimental priority
 
-**0.16.3 Impact & Distortion / VFX Sample 1.16.0.** Reach Shooting Star-class expressive capability through additive native APIs, coherent composition and opt-in costs. Repair existing screen effects first, then expose configurable impact grades and depth-aware distortion. See [IMPACT-0.16.3.md](IMPACT-0.16.3.md). Physical in-game artistic acceptance and performance capture remain pending. Subsequent work should prioritize reusable advanced beams, materials and particles according to visual capability gaps, with selective quality scaling and backwards compatibility. The existing 0.16.2 celestial motion hotfix remains part of this branch.
+**0.16.3 Impact & Distortion / VFX Sample 1.16.0.** Reach Shooting Star-class expressive capability through additive native APIs, coherent composition and opt-in costs. Repair existing screen effects first, then expose configurable impact grades and depth-aware distortion. See [IMPACT-0.16.3.md](IMPACT-0.16.3.md). Integrated and rebuilt with Gradle on top of the 0.16.2 celestial motion hotfix; shader probes and the in-game Impact Laboratory test (`testImpactGame`) pass under software rendering. Physical GPU artistic acceptance and performance capture remain pending. Subsequent work should prioritize reusable advanced beams, materials and particles according to visual capability gaps, with selective quality scaling and backwards compatibility. The existing 0.16.2 celestial motion hotfix remains part of this branch.
 
 ### Published versions
 

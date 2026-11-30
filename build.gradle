@@ -108,6 +108,17 @@ neoForge {
             programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
         }
+        // 0.16.3: Impact & Distortion in game (Impact Laboratory of the vfx-sample in mods/), one client launch.
+        impactGame {
+            client()
+            sourceSet = sourceSets.testeJogo
+            gameDirectory = layout.projectDirectory.dir('run/test-impact').asFile
+            systemProperty 'calamidade.teste', 'impact'
+            systemProperty 'calamidade.impact.cases', providers.gradleProperty('impact.cases').getOrElse('')
+            programArgument '--quickPlaySingleplayer'; programArgument 'teste'
+            programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
+            loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
+        }
         // 0.16.1: celestial overrides in game (Celestial Laboratory of the vfx-sample in mods/).
         celestialGame {
             client()
@@ -234,11 +245,21 @@ tasks.register('checkBudget', JavaExec) {
 tasks.named('check') { dependsOn 'checkBudget' }
 
 // Optional hidden OpenGL context: focused compositor, depth and palette pixel probes.
+// The test runtime classpath has the LWJGL Java classes but not their native libraries; add the host's natives.
+configurations { impactShaderNatives }
+dependencies {
+    def os = org.gradle.internal.os.OperatingSystem.current()
+    def arch = System.getProperty('os.arch')
+    def classifier = os.windows ? 'natives-windows' : os.macOsX
+        ? (arch == 'aarch64' ? 'natives-macos-arm64' : 'natives-macos')
+        : (arch == 'aarch64' ? 'natives-linux-arm64' : 'natives-linux')
+    ['lwjgl', 'lwjgl-glfw', 'lwjgl-opengl'].each { impactShaderNatives "org.lwjgl:${it}:3.3.3:${classifier}" }
+}
 tasks.register('testImpactShaders', JavaExec) {
     group = 'verification'
     description = 'Compile and probe Impact & Distortion shaders in a hidden OpenGL context (requires graphics/native libraries).'
     dependsOn testClasses, rimuLib
-    classpath = sourceSets.test.runtimeClasspath
+    classpath = sourceSets.test.runtimeClasspath + configurations.impactShaderNatives
     mainClass = 'dev.calamidade_awakening.ImpactShaderCheck'
 }
 // FrameBudgetCheck is an executable smoke test, not a JUnit suite.
@@ -1053,6 +1074,46 @@ tasks.register('testTrailsGame') {
         lines.findAll { it.startsWith('MEASURE') }.each { logger.lifecycle(it) }
         logger.lifecycle("testTrailsGame: ${lines.count { it.startsWith('PASS') }} checks passed, ${failed.size()} failed (${report})")
         if (!failed.isEmpty()) throw new GradleException('testTrailsGame:\n' + failed.join('\n'))
+    }
+}
+
+// 0.16.3: Impact & Distortion in game (xvfb-run -a ./gradlew testImpactGame): idle cost, compositor intervals, anime
+// cuts, shockwave, depth occlusion behind a wall, HERO sequence, stress, LOW cap, cancel and motion-off accessibility.
+// Report in run/test-impact/calamidade-impact.txt. Requires testGame and the vfx-sample built.
+def testImpactDir = layout.projectDirectory.dir('run/test-impact').asFile
+def prepareImpactGame = tasks.register('prepareImpactGame') {
+    group = 'verification'
+    description = 'Copies the testGame world and the vfx-sample JAR to run/test-impact.'
+    mustRunAfter 'testeJogo'
+    doLast {
+        def world = new File(testeJogoDir, 'world')
+        if (!world.isDirectory()) throw new GradleException('prepareImpactGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
+        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        if (sample.isEmpty()) throw new GradleException('prepareImpactGame: run ./gradlew -p examples/vfx-sample build first')
+        ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testImpactDir, it)) }
+        project.delete(new File(testImpactDir, 'calamidade-impact.txt'))
+        project.copy { from world; into new File(testImpactDir, 'saves/teste'); exclude 'session.lock'; exclude 'data/calamidade_awakening_*' }
+        project.copy { from sample; into new File(testImpactDir, 'mods') }
+        new File(testImpactDir, 'options.txt').text = ['onboardAccessibility:false', 'pauseOnLostFocus:false',
+            'renderDistance:8', 'simulationDistance:8', 'guiScale:2', 'tutorialStep:none', 'skipMultiplayerWarning:true',
+            'narrator:0', 'soundCategory_master:0.0', 'renderClouds:"false"', 'joinedFirstServer:true', 'lang:en_us',
+            'maxFps:260', 'enableVsync:false'].join('\n') + '\n'
+    }
+}
+tasks.configureEach { task -> if (task.name == 'runImpactGame') task.dependsOn prepareImpactGame }
+tasks.register('testImpactGame') {
+    group = 'verification'
+    description = 'Impact & Distortion in game with the Impact Laboratory (needs a screen: xvfb-run); fails if a case fails.'
+    dependsOn 'runImpactGame'
+    doLast {
+        def report = new File(testImpactDir, 'calamidade-impact.txt')
+        if (!report.exists()) throw new GradleException('testImpactGame: the report was not written')
+        def lines = report.readLines('UTF-8')
+        def failed = lines.findAll { it.startsWith('FAIL') }
+        if (!lines.contains('END impact')) failed << "FAIL incomplete script (missing 'END impact')"
+        lines.findAll { it.startsWith('MEASURE') || it.startsWith('INFO') }.each { logger.lifecycle(it) }
+        logger.lifecycle("testImpactGame: ${lines.count { it.startsWith('PASS') }} checks passed, ${failed.size()} failed (${report})")
+        if (!failed.isEmpty()) throw new GradleException('testImpactGame:\n' + failed.join('\n'))
     }
 }
 

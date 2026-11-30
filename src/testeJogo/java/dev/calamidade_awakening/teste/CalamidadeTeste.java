@@ -85,6 +85,8 @@ public final class CalamidadeTeste {
         if (FMLEnvironment.dist == Dist.CLIENT && "trails".equals(System.getProperty("calamidade.teste"))) TrailScript.register();
         // 0.16.1: celestial overrides (Celestial Laboratory of the vfx-sample).
         if (FMLEnvironment.dist == Dist.CLIENT && "celestial".equals(System.getProperty("calamidade.teste"))) CelestialScript.register();
+        // 0.16.3: Impact & Distortion (Impact Laboratory of the vfx-sample).
+        if (FMLEnvironment.dist == Dist.CLIENT && "impact".equals(System.getProperty("calamidade.teste"))) ImpactScript.register();
     }
 
     private static ResourceLocation id(String path) { return ResourceLocation.fromNamespaceAndPath(ID, path); }
@@ -310,7 +312,7 @@ public final class CalamidadeTeste {
     private static void started(ServerStartedEvent event) {
         String fase = System.getProperty("calamidade.teste");
         if (fase == null || fase.isBlank() || fase.equals("cliente") || fase.equals("medicao") || fase.equals("atlas")
-            || fase.equals("ceu") || fase.equals("chefe") || fase.equals("orfaos") || fase.equals("luz") || fase.equals("trails") || fase.equals("celestial") || fase.equals("backdrop") || fase.equals("estrelas") || fase.equals("imagens")) return;
+            || fase.equals("ceu") || fase.equals("chefe") || fase.equals("orfaos") || fase.equals("luz") || fase.equals("trails") || fase.equals("celestial") || fase.equals("impact") || fase.equals("backdrop") || fase.equals("estrelas") || fase.equals("imagens")) return;
         Thread thread = new Thread(new Roteiro(event.getServer(), fase), "Calamidade teste em jogo");
         thread.setDaemon(true);
         thread.start();
