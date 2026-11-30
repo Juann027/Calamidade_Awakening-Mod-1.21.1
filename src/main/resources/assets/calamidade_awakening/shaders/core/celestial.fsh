@@ -1,0 +1,66 @@
+#version 150
+#moj_import <calamidade_awakening:calamidade_emission.glsl>
+// Calamidade 0.16.1: a celestial override (replacement sun or moon). Output is premultiplied for the blend
+// (ONE, ONE_MINUS_SRC_ALPHA): rgb = light added to the sky, a = how much of the sky behind it covers (0 for the
+// additive vanilla-like composition). Without an emission the texture is drawn exactly like the vanilla body
+// (texel rgb × alpha × tint); with one, the analytic core and halo are measured radially from the disc center in
+// linear light and toned with the shared hue-preserving tone.
+
+uniform sampler2D Sampler0;
+uniform vec4 CaCelA;     // x extent (texture half-sizes), y disc radius (fraction of the half-size), z 1 = emission, w 1 = ALPHA blend
+uniform vec4 CaCelTint;  // rgb tint × intensity (display space without emission, linear with it), a opacity × share × weather
+uniform vec4 CaCelRect;  // texture cell (u0, v0, u1, v1)
+uniform vec4 CaCelRect2; // next cell of an animated sheet
+uniform vec4 CaCelB;     // x blend toward the next cell, y mask (Emission.Mask ordinal), z white-hot, w backdrop
+uniform vec4 CaCelCore;  // core: linear rgb × intensity, w core width (fraction of the disc radius)
+uniform vec4 CaCelInner; // inner halo: linear rgb × intensity, w spread (disc radii past the edge)
+uniform vec4 CaCelOuter; // outer halo: linear rgb × intensity, w body intensity
+uniform vec4 CaCelC;     // x core falloff, y halo falloff (Emission.Falloff ordinals), z gain
+uniform vec4 CaCelGradA; // radial gradient: tint at the center (linear rgb)
+uniform vec4 CaCelGradB; // radial gradient: tint at the end of the halo (linear rgb)
+
+in vec2 vLocal;
+
+out vec4 fragColor;
+
+void main() {
+    vec2 p = vLocal;
+    vec4 tex = vec4(0.0);
+    if (abs(p.x) <= 1.0 && abs(p.y) <= 1.0) {
+        vec2 st = p * 0.5 + 0.5;
+        tex = texture(Sampler0, mix(CaCelRect.xy, CaCelRect.zw, st));
+        if (CaCelB.x > 0.0) tex = mix(tex, texture(Sampler0, mix(CaCelRect2.xy, CaCelRect2.zw, st)), CaCelB.x);
+    }
+    float alpha = CaCelTint.a;
+    bool cover = CaCelA.w > 0.5;
+    if (CaCelA.z < 0.5) {
+        if (tex.a <= 0.0) discard;
+        fragColor = vec4(tex.rgb * tex.a * CaCelTint.rgb * alpha, (cover ? tex.a : 0.0) * alpha);
+        return;
+    }
+    float disc = max(CaCelA.y, 1e-3);
+    float d = length(p) / disc;
+    float spread = CaCelInner.w;
+    if (d > 1.0 + spread && tex.a <= 0.0) discard;
+    float coreAmount, haloAmount;
+    vec3 profile = caeProfile(d, CaCelCore.w, int(CaCelC.x + 0.5), CaCelCore.rgb, CaCelInner.rgb, CaCelOuter.rgb, spread,
+        int(CaCelC.y + 0.5), coreAmount, haloAmount);
+    vec3 core = CaCelCore.rgb * coreAmount;
+    vec3 halo = profile - core;
+    int mask = int(CaCelB.y + 0.5);
+    float lum = dot(tex.rgb, vec3(0.2126, 0.7152, 0.0722));
+    float bodyMask = 1.0;
+    // The halo is analytic around the disc and is never cut by the texture; the mask shapes the core (and, with
+    // CHANNELS, the halo inside the texture and the body).
+    if (mask == 1) core *= tex.a;
+    else if (mask == 2) core *= lum * tex.a;
+    else if (mask == 3) { core *= tex.r * tex.a; bodyMask = tex.b; if (tex.a > 0.0) halo *= mix(1.0, tex.g, tex.a); }
+    vec3 body = caeToLinear(tex.rgb) * tex.a * CaCelTint.rgb * CaCelOuter.w * bodyMask;
+    float r = clamp(length(p) / (disc * (1.0 + spread)), 0.0, 1.0);
+    vec3 grad = mix(CaCelGradA.rgb, CaCelGradB.rgb, r);
+    vec3 light = (core + halo + body) * grad * CaCelC.z;
+    vec3 display = caeToDisplay(caeTone(light, CaCelB.z));
+    float covered = cover ? tex.a : 0.0;
+    covered = max(covered, CaCelB.w * (1.0 - smoothstep(0.97, 1.0, d)));
+    fragColor = vec4(display * alpha, clamp(covered, 0.0, 1.0) * alpha);
+}

@@ -99,6 +99,35 @@ final class WorldEventsClient {
         return out;
     }
 
+    /**
+     * Celestial overrides of the events that apply here (0.16.1), appended to {@code out}; ties go to the event
+     * priority, then to the newest event.
+     */
+    void celestials(ClientLevel level, float partial,
+                    List<dev.calamidade_awakening.api.CelestialMath.Candidate<CelestialFrame.Source>> out) {
+        if (level == null || events.isEmpty()) return;
+        double now = level.getGameTime() + partial;
+        for (Event e : events.values()) {
+            var overrides = e.kind().celestial();
+            if (overrides.isEmpty() || !applies(e, level)) continue;
+            double age = now - e.sync().tick();
+            if (age < 0) continue;
+            double local = localAge(e, age);
+            float weight = (float) FrameBudget.envelope(local, e.kind().duration);
+            if (!(weight > 0)) continue;
+            var sampler = e.kind().clock().at(local);
+            for (var c : overrides) {
+                var state = c.sample(sampler, weight);
+                if (!(state.weight() > 0)) continue;
+                // Event priority (0..100) refines the rank: order = priority, then the newest key.
+                out.add(new dev.calamidade_awakening.api.CelestialMath.Candidate<>(new CelestialFrame.Source(c, state,
+                    c.emission() == null ? null : c.emission().sample(sampler), age / 20.0), c.mode(), state.weight(),
+                    c.priority(), dev.calamidade_awakening.api.CelestialMath.RANK_EVENT,
+                    ((long) e.sync().priority() << 40) + e.sync().key()));
+            }
+        }
+    }
+
     /** Custom backgrounds of the events that apply here (0.14.0); rank 1000 + priority, like their sky layers. */
     List<dev.calamidade_awakening.api.BackdropMath.Candidate<BackdropFrame.Source>> backdrops(ClientLevel level, float partial) {
         if (level == null || events.isEmpty()) return List.of();

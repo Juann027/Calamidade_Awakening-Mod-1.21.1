@@ -138,6 +138,29 @@ final class SkyProfilesClient {
         return out;
     }
 
+    /**
+     * Celestial overrides of the level's profile (0.16.1), for every state of the transition, weighted by it (the
+     * incoming state first); sheets and spin run on the world clock.
+     */
+    void celestials(ClientLevel level, float partial,
+                    List<dev.calamidade_awakening.api.CelestialMath.Candidate<CelestialFrame.Source>> out) {
+        Current c = current(level);
+        if (c == null) return;
+        double now = level.getGameTime() + partial;
+        var sampler = dev.calamidade_awakening.api.v1.Timeline.empty(1).at(0);
+        int index = 0;
+        for (var entry : states(c, now)) {
+            index++;
+            for (var override : entry.getKey().celestial()) {
+                var state = override.sample(sampler, entry.getValue());
+                if (!(state.weight() > 0)) continue;
+                out.add(new dev.calamidade_awakening.api.CelestialMath.Candidate<>(new CelestialFrame.Source(override, state,
+                    override.emission() == null ? null : override.emission().sample(sampler), now / 20.0), override.mode(),
+                    state.weight(), override.priority(), dev.calamidade_awakening.api.CelestialMath.RANK_PROFILE, -index));
+            }
+        }
+    }
+
     /** Atmospheres of the level's profile, weighted by the transition. */
     List<Atmosphere.State> atmospheres(ClientLevel level, float partial) {
         Current c = current(level);

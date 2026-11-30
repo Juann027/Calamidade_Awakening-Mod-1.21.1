@@ -410,6 +410,25 @@ public final class Effects {
     }
 
     /**
+     * Attaches 1..{@value Celestial#MAX_PER_EFFECT} {@link Celestial overrides} of the vanilla sun and moon to a
+     * registered external effect (0.16.1): hide them or replace them with an addon texture, at the stage where the game
+     * draws them (no covering geometry, no post-process subtraction). Call once per effect during mod construction
+     * (common side), after {@link #register} and, when an override reads tracks or a phase, after {@link #timeline}.
+     * Only effects of your namespace. While an instance is active, every player within the effect's range sees the
+     * override at the instance's weight (started as a {@link WorldEvents global event} or by a boss phase, the whole
+     * scope); when it ends, the vanilla body comes back with the envelope. Visual only: time, moon phase, daylight,
+     * light levels, spawning and weather are unchanged. See {@link Celestial} for precedence between overrides.
+     *
+     * <pre>{@code
+     * Effects.celestial(ID, Celestial.sun().texture("mymod:textures/sky/red_sun.png").size(48).build(),
+     *     Celestial.hidden(Celestial.Body.MOON).build());
+     * }</pre>
+     */
+    public static void celestial(ResourceLocation id, Celestial... overrides) {
+        VisualKind.setCelestial(Objects.requireNonNull(id), List.of(Objects.requireNonNull(overrides)));
+    }
+
+    /**
      * Attaches a custom sky {@link Backdrop background} (cubemap, panorama or gradient) to a registered external effect
      * (0.14.0). Call once per effect during mod construction (common side), after {@link #register} and, when the
      * background reads tracks or a phase, after {@link #timeline}. Only effects of your namespace. While an instance is

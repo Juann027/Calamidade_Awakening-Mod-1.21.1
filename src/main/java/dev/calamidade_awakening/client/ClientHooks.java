@@ -55,6 +55,8 @@ public final class ClientHooks {
     private static final BackdropFrame BACKDROP = new BackdropFrame(SCENE, WORLD, PROFILES);
     /** Star fields and nebulae of the frame (0.14.0, phase 3). */
     private static final SkyObjectsFrame SKY_OBJECTS = new SkyObjectsFrame(SCENE, WORLD, PROFILES);
+    /** Overrides of the vanilla sun and moon (0.16.1), applied at the vanilla celestial draws. */
+    private static final CelestialFrame CELESTIAL = new CelestialFrame(SCENE, WORLD, PROFILES);
     private static final RimuStageBackend BACKEND = new RimuStageBackend(COORDINATOR, FILMS, ATMOSPHERE, BEAMS, LIGHTS,
         TERRAIN_FRAME, SKY);
     private static final MeshRenderer GEOMETRY = new MeshRenderer();
@@ -70,7 +72,24 @@ public final class ClientHooks {
         SKY_OBJECTS.textures(BACKDROP.textures());
         SKY.objects(SKY_OBJECTS);
         ATMOSPHERE.objects(SKY_OBJECTS);
+        SKY.celestial(CELESTIAL);
+        BACKDROP.celestial(CELESTIAL);
     }
+
+    /** The frame's celestial overrides (0.16.1; the vanilla celestial stage reaches them through CelestialStage). */
+    static CelestialFrame celestial() { return CELESTIAL; }
+
+    /** Celestial counters since start (0.16.1, tests): see {@code CelestialFrame} indices. */
+    public static long[] celestialCounters() { return CELESTIAL.counters(); }
+
+    /** Celestial vanilla shares of this frame (0.16.1, tests): {sun, moon}. */
+    public static float[] celestialVanilla() { return new float[] {CELESTIAL.vanillaShare(0), CELESTIAL.vanillaShare(1)}; }
+
+    /** True when the last frame's vanilla bodies were handled at the vanilla stage (0.16.1, tests). */
+    public static boolean celestialAtStage() { return CELESTIAL.handledAtStage(); }
+
+    /** F7 line of the celestial overrides (0.16.1), empty without any. */
+    public static String celestialSummary() { return CELESTIAL.summary(); }
     private static final Map<VisualKind, KeyMapping> DEMOS = new LinkedHashMap<>();
     private static final KeyMapping QUALITY = new KeyMapping("key.calamidade_awakening.quality",
         GLFW.GLFW_KEY_F8, "key.categories.calamidade_awakening");
@@ -173,6 +192,8 @@ public final class ClientHooks {
                 LOGGER.debug("Resource reload: releasing sky background textures and sky object meshes");
                 BACKDROP.clear();
                 SKY_OBJECTS.clear();
+                // 0.16.1: celestial textures are looked up again (a resource pack may add or remove them).
+                Minecraft.getInstance().execute(CELESTIAL::clear);
                 // 0.15.0: cookie images may have changed with the resource packs; they load again on use.
                 Minecraft.getInstance().execute(() -> LIGHTS.cookies().clear());
                 // 0.16.0: trail buffers and the trail texture cache are rebuilt on use; histories stay.
@@ -209,6 +230,11 @@ public final class ClientHooks {
                 ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "sky_nebula"), DefaultVertexFormat.POSITION_TEX),
                 SKY_OBJECTS::nebulaShader);
             // 0.14.0 (phase 4): images, flipbooks and impostors drawn in AFTER_SKY.
+            // 0.16.1: celestial overrides drawn at the vanilla sun and moon stage.
+            CELESTIAL.shader(null);
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "celestial"), DefaultVertexFormat.POSITION_TEX),
+                CELESTIAL::shader);
             SKY_OBJECTS.spriteShader(null);
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "sky_sprite"), SkySprites.FORMAT),
@@ -288,6 +314,7 @@ public final class ClientHooks {
         COORDINATOR.invalidate();
         ATMOSPHERE.invalidate();
         BACKDROP.invalidate();
+        CELESTIAL.invalidate();
         SKY_OBJECTS.invalidate();
         SKY_OBJECTS.sweep();
     }
@@ -403,6 +430,7 @@ public final class ClientHooks {
         PROFILES.clear();
         BACKDROP.clear();
         SKY_OBJECTS.clear();
+        CELESTIAL.clear();
         // 0.15.0: resident instances and light cookies go with the world (the next level clears the scene anyway).
         SCENE.updateLevel(null);
         LIGHTS.cookies().clear();
@@ -420,6 +448,9 @@ public final class ClientHooks {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY || Minecraft.getInstance().level == null) return;
         // 0.15.0 fase 3: camera matrices of this frame for the screen tiles of the lights pass.
         LightFrame.viewProjection(event.getModelViewMatrix(), event.getProjectionMatrix());
+        // 0.16.1: replacements the vanilla stage did not draw (engine-owned sky, degraded path), under the backgrounds.
+        CELESTIAL.afterSky(event.getModelViewMatrix(), event.getProjectionMatrix());
+        PerfOverlay.celestial(CELESTIAL.summary());
         BACKDROP.draw(event, SKY.hiddenSun(), SKY.hiddenMoon());
         PerfOverlay.backdrop(BACKDROP.drawn(), BACKDROP.candidates(), BACKDROP.opaque(), BACKDROP.blocked());
         // 0.14.0 (phase 3): stars, constellations and nebulae over the backgrounds, under terrain, clouds and the layers.

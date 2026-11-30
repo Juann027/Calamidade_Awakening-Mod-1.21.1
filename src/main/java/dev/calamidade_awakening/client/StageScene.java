@@ -447,6 +447,37 @@ public final class StageScene {
     }
 
     /**
+     * Celestial overrides of every active instance that has them (0.16.1), weighted like the sky layers (opacity
+     * envelope times the range fade), appended to {@code out}; nothing is allocated without overrides.
+     */
+    void celestials(Vec3 camera, float partial,
+                    List<dev.calamidade_awakening.api.CelestialMath.Candidate<CelestialFrame.Source>> out) {
+        if (level == null || active.isEmpty()) return;
+        double now = level.getGameTime() + partial;
+        for (StageEvent effect : active.values()) {
+            VisualKind kind = VisualKind.byId(effect.visual());
+            var overrides = kind.celestial();
+            if (overrides.isEmpty()) continue;
+            double age = now - effect.tick();
+            Vec3 origin = age < 0 ? null : center(effect, partial);
+            if (origin == null) continue;
+            double local = localAge(effect, age);
+            float weight = (float) FrameBudget.envelope(local, kind.duration)
+                * dev.calamidade_awakening.api.AtmosphereMath.rangeFade(origin.distanceTo(camera), kind.range);
+            if (!(weight > 0)) continue;
+            var sampler = kind.clock().at(local);
+            int rank = kind.hero() ? dev.calamidade_awakening.api.CelestialMath.RANK_HERO : dev.calamidade_awakening.api.CelestialMath.RANK_EFFECT;
+            for (var c : overrides) {
+                var state = c.sample(sampler, weight);
+                if (!(state.weight() > 0)) continue;
+                out.add(new dev.calamidade_awakening.api.CelestialMath.Candidate<>(new CelestialFrame.Source(c, state,
+                    c.emission() == null ? null : c.emission().sample(sampler), age / 20.0), c.mode(), state.weight(),
+                    c.priority(), rank, effect.order()));
+            }
+        }
+    }
+
+    /**
      * Custom backgrounds of every active instance that has one (0.14.0), weighted like the sky layers (opacity
      * envelope times the range fade), with the instance's real age in seconds for the spin.
      */
@@ -517,8 +548,9 @@ public final class StageScene {
             Vec3 camera, Vec3 center, Basis basis, double timeOfDay) {
         return switch (layer.anchor()) {
             case DIRECTION -> dev.calamidade_awakening.api.v1.Sky.Direction.of(layer.anchorX(), layer.anchorY());
-            case SUN -> dev.calamidade_awakening.api.SkyMath.sunDirection(timeOfDay);
-            case MOON -> dev.calamidade_awakening.api.SkyMath.moonDirection(timeOfDay);
+            // 0.16.1: on a replaced body, the replacement's direction (custom orbit or fixed spot).
+            case SUN -> CelestialFrame.anchor(false, timeOfDay);
+            case MOON -> CelestialFrame.anchor(true, timeOfDay);
             case WORLD -> toward(camera, new Vec3(layer.anchorX(), layer.anchorY(), layer.anchorZ()));
             case CENTER -> toward(camera, center.add(turn(basis, layer.anchorX(), layer.anchorY(), layer.anchorZ())));
         };

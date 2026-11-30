@@ -70,6 +70,10 @@ final class BackdropFrame {
     private VertexBuffer cube, sphere, sun;
     private final VertexBuffer[] moon = new VertexBuffer[8];
 
+    /** 0.16.1: celestial overrides, redrawn over backgrounds that redraw the vanilla bodies. */
+    private CelestialFrame celestial;
+    void celestial(CelestialFrame value) { celestial = value; }
+
     BackdropFrame(StageScene scene, WorldEventsClient world, SkyProfilesClient profiles) {
         this.scene = scene;
         this.world = world;
@@ -174,14 +178,28 @@ final class BackdropFrame {
         sunRedrawn = moonRedrawn = 0;
         if (list.stream().noneMatch(l -> l.backdrop().vanillaSunMoon())) return;
         Minecraft mc = Minecraft.getInstance();
-        if (!SkyFrame.vanillaDrawn(mc, mc.gameRenderer.getMainCamera().getPosition())) return;
+        if (!SkyFrame.vanillaDrawn(mc, mc.gameRenderer.getMainCamera().getPosition())) {
+            // 0.16.1: the engine may still draw replacements (sky owned by the profile); redraw them over the background.
+            if (celestial != null && !skyBlocked(mc, mc.gameRenderer.getMainCamera())) {
+                java.util.function.ToDoubleFunction<double[]> coverage = d -> redrawn(list, d[0], d[1], d[2]);
+                celestial.redraw(0, view, projection, coverage);
+                celestial.redraw(1, view, projection, coverage);
+            }
+            return;
+        }
         ShaderInstance shader = GameRenderer.getPositionTexShader();
         if (shader == null) return;
         double timeOfDay = mc.level.getTimeOfDay(partial);
         float clear = 1 - mc.level.getRainLevel(partial);
         var sunDir = dev.calamidade_awakening.api.SkyMath.sunDirection(timeOfDay);
-        float sunAlpha = clear * redrawn(list, sunDir.x(), sunDir.y(), sunDir.z()) * (1 - hideSun);
-        float moonAlpha = clear * redrawn(list, -sunDir.x(), -sunDir.y(), -sunDir.z()) * (1 - hideMoon);
+        // 0.16.1: the vanilla share left by the celestial overrides; with the vanilla stage, it already includes the
+        // layers' hiding (no subtraction follows), otherwise the sky pass subtracts the uncovered part as before.
+        float sunShare = celestial == null ? 1 - hideSun
+            : celestial.handledAtStage() ? celestial.vanillaShare(0) : (1 - hideSun) * celestial.overrideVanilla(0);
+        float moonShare = celestial == null ? 1 - hideMoon
+            : celestial.handledAtStage() ? celestial.vanillaShare(1) : (1 - hideMoon) * celestial.overrideVanilla(1);
+        float sunAlpha = clear * redrawn(list, sunDir.x(), sunDir.y(), sunDir.z()) * sunShare;
+        float moonAlpha = clear * redrawn(list, -sunDir.x(), -sunDir.y(), -sunDir.z()) * moonShare;
         sunRedrawn = sunAlpha;
         moonRedrawn = moonAlpha;
         Matrix4f body = new Matrix4f(view).rotateY((float) Math.toRadians(-90)).rotateX((float) (timeOfDay * Math.PI * 2));
@@ -199,6 +217,13 @@ final class BackdropFrame {
             RenderSystem.setShaderColor(1, 1, 1, moonAlpha);
             moon[phase].bind();
             moon[phase].drawWithShader(body, projection, shader);
+        }
+        VertexBuffer.unbind();
+        // 0.16.1: replacements of the bodies, again over the backgrounds, by the backgrounds' coverage where they are.
+        if (celestial != null) {
+            java.util.function.ToDoubleFunction<double[]> coverage = d -> redrawn(list, d[0], d[1], d[2]);
+            celestial.redraw(0, view, projection, coverage);
+            celestial.redraw(1, view, projection, coverage);
         }
     }
 

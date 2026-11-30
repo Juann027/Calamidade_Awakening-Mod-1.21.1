@@ -53,6 +53,7 @@
   "perf.calamidade_awakening.atmosphere": "Atmosphere: %s active · pass %s",
   "perf.calamidade_awakening.sky": "Sky: %s layers (%s active, max %s) · pass %s",
   "perf.calamidade_awakening.backdrop": "Sky background: %s drawn (%s active) · %s",
+  "perf.calamidade_awakening.celestial": "Sun and moon: %s",
   "perf.calamidade_awakening.skyobjects": "Sky objects: %s fields (%s stars) · %s nebulae (%s active) · coverage %s",
   "perf.calamidade_awakening.skysprites": "Sky images: %s · impostors: %s · front layer %s · frozen %s",
   "perf.calamidade_awakening.skytextures": "Sky textures: %s · %s/%s MiB · uploads %s · pending %s · invalid %s · refused %s",

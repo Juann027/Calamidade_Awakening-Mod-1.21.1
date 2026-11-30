@@ -173,6 +173,27 @@ public final class VisualKind {
         kind.trails = list;
     }
 
+    // 0.16.1: optional overrides of the vanilla sun and moon (Celestial), applied at the vanilla celestial draws.
+    private volatile java.util.List<dev.calamidade_awakening.api.v1.Celestial> celestial = java.util.List.of();
+
+    /** Registered celestial overrides, in registration order (empty when none). */
+    public java.util.List<dev.calamidade_awakening.api.v1.Celestial> celestial() { return celestial; }
+
+    /** Binds 1..4 celestial overrides once; tracks and phases they read must exist in the timeline registered before. */
+    public static synchronized void setCelestial(net.minecraft.resources.ResourceLocation id,
+            java.util.List<dev.calamidade_awakening.api.v1.Celestial> value) {
+        VisualKind kind = BY_NAME.get(id.toString());
+        if (kind == null || kind.externalKey == null)
+            throw new IllegalArgumentException("Register the external effect before its celestial overrides: " + id);
+        if (!kind.celestial.isEmpty()) throw new IllegalArgumentException("Duplicate celestial overrides: " + id);
+        var list = java.util.List.copyOf(value);
+        if (list.isEmpty() || list.size() > dev.calamidade_awakening.api.v1.Celestial.MAX_PER_EFFECT)
+            throw new IllegalArgumentException("Expected 1.." + dev.calamidade_awakening.api.v1.Celestial.MAX_PER_EFFECT
+                + " celestial overrides per effect: " + id);
+        for (var override : list) override.validate(kind.timeline);
+        kind.celestial = list;
+    }
+
     // 0.12.0: optional sky layers of an external effect, painted by the engine's sky pass. Empty means none.
     private volatile java.util.List<dev.calamidade_awakening.api.v1.Sky> sky = java.util.List.of();
 

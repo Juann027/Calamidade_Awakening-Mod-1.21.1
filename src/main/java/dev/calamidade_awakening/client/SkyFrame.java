@@ -76,6 +76,10 @@ final class SkyFrame {
     private SkyObjectsFrame objects;
     void objects(SkyObjectsFrame value) { objects = value; }
 
+    /** 0.16.1: the frame's celestial overrides (vanilla bodies handled at their own draw, replacements, eclipses). */
+    private CelestialFrame celestial;
+    void celestial(CelestialFrame value) { celestial = value; }
+
     /** How much the last frame hid the vanilla sun and moon (0..1): the background redraws them only for the rest. */
     float hiddenSun() { return hideSun; }
     float hiddenMoon() { return hideMoon; }
@@ -90,13 +94,22 @@ final class SkyFrame {
         all.addAll(world.skies(mc.level, camera, partial, timeOfDay));
         all.addAll(profiles.skies(mc.level, camera, partial, timeOfDay));
         candidates = all.size();
-        float dark = 0, sun = 0, moon = 0;
+        float dark = 0, sun = 0, moon = 0, coverSun = 0, coverMoon = 0;
         for (var c : all) {
             Resolved r = c.value();
             dark = Math.max(dark, r.state().darkening());
             if (r.layer().hidesVanilla()) {
-                if (r.layer().anchor() == Sky.Anchor.SUN) sun = Math.max(sun, r.state().weight());
-                if (r.layer().anchor() == Sky.Anchor.MOON) moon = Math.max(moon, r.state().weight());
+                // 0.16.1: a layer that paints its own body on the anchor (giant moon, planet...) also hides a
+                // replacement there; an eclipse keeps the replacement and obscures it with its disk instead.
+                boolean covers = r.state().type() != Sky.Type.ECLIPSE;
+                if (r.layer().anchor() == Sky.Anchor.SUN) {
+                    sun = Math.max(sun, r.state().weight());
+                    if (covers) coverSun = Math.max(coverSun, r.state().weight());
+                }
+                if (r.layer().anchor() == Sky.Anchor.MOON) {
+                    moon = Math.max(moon, r.state().weight());
+                    if (covers) coverMoon = Math.max(coverMoon, r.state().weight());
+                }
             }
         }
         // 0.12.0: the dimension's sky profile may hide the vanilla sun and moon too.
@@ -104,6 +117,7 @@ final class SkyFrame {
         darkening = dark;
         hideSun = Math.max(sun, hidden[0]);
         hideMoon = Math.max(moon, hidden[1]);
+        if (celestial != null) celestial.layers(hideSun, hideMoon, coverSun, coverMoon);
         layers = SkyMath.select(all, limits.skyLayers());
         // Exposure of the world: accessibility intensity, then the atmosphere's calm ramp with hidden flashes.
         double now = mc.level == null ? Double.NaN : mc.level.getGameTime() + partial;
@@ -149,7 +163,20 @@ final class SkyFrame {
 
     /** True when this frame needs the pass: a layer, a vanilla body to hide, or exposure still easing back to 1. */
     boolean needsPass() {
-        return !layers.isEmpty() || hideSun > 0 || hideMoon > 0 || Math.abs(exposure - 1) > EXPOSURE_EPSILON;
+        // 0.16.1: when the vanilla stage already hid the bodies at their own draw, nothing is left to subtract.
+        boolean subtract = celestial == null || celestial.needsSubtraction();
+        float sun = subtract ? effectiveHide(0) : 0, moon = subtract ? effectiveHide(1) : 0;
+        return !layers.isEmpty() || sun > 0 || moon > 0 || Math.abs(exposure - 1) > EXPOSURE_EPSILON;
+    }
+
+    /**
+     * How much of a vanilla body the sky pass must subtract when the vanilla stage did not handle it (degraded path):
+     * the layers' and profile's hiding combined with the celestial overrides' share.
+     */
+    private float effectiveHide(int body) {
+        float hide = body == 0 ? hideSun : hideMoon;
+        if (celestial == null || !celestial.active()) return hide;
+        return 1 - (1 - hide) * celestial.overrideVanilla(body);
     }
 
     /** Queues the sky pass when needed. Returns true when a pass was queued. */
@@ -185,8 +212,14 @@ final class SkyFrame {
                 BeamFrame.blue(s.secondary()) * s.intensity(), 0);
             // 4: seed, seconds, flash gain, anchor
             k = put(k, r.seed(), (float) seconds, flash, anchor);
-            // 5: accumulated spin (radians)
-            k = put(k, (float) Math.toRadians(spinDegrees % 360.0), 0, 0, 0);
+            // 5: accumulated spin (radians); 0.16.1: y = radius of a replacement body an eclipse obscures instead of
+            // painting its own (in units of the layer radius; 0 = the eclipse paints its own sun or moon).
+            float replacement = 0;
+            if (celestial != null && s.type() == Sky.Type.ECLIPSE && anchor != 0) {
+                float radius = celestial.replacementRadius(anchor == 1 ? 0 : 1);
+                if (radius > 0) replacement = Math.max(radius / (float) Math.toRadians(Math.max(s.radius(), 1e-3)), 1e-3f);
+            }
+            k = put(k, (float) Math.toRadians(spinDegrees % 360.0), replacement, 0, 0);
             // 6..9: distant bolts (0.12.0), deterministic by the instance seed and real age; feet relative to the camera.
             List<SkyMath.Bolt> bolts = s.type() == Sky.Type.DISTANT_BOLTS
                 ? SkyMath.bolts(r.seedBits(), r.realAge() / 20.0, s.progress(), dir.azimuth(), s.size(), camera.x, camera.z,
@@ -205,13 +238,15 @@ final class SkyFrame {
         double timeOfDay = mc.level.getTimeOfDay(partial);
         double[] axes = SkyMath.vanillaAxes(timeOfDay);
         float vanilla = vanillaDrawn(mc, camera) ? 1 - mc.level.getRainLevel(partial) : 0;
-        int sunId = hideSun > 0 && vanilla > 0 ? mc.getTextureManager().getTexture(SUN).getId() : 0;
-        int moonId = hideMoon > 0 && vanilla > 0 ? mc.getTextureManager().getTexture(MOON).getId() : 0;
+        int sunId = effectiveHide(0) > 0 && vanilla > 0 ? mc.getTextureManager().getTexture(SUN).getId() : 0;
+        int moonId = effectiveHide(1) > 0 && vanilla > 0 ? mc.getTextureManager().getTexture(MOON).getId() : 0;
         int moonPhase = mc.level.getMoonPhase();
         Vec3 skyColor = mc.level.getSkyColor(camera, partial);
         float[] fog = atmosphere.fogColor();
         float renderDistance = mc.gameRenderer.getRenderDistance();
-        float info = count, worldExposure = exposure, sunHide = sunId != 0 ? hideSun : 0, moonHide = moonId != 0 ? hideMoon : 0;
+        boolean subtract = celestial == null || celestial.needsSubtraction();
+        float info = count, worldExposure = exposure, sunHide = sunId != 0 && subtract ? effectiveHide(0) : 0,
+            moonHide = moonId != 0 && subtract ? effectiveHide(1) : 0;
         int quality = limits.tier().ordinal();
         float[] lens = lenses.clone();
         // 0.12.0: the mixed atmosphere's sky is painted here, under the layers (the atmosphere pass then skips sky pixels).

@@ -47,8 +47,10 @@ public final class SkyProfile {
         private final List<Nebula> nebulae;
         private final List<SkyImage> images;
         private final List<SkyImpostor> impostors;
+        private final List<Celestial> celestial;
 
         private State(StateBuilder b) {
+            celestial = List.copyOf(b.celestial);
             images = List.copyOf(b.images);
             impostors = List.copyOf(b.impostors);
             backdrop = b.backdrop;
@@ -88,6 +90,8 @@ public final class SkyProfile {
         public List<SkyImage> images() { return images; }
         /** Impostors of this state (0.14.0; at most {@link SkyImpostor#MAX_PER_EFFECT}). */
         public List<SkyImpostor> impostors() { return impostors; }
+        /** Celestial overrides of this state (0.16.1; at most {@link Celestial#MAX_PER_EFFECT}). */
+        public List<Celestial> celestial() { return celestial; }
     }
 
     /** Builder of a {@link State}. */
@@ -100,8 +104,28 @@ public final class SkyProfile {
         private final java.util.ArrayList<Nebula> nebulae = new java.util.ArrayList<>();
         private final java.util.ArrayList<SkyImage> images = new java.util.ArrayList<>();
         private final java.util.ArrayList<SkyImpostor> impostors = new java.util.ArrayList<>();
+        private final java.util.ArrayList<Celestial> celestial = new java.util.ArrayList<>();
 
         private StateBuilder() {}
+
+        /**
+         * Adds overrides of the vanilla sun and moon (0.16.1; constant: no tracks nor phase; animated sheets and spin run
+         * on the world clock), up to {@link Celestial#MAX_PER_EFFECT} in total. States crossfade their overrides like
+         * their layers, so a transition between a vanilla state and a replacing one fades the bodies into each other.
+         * Unlike {@link #vanillaSun(boolean)}, which only hides, an override can replace the body; both work in any
+         * dimension whose effects draw the vanilla sun and moon, and with {@link #vanillaSky(boolean) vanillaSky(false)}
+         * a replacement is still drawn by the engine.
+         */
+        public StateBuilder celestial(Celestial... values) {
+            for (Celestial override : values) {
+                if (Objects.requireNonNull(override).animated())
+                    throw new IllegalArgumentException("The celestial overrides of a profile cannot read tracks or a phase (no timeline)");
+                if (celestial.size() >= Celestial.MAX_PER_EFFECT)
+                    throw new IllegalArgumentException("At most " + Celestial.MAX_PER_EFFECT + " celestial overrides per state");
+                celestial.add(override);
+            }
+            return this;
+        }
 
         /**
          * Adds images (0.14.0; constant: no tracks nor phase; flipbooks play on the world clock), up to

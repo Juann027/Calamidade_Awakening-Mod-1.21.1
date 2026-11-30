@@ -163,6 +163,10 @@ public final class PerfOverlay {
     /** Global events that apply to this client, as F7 shows them (0.12.0, tests). */
     public static int worldEvents() { return worldEvents; }
     /** Custom backgrounds of the frame (0.14.0): drawn, active, opaque, blocked by the game's sky rules. */
+    private static String celestialLine = "";
+    /** 0.16.1: summary of the frame's celestial overrides (empty without any). */
+    static void celestial(String line) { celestialLine = line == null ? "" : line; }
+
     static void backdrop(int drawn, int active, boolean opaque, boolean blocked) {
         backdropDrawn = drawn; backdropActive = active; backdropOpaque = opaque; backdropBlocked = blocked;
     }
@@ -432,6 +436,8 @@ public final class PerfOverlay {
             lastSkyLayers, lastSkyActive, lastLimits.skyLayers(), lastSkyPass
                 ? Component.translatableWithFallback(PREFIX + "yes", "yes")
                 : Component.translatableWithFallback(PREFIX + "no", "no")));
+        if (!celestialLine.isEmpty())
+            lines.add(Component.translatableWithFallback(PREFIX + "celestial", "Sun and moon: %s", celestialLine));
         if (backdropActive > 0 || backdropDrawn > 0)
             lines.add(Component.translatableWithFallback(PREFIX + "backdrop", "Sky background: %s drawn (%s active) · %s",
                 backdropDrawn, backdropActive, backdropBlocked

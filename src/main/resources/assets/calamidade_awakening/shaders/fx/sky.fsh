@@ -19,7 +19,8 @@
 //   3: cor secundária × intensidade, livre
 //   4: semente (0..1), segundos da instância (parados com "efeitos de movimento" desligado), ganho de clarão,
 //      âncora (0 direção, 1 sol, 2 lua)
-//   5: giro acumulado (rad: estrias do disco do buraco negro, superfície do astro; o do portal já está na rotação)
+//   5: giro acumulado (rad: estrias do disco do buraco negro, superfície do astro; o do portal já está na rotação);
+//      y (0.16.1): raio do sol ou da lua substitutos (Celestial) em raios da camada, para o eclipse (0 = o próprio)
 //   6..9: raios ao longe (só no tipo 6), um por texel: pé relativo à câmera (x, z, blocos), envelope (0..1), semente.
 //      Posições e tempos saem do SkyMath.bolts (Java, determinístico pela semente do efeito); aqui só a forma.
 // A rotação (texel 1) já gira a base local da camada: em q, o eixo x é a direção da rotação.
@@ -274,20 +275,23 @@ vec4 portal(vec2 q, vec4 t1, vec4 t2, vec4 t3, vec4 t4) {
     return vec4(light * t2.w, inside * t2.w);
 }
 
-vec4 eclipseSun(vec2 q, vec4 t1, vec4 t2, vec4 t3, vec4 t4) {
+// 0.16.1: body > 0 is the radius (in layer radii) of a replacement sun (Celestial) already drawn in the scene: the
+// eclipse paints no sun of its own, its disk crosses and obscures the replacement, corona and diamond ring included.
+vec4 eclipseSun(vec2 q, vec4 t1, vec4 t2, vec4 t3, vec4 t4, float body) {
     float progress = t1.w, seed = t4.x, seconds = t4.y, flash = t4.z;
     float r = length(q);
     if (r > 6.0) return vec4(0.0);
+    bool own = body <= 0.0;
+    float sunR = own ? 0.97 : body;
     // O disco que cobre parte de longe (2,2 raios) na direção da rotação e chega ao centro na totalidade.
-    vec2 offset = vec2(1.0, 0.0) * (1.0 - progress) * 2.2;
+    vec2 offset = vec2(1.0, 0.0) * (1.0 - progress) * (own ? 2.2 : (1.0 + sunR) * 1.12);
     float moonDisc = caDisc(length(q - offset), 1.0, 0.012);
     float total = smoothstep(0.9, 0.995, progress);
-    float sunMask = caDisc(r, 0.97, 0.01);
+    float sunMask = caDisc(r, sunR, 0.01);
     // Como num eclipse real, o disco só existe onde cobre o sol (a mordida); inteiro só na totalidade.
     float moon = moonDisc * max(sunMask, total);
-    float sunR = 0.97;
     float limb = pow(max(1.0 - r * r / (sunR * sunR), 0.0), 0.35);
-    vec3 sunLight = vec3(1.0, 0.94, 0.82) * (0.55 + 0.9 * limb) * 1.4;
+    vec3 sunLight = own ? vec3(1.0, 0.94, 0.82) * (0.55 + 0.9 * limb) * 1.4 : vec3(0.0);
     float visible = sunMask * (1.0 - moonDisc);
     // Coroa: serpentinas radiais que mudam devagar, e um brilho junto à borda.
     float a = atan(q.y, q.x);
@@ -308,14 +312,26 @@ vec4 eclipseSun(vec2 q, vec4 t1, vec4 t2, vec4 t3, vec4 t4) {
     vec3 light = sunLight * visible + t2.rgb * (corona * 0.85 + glow * 0.9) + t3.rgb * prom * 1.6
         + vec3(1.0, 0.97, 0.9) * diamond;
     // Antes da totalidade, um leve halo do sol que ainda aparece.
-    light += vec3(1.0, 0.9, 0.7) * 0.12 * exp(-max(r - 1.0, 0.0) / 0.5) * step(1.0, r)
+    if (own) light += vec3(1.0, 0.9, 0.7) * 0.12 * exp(-max(r - 1.0, 0.0) / 0.5) * step(1.0, r)
         * (1.0 - smoothstep(0.7, 0.99, progress));
-    float cover = max(moon, sunMask);
+    float cover = own ? max(moon, sunMask) : moon;
     return vec4(light * t2.w, cover * t2.w);
 }
 
-vec4 eclipseMoon(vec2 q, vec4 t1, vec4 t2, vec4 t3, vec4 t4) {
+// 0.16.1: body > 0 is the radius (in layer radii) of a replacement moon already in the scene: the shadow of the
+// world darkens and reddens it instead of painting a moon of its own.
+vec4 eclipseMoon(vec2 q, vec4 t1, vec4 t2, vec4 t3, vec4 t4, float body) {
     float progress = t1.w, seed = t4.x;
+    if (body > 0.0) {
+        float rb = length(q) / body;
+        if (rb > 1.05) return vec4(0.0);
+        float discB = caDisc(rb, 1.0, 0.012);
+        float db = length(q / body - vec2(1.0, 0.0) * (1.0 - progress) * 2.6);
+        float umbraB = 1.0 - smoothstep(1.3, 1.45, db);
+        float penumbraB = 1.0 - smoothstep(1.45, 2.1, db);
+        float shadow = discB * max(umbraB * 0.8, penumbraB * 0.4);
+        return vec4(t3.rgb * 0.3 * umbraB * discB * t2.w, shadow * t2.w);
+    }
     float r = length(q);
     if (r > 1.3) return vec4(0.0);
     float disc = caDisc(r, 1.0, 0.012);
@@ -566,7 +582,7 @@ void main() {
             vec2 q = caSkyLocal(d, caSkyBasis(t0.xyz, t1.y)) / radius;
             if (type == 0) layer = blackHole(q, t1, t2, t3, t4, t5);
             else if (type == 1) layer = portal(q, t1, t2, t3, t4);
-            else if (type == 2) layer = t4.w > 1.5 ? eclipseMoon(q, t1, t2, t3, t4) : eclipseSun(q, t1, t2, t3, t4);
+            else if (type == 2) layer = t4.w > 1.5 ? eclipseMoon(q, t1, t2, t3, t4, t5.y) : eclipseSun(q, t1, t2, t3, t4, t5.y);
             else if (type == 3) layer = rift(q, t1, t2, t3, t4);
             else layer = celestial(q, t1, t2, t3, t4, t5);
         }

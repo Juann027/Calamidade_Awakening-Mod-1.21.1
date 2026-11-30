@@ -42,6 +42,15 @@ Units: time in ticks (20 per second), distances in blocks, colors in ARGB (`0xAA
 - [`Boss.Trigger`](#bosstrigger)
 - [`Bosses`](#bosses)
 - [`Bosses.Handle`](#bosseshandle)
+- [`Celestial`](#celestial)
+- [`Celestial.Blend`](#celestialblend)
+- [`Celestial.Body`](#celestialbody)
+- [`Celestial.Builder`](#celestialbuilder)
+- [`Celestial.Mode`](#celestialmode)
+- [`Celestial.Orbit`](#celestialorbit)
+- [`Celestial.Param`](#celestialparam)
+- [`Celestial.Phases`](#celestialphases)
+- [`Celestial.State`](#celestialstate)
 - [`EffectSource`](#effectsource)
 - [`EffectSource.Kind`](#effectsourcekind)
 - [`EffectTriggers`](#effecttriggers)
@@ -861,6 +870,195 @@ Control of one attached controller, server side.
 | `boolean phase(String name)` | Forces a phase (debug, scripted fights): runs exit and entry as a normal change; false when dead or unknown. |
 | `boolean detach()` | Detaches the controller: releases the phase effects and the global event, removes the bar and the saved data. |
 
+## Celestial
+
+`dev.calamidade_awakening.api.v1.Celestial` · class
+
+Override of the vanilla sun or moon (0.16.1): keep it, hide it, or replace it with an addon texture, at the stage where the game really draws it.
+
+| Member | Description |
+|---|---|
+| `static int MAX_PER_EFFECT` | Overrides per effect or per profile state. |
+| `static int MAX_DRAWN` | Replacements drawn per body and frame (a crossfade between two). |
+| `static float VANILLA_SUN_SIZE` | Angular size of the vanilla sun quad, degrees (`2 atan(30 / 100)`): the default size of a sun replacement. |
+| `static float VANILLA_MOON_SIZE` | Angular size of the vanilla moon quad, degrees (`2 atan(20 / 100)`): the default size of a moon replacement. |
+| `static float MAX_SIZE` | Largest angular size, degrees. |
+| `static float MAX_INTENSITY` | Largest intensity (linear light). |
+| `static Celestial.Builder sun()` | Builder of a sun override; call `Builder.texture`, `Builder.hidden()` or `Builder.vanilla()`. |
+| `static Celestial.Builder moon()` | Builder of a moon override; call `Builder.texture`, `Builder.hidden()` or `Builder.vanilla()`. |
+| `static Celestial.Builder hidden(Celestial.Body body)` | Builder that hides `body`; add a `Builder.weightPhase`, a track or a priority, then `build()`. |
+| `static Celestial.Builder vanilla(Celestial.Body body)` | Builder that restores the vanilla `body` over lower-precedence overrides. |
+| `Celestial.Body body()` | The body this override controls. |
+| `Celestial.Mode mode()` | What it does to the body. |
+| `String texture()` | Texture of a replacement (`namespace:path.png`), or null. |
+| `float size()` | Angular size, degrees (full width of the texture quad; the vanilla quad by default). |
+| `float aspect()` | Width over height of the quad (1 = square). |
+| `int color()` | Tint, ARGB (alpha ignored). |
+| `float opacity()` | Opacity, 0..1. |
+| `float intensity()` | Brightness multiplier, linear light. |
+| `float rotation()` | Roll, degrees. |
+| `float spin()` | Spin, degrees per second (stops with motion effects off). |
+| `float weather()` | How much rain dims the body, 0..1 (1 = vanilla: gone in full rain; 0 = unaffected). |
+| `float disc()` | Radius of the visible disc inside the texture, fraction of the half-size (center of the core and the halo). |
+| `int frames()` | Frames of a vertical animated sheet (1 = still). |
+| `float fps()` | Frames per second of the sheet. |
+| `boolean blendFrames()` | True when neighboring frames blend. |
+| `boolean smooth()` | True for linear texture filtering (false: nearest, like the vanilla pixel-art bodies). |
+| `Celestial.Orbit orbit()` | Where the body sits. |
+| `float period()` | Period of a custom orbit, ticks of the client's day clock. |
+| `float offset()` | Offset of a custom orbit, degrees (0 = at the zenith at day time 6000, like the vanilla sun at noon). |
+| `float inclination()` | Inclination of a custom orbit, degrees (tilts the plane about the east-west axis, toward the south when positive). |
+| `float fixedAzimuth()` | Azimuth of a fixed body, degrees (`Sky.Direction#of` convention). |
+| `float fixedElevation()` | Elevation of a fixed body, degrees. |
+| `Celestial.Phases phases()` | How a moon shows phases. |
+| `int columns()` | Columns of a custom phase sheet. |
+| `int rows()` | Rows of a custom phase sheet. |
+| `Celestial.Blend blend()` | Composition over the sky. |
+| `Emission emission()` | Emissive appearance (core, halo, radial gradient), or null for the plain texture. |
+| `int priority()` | Precedence among overrides of the same body, 0..100 (higher first). |
+| `String track(Celestial.Param param)` | Track bound to a parameter, or null when the parameter is constant. |
+| `Map<Celestial.Param, String> tracks()` | Every track binding, in `Param` order. |
+| `String weightPhase()` | Phase whose weight multiplies the override weight, or null. |
+| `boolean animated()` | True when a parameter, the weight or the emission reads the timeline. |
+| `void validate(Timeline timeline)` | Checks that every track and the phase this override reads exist in `timeline`, which may be null only when nothing is animated. |
+| `Celestial.State sample(Timeline.Sampler timeline, float envelope)` | Resolves this override at one moment. |
+| `String toString()` | Short description for logs: body, mode and texture. |
+
+## Celestial.Blend
+
+`dev.calamidade_awakening.api.v1.Celestial.Blend` · enum
+
+How a replacement composes over the sky.
+
+| Member | Description |
+|---|---|
+| `ADDITIVE` | Added to the sky, like the vanilla sun and moon (default): dark texels are transparent. |
+| `ALPHA` | Covers the sky by the texture alpha, then adds its light: dark or opaque bodies (a black moon). |
+
+## Celestial.Body
+
+`dev.calamidade_awakening.api.v1.Celestial.Body` · enum
+
+Which vanilla body an override controls.
+
+| Member | Description |
+|---|---|
+| `SUN` | The vanilla sun. |
+| `MOON` | The vanilla moon (opposite the sun). |
+
+## Celestial.Builder
+
+`dev.calamidade_awakening.api.v1.Celestial.Builder` · class
+
+Builder of a `Celestial` override.
+
+| Member | Description |
+|---|---|
+| `Celestial.Builder hidden()` | Hides the body (mode `Mode.HIDDEN`). |
+| `Celestial.Builder vanilla()` | Keeps or restores the vanilla body (mode `Mode.VANILLA`). |
+| `Celestial.Builder texture(String location)` | Replaces the body with a PNG of an addon (`namespace:textures/....png`; mode `Mode.REPLACE`). |
+| `Celestial.Builder size(float degrees)` | Angular size, degrees, 0..`MAX_SIZE`: full width of the texture quad (the vanilla quad by default). |
+| `Celestial.Builder aspect(float ratio)` | Width over height of the quad, 0.1..10 (1 by default). |
+| `Celestial.Builder color(int argb)` | Tint multiplied into the texture, ARGB (alpha ignored; white by default). |
+| `Celestial.Builder opacity(float value)` | Opacity, 0..1 (1 by default). |
+| `Celestial.Builder intensity(float value)` | Brightness multiplier, linear light, 0..`MAX_INTENSITY` (1 by default: the texture as painted). |
+| `Celestial.Builder rotation(float degrees)` | Roll about the line of sight, degrees, -3600..3600. |
+| `Celestial.Builder spin(float degreesPerSecond)` | Spin, degrees per second, -720..720; stops with motion effects off. |
+| `Celestial.Builder weather(float response)` | How much rain dims the body, 0..1 (1 = vanilla, gone in full rain; 0 = shines through storms). |
+| `Celestial.Builder disc(float fraction)` | Radius of the visible disc inside the texture, fraction of the half-size, 0.05..1 (0.5 by default): where the emission core is centered and where the halo starts. |
+| `Celestial.Builder frames(int count, float fps)` | Vertical animated sheet of `count` frames (top first) at `fps`; a `Param.FRAME` track replaces the clock. |
+| `Celestial.Builder blendFrames(boolean value)` | Blends neighboring frames of the sheet (false by default). |
+| `Celestial.Builder smooth(boolean value)` | Linear texture filtering for painted, high-resolution textures (false by default: nearest, like vanilla). |
+| `Celestial.Builder vanillaOrbit()` | On the vanilla orbit (default). |
+| `Celestial.Builder orbit(float periodTicks, float offsetDegrees)` | A custom great-circle orbit on the client's day clock: one turn every `periodTicks` (1..2 400 000; the vanilla day is 24 000), shifted by `offsetDegrees` (0 = at the zenith at day time 6000). |
+| `Celestial.Builder inclination(float degrees)` | Inclination of a custom orbit, degrees, -90..90 (tilts the plane toward the south when positive). |
+| `Celestial.Builder fixed(float azimuth, float elevation)` | A fixed spot on the sky: azimuth and elevation, degrees (`Sky.Direction#of` convention). |
+| `Celestial.Builder vanillaPhases()` | Moon: the texture is a 4 × 2 sheet like `moon_phases.png` (the default of a moon replacement). |
+| `Celestial.Builder phases(int columns, int rows)` | Moon: the texture is a `columns × rows` sheet (1..8 each, 2..8 cells in total) of custom phases. |
+| `Celestial.Builder staticPhase()` | One still image, the same every night (the default of a sun replacement). |
+| `Celestial.Builder blend(Celestial.Blend value)` | Composition over the sky (`Blend.ADDITIVE` by default). |
+| `Celestial.Builder emission(Emission value)` | Emissive appearance through the `Emission` API, measured radially from the center of the disc: the core (width = fraction of the disc radius), the inner/outer halo past the disc edge (`spread` in disc radii), the body (the texture), white-hot and the hue-preserving tone; the gradient tints from the center outward and `backdrop` darkens the sky behind the disc. |
+| `Celestial.Builder priority(int value)` | Precedence among overrides of the same body, 0..100 (0 by default; higher first). |
+| `Celestial.Builder track(Celestial.Param param, String track)` | Takes `param` from a track of the effect's timeline instead of the constant (clamped to its range). |
+| `Celestial.Builder weightPhase(String phase)` | Multiplies the override weight by the weight of a timeline phase (0 outside it). |
+| `Celestial build()` | Immutable override. |
+
+## Celestial.Mode
+
+`dev.calamidade_awakening.api.v1.Celestial.Mode` · enum
+
+What happens to the body.
+
+| Member | Description |
+|---|---|
+| `VANILLA` | The vanilla body, unchanged (restores it over lower-precedence overrides). |
+| `HIDDEN` | The body is not drawn at all. |
+| `REPLACE` | The vanilla body is not drawn; the override's texture is drawn in its place. |
+
+## Celestial.Orbit
+
+`dev.calamidade_awakening.api.v1.Celestial.Orbit` · enum
+
+Where a replacement sits on the sky.
+
+| Member | Description |
+|---|---|
+| `VANILLA` | Exactly where the vanilla body is (the game's time of day, including its easing). |
+| `CUSTOM` | A custom great-circle orbit: its own period, offset and inclination, on the client's day clock. |
+| `FIXED` | A fixed azimuth and elevation. |
+
+## Celestial.Param
+
+`dev.calamidade_awakening.api.v1.Celestial.Param` · enum
+
+Numeric parameters that can come from a timeline track, each with the range used to clamp it.
+
+| Member | Description |
+|---|---|
+| `WEIGHT` | Extra multiplier of the override weight, 0..1. |
+| `SIZE` | Angular size, degrees. |
+| `OPACITY` | Opacity, 0..1. |
+| `INTENSITY` | Brightness multiplier, linear light. |
+| `ROTATION` | Roll about the line of sight, degrees (spin not included). |
+| `ORBIT` | Degrees added along the orbit (vanilla or custom): sweeps the body across the sky without touching time. |
+| `AZIMUTH` | Degrees added to the azimuth of a fixed body. |
+| `ELEVATION` | Degrees added to the elevation of a fixed body (the result is kept within -90..90). |
+| `FRAME` | Frame of a vertical sheet (fractional values blend neighbors when `Builder.blendFrames`); replaces the fps clock. |
+| `float min` | Smallest and largest value of the parameter. |
+| `float max` | Smallest and largest value of the parameter. |
+| `float clamp(float value)` | Clamps a value into this parameter's range; NaN becomes the value closest to 0 in the range. |
+
+## Celestial.Phases
+
+`dev.calamidade_awakening.api.v1.Celestial.Phases` · enum
+
+How a moon replacement shows lunar phases.
+
+| Member | Description |
+|---|---|
+| `VANILLA` | The texture is a 4 × 2 sheet laid out like `moon_phases.png`; the cell of the game's moon phase is drawn. |
+| `CUSTOM` | The texture is a `columns × rows` sheet; the game's 8 phases map evenly onto its cells (row-major). |
+| `STATIC` | The whole texture, the same every night (default of a sun replacement). |
+
+## Celestial.State
+
+`dev.calamidade_awakening.api.v1.Celestial.State` · record
+
+An override resolved at one moment: parameters taken from tracks and clamped, plus the weight.
+
+| Member | Description |
+|---|---|
+| `new State(float weight, float size, float opacity, float intensity, float rotation, float orbit, float azimuth, float elevation, float frame)` | Canonical constructor: weight, size, opacity, intensity, rotation, orbit, azimuth, elevation, frame. |
+| `float weight()` | Weight of the override, 0..1 (envelope × phase × `Param.WEIGHT`). |
+| `float size()` | Angular size, degrees. |
+| `float opacity()` | Opacity, 0..1. |
+| `float intensity()` | Brightness multiplier, linear light. |
+| `float rotation()` | Roll, degrees (spin not included). |
+| `float orbit()` | Degrees added along the orbit. |
+| `float azimuth()` | Degrees added to a fixed azimuth. |
+| `float elevation()` | Degrees added to a fixed elevation. |
+| `float frame()` | Sheet frame from the `Param.FRAME` track, or NaN when the fps clock runs the sheet. |
+
 ## EffectSource
 
 `dev.calamidade_awakening.api.v1.EffectSource` · class
@@ -1034,6 +1232,7 @@ Public common-side API: register effects, schedule server cues and start or stop
 | `static void trails(ResourceLocation id, Trail... trails)` | (0.16.0) Attaches 1..`Trail.MAX_PER_EFFECT` native trails (motion trails, swept weapon trails, procedural ribbons) to a registered external effect. |
 | `static void terrain(ResourceLocation id, TerrainEdit... edits)` | Attaches 1..`TerrainEdit.MAX_PER_EFFECT` terrain edits to a registered external effect (0.11.0): excavation, burnt shell, real blocks or a structure placed at a marker of the effect's timeline, with the heat and the falling stand-in drawn by the client. |
 | `static void sky(ResourceLocation id, Sky... layers)` | Attaches 1..`Sky.MAX_PER_EFFECT` sky layers to a registered external effect (0.12.0): black holes, portals, eclipses, rifts, giant moons and planets, auroras, placed by direction on the sky. |
+| `static void celestial(ResourceLocation id, Celestial... overrides)` | Attaches 1..`Celestial.MAX_PER_EFFECT` overrides of the vanilla sun and moon to a registered external effect (0.16.1): hide them or replace them with an addon texture, at the stage where the game draws them (no covering geometry, no post-process subtraction). |
 | `static void backdrop(ResourceLocation id, Backdrop backdrop)` | Attaches a custom sky background (cubemap, panorama or gradient) to a registered external effect (0.14.0). |
 | `static void stars(ResourceLocation id, StarField... fields)` | Attaches 1..`StarField.MAX_PER_EFFECT` star fields (procedural fields or catalogs with constellations) to a registered external effect (0.14.0). |
 | `static void nebulae(ResourceLocation id, Nebula... nebulae)` | Attaches 1..`Nebula.MAX_PER_EFFECT` procedural nebulae to a registered external effect (0.14.0). |
@@ -2548,6 +2747,7 @@ One state of a dimension's sky.
 | `List<Nebula> nebulae()` | Nebulae of this state (0.14.0; at most `Nebula.MAX_PER_EFFECT`). |
 | `List<SkyImage> images()` | Images of this state (0.14.0; at most `SkyImage.MAX_PER_EFFECT`). |
 | `List<SkyImpostor> impostors()` | Impostors of this state (0.14.0; at most `SkyImpostor.MAX_PER_EFFECT`). |
+| `List<Celestial> celestial()` | Celestial overrides of this state (0.16.1; at most `Celestial.MAX_PER_EFFECT`). |
 
 ## SkyProfile.StateBuilder
 
@@ -2557,6 +2757,7 @@ Builder of a `State`.
 
 | Member | Description |
 |---|---|
+| `SkyProfile.StateBuilder celestial(Celestial... values)` | Adds overrides of the vanilla sun and moon (0.16.1; constant: no tracks nor phase; animated sheets and spin run on the world clock), up to `Celestial.MAX_PER_EFFECT` in total. |
 | `SkyProfile.StateBuilder images(SkyImage... values)` | Adds images (0.14.0; constant: no tracks nor phase; flipbooks play on the world clock), up to `SkyImage.MAX_PER_EFFECT` in total. |
 | `SkyProfile.StateBuilder impostors(SkyImpostor... values)` | Adds impostors (0.14.0; constant: no tracks nor phase; animations play on the world clock), up to `SkyImpostor.MAX_PER_EFFECT` in total. |
 | `SkyProfile.StateBuilder stars(StarField... values)` | Adds star fields (0.14.0; constant: no tracks nor phase; spin and twinkle run on the world clock), up to `StarField.MAX_PER_EFFECT` in total. |
