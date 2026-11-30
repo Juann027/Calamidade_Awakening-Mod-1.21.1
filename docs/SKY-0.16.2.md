@@ -257,7 +257,7 @@ SkyImage ringFront = SkyImage.of(TEX + "px_giant_ring_front.png").size(36).order
 SkyImage moonlet = SkyImage.of(TEX + "px_rose_moon.png").size(3.2f)
     .motion(SkyMotion.satellite(SkyAnchor.object("giant"), 16, 2400).inclination(70).speed(speed).build()).build();
 StarField lyre = StarField.catalog()                       // authored around (0, 0) = the moon
-    .star("a", 10, 6, -1.2f, 0xffd8f4ff).star("b", 14, 10, .4f, 0xffbfe8ff) /* ... */
+    .star("a", 10, 6, -2.5f, 0xffd8f4ff).star("b", 14, 10, -1.6f, 0xffbfe8ff) /* ... */
     .constellation(0x7090c0ff, "a", "b", "c", "d", "a")
     .motion(SkyMotion.follow(SkyAnchor.moon()).build()).build();   // daylight 1: night only
 Nebula path = Nebula.arc(40, -35, 90, .25f) /* the amber orbit's path: pole at (node, -inclination) */ .build();

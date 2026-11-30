@@ -79,10 +79,10 @@ public final class CelestialOrbits {
             .build();
         // A small constellation authored around azimuth 0, elevation 0 = the moon; offset to its upper right.
         StarField lyre = StarField.catalog()
-            .star("a", 10, 6, -1.2f, 0xffd8f4ff).star("b", 14, 10, .4f, 0xffbfe8ff).star("c", 18, 7, .6f, 0xffffe0f0)
-            .star("d", 15, 2, .8f, 0xffd8f4ff).star("e", 21, 12, 1.2f, 0xffbfe8ff)
+            .star("a", 10, 6, -2.5f, 0xffd8f4ff).star("b", 14, 10, -1.6f, 0xffbfe8ff).star("c", 18, 7, -1.4f, 0xffffe0f0)
+            .star("d", 15, 2, -1.2f, 0xffd8f4ff).star("e", 21, 12, -1f, 0xffbfe8ff)
             .constellation(0x7090c0ff, "a", "b", "c", "d", "a").constellation(0x7090c0ff, "c", "e")
-            .square(true).size(1.6f).motion(SkyMotion.follow(SkyAnchor.moon()).build()).build();
+            .square(true).size(2.4f).brightness(1.6f).motion(SkyMotion.follow(SkyAnchor.moon()).build()).build();
         Effects.images(id, amber, giant, ringBack, ringFront, moonlet);
         Effects.stars(id, lyre);
         Effects.nebulae(id, path(AMBER_NODE, AMBER_INCLINATION, 0x60ffd090), path(GIANT_NODE, GIANT_INCLINATION, 0x6090e0ff));

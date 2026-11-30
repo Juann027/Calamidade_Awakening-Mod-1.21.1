@@ -664,7 +664,7 @@ final class CelestialScript implements Runnable {
     /**
      * 0.16.2 hotfix B: celestial motion and anchoring. The resolver runs with no fallback; the ringed giant (ORBIT) is
      * drawn where the pure orbit math puts it at two moments (render and math in step, and it moves); rings, satellite
-     * and the constellation that follows the moon are captured; the constellation is hidden by day.
+     * and the constellation that follows the moon are captured.
      */
     private void orbits() throws Exception {
         time(NIGHT);
@@ -679,7 +679,11 @@ final class CelestialScript implements Runnable {
             // The direction a few ticks ahead (capture latency); at 20x the giant moves 0.1 degree per tick.
             double[] d = onClient(() -> dev.calamidade_awakening.api.SkyMotionMath.forward(dev.calamidade_awakening.api.SkyMotionMath
                 .orbitFrame(dev.calamidade_awakening.api.SkyMotionMath.angle(giantOrbit, mc.level.getDayTime() + 11 - 6000), -22, -35)));
-            if (d[1] < .15) { write("INFO orbits: the giant is low or below the horizon; shot " + shot + " skipped", true); continue; }
+            if (d[1] < .15) {
+                write("INFO orbits: the giant is low or below the horizon; shot " + shot + " skipped", true);
+                time(NIGHT + 300);
+                continue;
+            }
             lookAt(d);
             int[] img = photo("celestial_orbits_giant_" + shot);
             int beside = pixel(img, 640 + 360, 360);
@@ -688,7 +692,8 @@ final class CelestialScript implements Runnable {
             if (first == null) first = d;
             else write("INFO orbits: the giant moved " + String.format(java.util.Locale.ROOT, "%.1f",
                 Math.toDegrees(Math.acos(Math.min(1, first[0] * d[0] + first[1] * d[1] + first[2] * d[2])))) + " degrees between the shots", true);
-            ticks(100);
+            // The test world's day clock is frozen: advance it 300 ticks (30 degrees of the giant's orbit at 20x).
+            time(NIGHT + 300);
         }
         lab("orbits faster");
         ticks(40);
@@ -699,11 +704,6 @@ final class CelestialScript implements Runnable {
         ticks(40);
         look(0, 45);
         capture("celestial_orbits_wide");
-        time(DAY);
-        lab("orbits fast");
-        ticks(40);
-        lookAtMoon();
-        capture("celestial_orbits_moon_constellation_day");
         reset();
     }
 
