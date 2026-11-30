@@ -58,6 +58,7 @@ public final class CalamidadeTeste {
         registrarEstrelas();
         registrarImagens();
         ChefesTeste.registrar();  // 0.13.0
+        CelestialScript.registerCommon();  // 0.16.1
         // 0.15.0: luz com cookie cujo PNG não existe (falha registrada, sem crash, fallback AVERAGE).
         Effects.register(ResourceLocation.fromNamespaceAndPath(ID, "cookie_ausente"), new Effects.Definition(200, 6, 0xffffffff,
             Effects.Shape.NONE, Effects.Material.NONE, null, null));
@@ -82,6 +83,8 @@ public final class CalamidadeTeste {
         if (FMLEnvironment.dist == Dist.CLIENT && "luz".equals(System.getProperty("calamidade.teste"))) RoteiroLuz.registrar();
         // 0.16.0: native trails (Trail Laboratory of the vfx-sample).
         if (FMLEnvironment.dist == Dist.CLIENT && "trails".equals(System.getProperty("calamidade.teste"))) TrailScript.register();
+        // 0.16.1: celestial overrides (Celestial Laboratory of the vfx-sample).
+        if (FMLEnvironment.dist == Dist.CLIENT && "celestial".equals(System.getProperty("calamidade.teste"))) CelestialScript.register();
     }
 
     private static ResourceLocation id(String path) { return ResourceLocation.fromNamespaceAndPath(ID, path); }
@@ -307,7 +310,7 @@ public final class CalamidadeTeste {
     private static void started(ServerStartedEvent event) {
         String fase = System.getProperty("calamidade.teste");
         if (fase == null || fase.isBlank() || fase.equals("cliente") || fase.equals("medicao") || fase.equals("atlas")
-            || fase.equals("ceu") || fase.equals("chefe") || fase.equals("orfaos") || fase.equals("luz") || fase.equals("trails") || fase.equals("backdrop") || fase.equals("estrelas") || fase.equals("imagens")) return;
+            || fase.equals("ceu") || fase.equals("chefe") || fase.equals("orfaos") || fase.equals("luz") || fase.equals("trails") || fase.equals("celestial") || fase.equals("backdrop") || fase.equals("estrelas") || fase.equals("imagens")) return;
         Thread thread = new Thread(new Roteiro(event.getServer(), fase), "Calamidade teste em jogo");
         thread.setDaemon(true);
         thread.start();
