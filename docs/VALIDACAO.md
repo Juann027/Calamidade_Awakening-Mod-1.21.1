@@ -1,5 +1,50 @@
 # Validação, medições e limites
 
+## 0.16.2 Sky Engine visual refinement (English)
+
+Branch `claude/elegant-davinci-pe8a54` (from `508f068`). Environment: the Calamidade Cloud container, Java 21, Mesa
+llvmpipe under Xvfb, 1280 × 720 (software rendering: correctness and appearance, never GPU performance). Chapter:
+[SKY-0.16.2.md](SKY-0.16.2.md).
+
+**Executed in this session (final state of the code)**
+
+| Check | Result |
+|---|---|
+| `./gradlew build dist` (checkBudget with `CelestialCheck` extended to the new API, checkShaders, checkApiDocs, checkApiCompat, checkModVersion, checkFrustum) | green |
+| `./gradlew -p examples/vfx-sample build` (VFX Sample 1.15.3 against `dist/calamidade_awakening-0.16.2.jar`) | green |
+| `node scripts/objetos_composicao.cjs` (checkObjectComposition; sprite and nebula shaders changed) | **43 / 43** after the harness learned the 0.16.2 sprite rows (it first failed 10 image probes with 8-texel rows: missing body texels meant surface 0, a harness gap, not an engine bug) |
+| `node scripts/referencia_ceu.cjs` (checkSkyReference) | **47 / 47** scenes identical to the references |
+| `xvfb-run -a ./gradlew testGame` | **82 / 82** after the harness fix below (it could not start before: see below) |
+| `xvfb-run -a ./gradlew testCelestial` | **56 / 56** (52 of 0.16.1 plus the garden and luminosity scenario) |
+| `xvfb-run -a ./gradlew testStars` / `testImages` (SkyObjectsFrame and the sprite path changed) | **20 / 20** / **25 / 25** |
+
+**Failures found and fixed during the phase**
+
+- *testGame did not start (pre-existing since 0.16.1 part B):* `CalamidadeTeste` called `CelestialScript.registerCommon()`
+  on the dedicated server, and loading `CelestialScript` pulled a client class ("invalid dist DEDICATED_SERVER"). The
+  common effects moved to `CelestialCommon`; reproduced at the base commit before the fix.
+- *Client crash in the first testCelestial run:* `Uniform.set(2, 3, 1, x)` with int arguments chose the integer
+  overload of a float uniform (NPE on `intValues`). Fixed with float literals (all new `set` calls checked).
+- *A rim filled the whole disc:* Emission's halo is full under the core width, so `coreWidth(.9f)` lit the entire body
+  cyan (visible in the captures). Round bodies now read `Emission.across` as a radial profile; image `brightness` scales
+  only the body's own light.
+- *A flawed probe:* the first star-occlusion probe compared "sparkle" inside the bodies and was fooled by crater
+  detail (FAIL 33 vs 1). Replaced by a two-frame probe over twinkling stars with a negative control on open sky:
+  solid body 0/255 change, open sky 11/255.
+
+**testCelestial — garden scenario, what is proven**
+
+- Solid replacements (the garden's square sun and moon, `surface(1)`) are drawn among the sky objects: the `ordered`
+  counter increments, the stage does not draw them.
+- A solid image hides the dense, twinkling star field behind it (no change between frames) while the probe sees the
+  stars twinkle on open sky; the additive body of the comparison lets them through (capture).
+- Captures for the artistic record: `celestial_garden_giant`, `_dark_world`, `_wide_east`, `_wide_west`, `_moon`,
+  `_sun_day`, `celestial_luminosity` (run/test-celestial/screenshots).
+
+**Not executed / reused:** `testSky`, `testBackdrop`, `testLight`, `testBoss`, `testTrailsGame` were not run (the phase
+did not change the code they exercise beyond an added BackdropFrame query used only by ordered bodies); their last
+results are those of 0.16.1. No physical-GPU capture or shaderpack validation (ROADMAP).
+
 ## 0.16.1 Celestial — independent sun and moon overrides, hotfix part B (English)
 
 Branch `claude/elegant-davinci-pe8a54` (from `b499446`, part A). Environment: the Calamidade Cloud container, Java 21,
