@@ -47,6 +47,7 @@ import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
  * <li>{@code dramatic}: a fixed crimson sun and a black void moon that covers the sky behind it;</li>
  * <li>{@code example sun|boss}: the compiled examples of the chapter;</li>
  * <li>{@code garden} (1.15.3): the Celestial Garden, one cohesive Vanilla++ sky ({@link CelestialGarden});</li>
+ * <li>{@code orbits [normal|fast|faster]} (1.15.4): orbit, follow and satellite motion at 1×, 20× or 200× ({@link CelestialOrbits});</li>
  * <li>{@code luminosity} (1.15.3): one moon six ways — surface, rim, core, halo, white-hot ({@link CelestialLuminosity});</li>
  * <li>{@code stop}, {@code reset}, {@code list}.</li>
  * </ul>
@@ -122,6 +123,8 @@ public final class CelestialLab {
         // 0.16.2 (VFX Sample 1.15.3): the Celestial Garden and the luminosity comparison.
         CelestialGarden.register();
         CelestialLuminosity.register();
+        // 0.16.2 hotfix B (VFX Sample 1.15.4): celestial motion and anchoring at three speeds.
+        CelestialOrbits.register();
     }
 
     /** {@code /vfxsample celestial ...} */
@@ -131,13 +134,17 @@ public final class CelestialLab {
             root.then(Commands.literal(demo).executes(ctx -> start(ctx.getSource(), DEMOS.get(demo), demo)));
         root.then(Commands.literal("garden").executes(ctx ->
             start(ctx.getSource(), "garden", CelestialGarden.ID, CelestialGarden.STARS_ID)));
+        var orbits = Commands.literal("orbits").executes(ctx -> start(ctx.getSource(), "orbits", CelestialOrbits.id("normal")));
+        for (String speed : CelestialOrbits.SPEEDS.keySet())
+            orbits.then(Commands.literal(speed).executes(ctx -> start(ctx.getSource(), "orbits " + speed, CelestialOrbits.id(speed))));
+        root.then(orbits);
         root.then(Commands.literal("luminosity").executes(ctx -> start(ctx.getSource(), "luminosity", CelestialLuminosity.ID)));
         root.then(Commands.literal("example")
             .then(Commands.literal("sun").executes(ctx -> start(ctx.getSource(), ReplacedSun.ID, "example_sun")))
             .then(Commands.literal("boss").executes(ctx -> start(ctx.getSource(), BossNight.ID, "example_boss"))));
         root.then(Commands.literal("list").executes(ctx -> {
             ctx.getSource().sendSuccess(() -> Component.translatableWithFallback("command.vfxsample.celestial.list",
-                "celestial demos: %s; garden; luminosity; example sun|boss; stop; reset", String.join(", ", DEMOS.keySet())), false);
+                "celestial demos: %s; garden; luminosity; orbits [normal|fast|faster]; example sun|boss; stop; reset", String.join(", ", DEMOS.keySet())), false);
             return DEMOS.size();
         }));
         root.then(Commands.literal("stop").executes(ctx -> {
