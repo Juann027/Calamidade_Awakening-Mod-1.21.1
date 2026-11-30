@@ -439,6 +439,45 @@ final class CelestialFrame {
         return moonBody ? SkyMath.moonDirection(timeOfDay) : SkyMath.sunDirection(timeOfDay);
     }
 
+    /**
+     * The sun or the moon as drawn this frame, as a moving frame for {@link dev.calamidade_awakening.api.v1.SkyMotion}
+     * parents (0.16.2 hotfix B): the dominant replacement's own orbit (custom orbit, vanilla orbit with its offset, or an
+     * upright frame on a fixed spot) when one holds at least half of the body, otherwise the vanilla body; visibility is
+     * the share of the body that is not hidden. Uses the same orbit formula as the replacement itself.
+     */
+    static dev.calamidade_awakening.api.SkyMotionMath.Body body(boolean moonBody, double timeOfDay, double dayTime) {
+        CelestialFrame f = current;
+        int body = moonBody ? MOON : SUN;
+        double flip = moonBody ? Math.PI : 0;
+        float visibility = 1;
+        if (f != null && f.active()) {
+            var r = f.results[body];
+            visibility = 1 - Math.clamp(r.hidden(), 0f, 1f);
+            var drawn = r.drawn();
+            if (!drawn.isEmpty() && drawn.getFirst().share() >= .5f) {
+                Source s = drawn.getFirst().value();
+                Celestial c = s.celestial();
+                double[] frame = switch (c.orbit()) {
+                    case CUSTOM -> dev.calamidade_awakening.api.SkyMotionMath.orbitFrame(
+                        2 * Math.PI * ((dayTime - 6000) / c.period() + (c.offset() + s.state().orbit()) / 360.0) + flip, c.inclination(), 0);
+                    case VANILLA -> Double.isNaN(timeOfDay) ? null : dev.calamidade_awakening.api.SkyMotionMath.orbitFrame(
+                        2 * Math.PI * (timeOfDay + s.state().orbit() / 360.0) + flip, 0, 0);
+                    case FIXED -> null;
+                };
+                if (frame == null) frame = dev.calamidade_awakening.api.SkyMotionMath.upright(
+                    new double[] {f.directions[body][0], f.directions[body][1], f.directions[body][2]});
+                return new dev.calamidade_awakening.api.SkyMotionMath.Body(frame, visibility);
+            }
+        }
+        if (Double.isNaN(timeOfDay)) {
+            Sky.Direction d = moonBody ? SkyMath.NO_MOON : SkyMath.NO_SUN;
+            return new dev.calamidade_awakening.api.SkyMotionMath.Body(
+                dev.calamidade_awakening.api.SkyMotionMath.upright(new double[] {d.x(), d.y(), d.z()}), visibility);
+        }
+        return new dev.calamidade_awakening.api.SkyMotionMath.Body(
+            dev.calamidade_awakening.api.SkyMotionMath.orbitFrame(2 * Math.PI * timeOfDay + flip, 0, 0), visibility);
+    }
+
     /** Angular radius (radians) of the dominant replacement's disc on a body, or 0 without one (eclipses use it). */
     float replacementRadius(int body) {
         if (!computed || !any) return 0;

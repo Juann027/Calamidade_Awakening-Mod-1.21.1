@@ -82,6 +82,8 @@ public final class ClientHooks {
 
     /** Celestial counters since start (0.16.1, tests): see {@code CelestialFrame} indices. */
     public static long[] celestialCounters() { return CELESTIAL.counters(); }
+    /** Sky objects resolved by the motion hierarchy in the last frame and how many fell back (0.16.2 hotfix B, tests). */
+    public static int[] skyMotion() { return SKY_OBJECTS.motionCounts(); }
 
     /** Celestial vanilla shares of this frame (0.16.1, tests): {sun, moon}. */
     public static float[] celestialVanilla() { return new float[] {CELESTIAL.vanillaShare(0), CELESTIAL.vanillaShare(1)}; }

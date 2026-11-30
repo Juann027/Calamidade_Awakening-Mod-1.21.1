@@ -194,6 +194,8 @@ public final class SkyImage {
     private final Emission emission;
     private final float disc, surface, spin, drift;
     private final SkySilhouette silhouette;
+    private final String id;
+    private final SkyMotion motion;
 
     private SkyImage(Builder b) {
         texture = b.texture; columns = b.columns; rows = b.rows; frames = b.frames; startFrame = b.startFrame;
@@ -206,7 +208,13 @@ public final class SkyImage {
         tracks = Collections.unmodifiableMap(new EnumMap<>(b.tracks));
         weightPhase = b.weightPhase;
         emission = b.emission; disc = b.disc; surface = b.surface; spin = b.spin; drift = b.drift; silhouette = b.silhouette;
+        id = b.id; motion = b.motion;
+        // Relative motions: a picture whose direction was never set sits exactly on the moving point.
+        if (motion != null && motion.relative() && !b.directionSet) { azimuthOverride = 0; elevationOverride = 0; }
+        else { azimuthOverride = b.azimuth; elevationOverride = b.elevation; }
     }
+
+    private final double azimuthOverride, elevationOverride;
 
     /**
      * Still image from a PNG in a resource pack ({@code "namespace:path.png"}, like
@@ -252,9 +260,9 @@ public final class SkyImage {
     /** Frame shown while a flashing sheet is frozen (0-based; defaults to the start frame). */
     public int safeFrame() { return safeFrame; }
     /** Azimuth of the pivot, degrees (0 = south, 90 = west). */
-    public double azimuth() { return azimuth; }
+    public double azimuth() { return azimuthOverride; }
     /** Elevation of the pivot, degrees, −90..90. */
-    public double elevation() { return elevation; }
+    public double elevation() { return elevationOverride; }
     /** Angular width, degrees. */
     public float width() { return width; }
     /** Angular height, degrees, or NaN when it follows the proportion of the frame. */
@@ -299,6 +307,12 @@ public final class SkyImage {
     public Map<Param, String> tracks() { return tracks; }
     /** Phase whose weight multiplies the opacity, or null. */
     public String weightPhase() { return weightPhase; }
+    /** Stable id other sky objects can follow ({@link SkyAnchor#object}), or null (0.16.2 hotfix B). */
+    public String id() { return id; }
+    /** Motion of the object (0.16.2 hotfix B), or null for the behavior before it (see {@link #effectiveMotion()}). */
+    public SkyMotion motion() { return motion; }
+    /** The motion used: {@link #motion()}, or {@link SkyMotion#celestial()} / {@link SkyMotion#fixed()} from {@link #celestial()}. */
+    public SkyMotion effectiveMotion() { return motion != null ? motion : celestial ? SkyMotion.celestial() : SkyMotion.fixed(); }
     /** Emissive core, halo and rim measured from the {@link #disc}, or null (0.16.2). */
     public Emission emission() { return emission; }
     /** Radius of the round body inside the picture, fraction of half its smaller side (0.16.2; default 1). */
@@ -351,8 +365,8 @@ public final class SkyImage {
         float weight = Float.isNaN(envelope) ? 0 : Math.clamp(envelope, 0f, 1f);
         if (weightPhase != null) weight *= timeline.weight(weightPhase);
         float op = opacity * value(timeline, Param.OPACITY, 1);
-        double az = azimuth + value(timeline, Param.AZIMUTH, 0);
-        double el = Math.clamp(elevation + value(timeline, Param.ELEVATION, 0), -90, 90);
+        double az = azimuthOverride + value(timeline, Param.AZIMUTH, 0);
+        double el = Math.clamp(elevationOverride + value(timeline, Param.ELEVATION, 0), -90, 90);
         String s = tracks.get(Param.SIZE), r = tracks.get(Param.ROLL), b = tracks.get(Param.BRIGHTNESS), f = tracks.get(Param.FRAME);
         float w = s == null ? width : Param.SIZE.clamp(timeline.value(s));
         float ro = r == null ? roll : Param.ROLL.clamp(timeline.value(r));
@@ -395,16 +409,23 @@ public final class SkyImage {
         private Emission emission;
         private float disc = 1, surface = 1, spin, drift;
         private SkySilhouette silhouette = SkySilhouette.TEXTURE;
+        private String id;
+        private SkyMotion motion;
+        private boolean directionSet;
 
         private Builder(String texture, int columns, int rows) {
             this.texture = texture; this.columns = columns; this.rows = rows; this.frames = columns * rows;
         }
 
-        /** Direction of the pivot: azimuth (0 = south, 90 = west) and elevation (−90..90), degrees (default 0, 30). */
+        /**
+         * Direction of the pivot: azimuth (0 = south, 90 = west) and elevation (−90..90), degrees (default 0, 30). With a
+         * relative {@link #motion} (orbit, follow, satellite) it is relative to the moving point (default 0, 0: on it).
+         */
         public Builder direction(double azimuth, double elevation) {
             if (!Double.isFinite(azimuth) || !Double.isFinite(elevation) || elevation < -90 || elevation > 90)
                 throw new IllegalArgumentException("Expected a finite azimuth and an elevation in [-90, 90] degrees");
             this.azimuth = azimuth; this.elevation = elevation;
+            directionSet = true;
             return this;
         }
 
@@ -547,6 +568,20 @@ public final class SkyImage {
             drift = degreesPerSecond;
             return this;
         }
+
+        /**
+         * Stable id ({@code [a-z0-9_]}, up to 64) that other sky objects can follow with {@link SkyAnchor#object}
+         * (0.16.2 hotfix B). Unique within one effect or profile state; looked up there first, then across sources.
+         */
+        public Builder id(String value) { id = SkyAnchor.checkId(value); return this; }
+
+        /**
+         * How the object moves (0.16.2 hotfix B; see {@link SkyMotion}). Without it the object keeps its previous
+         * behavior. With {@link SkyMotion.Mode#ORBIT ORBIT}, {@link SkyMotion.Mode#FOLLOW FOLLOW} or
+         * {@link SkyMotion.Mode#SATELLITE SATELLITE} its directions are relative to the moving point (azimuth 0,
+         * elevation 0 is the point itself); {@code celestial(...)} is then ignored.
+         */
+        public Builder motion(SkyMotion value) { motion = java.util.Objects.requireNonNull(value, "motion"); return this; }
 
         /** Frames played, 1..columns × rows (default: every cell of the grid). */
         public Builder frames(int count) {

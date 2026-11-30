@@ -107,7 +107,14 @@ final class SkyObjectsFrame {
     }
 
     /** One object drawn this frame: the source, its opacity, how many stars (fields) and its turn in degrees. */
-    record Drawn(Source source, float opacity, int stars, double rotation) {}
+    record Drawn(Source source, float opacity, int stars, double rotation, double[] frame) {
+        /** 0.16.1 shape: no motion frame (the object's own FIXED or CELESTIAL frame). */
+        Drawn(Source source, float opacity, int stars, double rotation) { this(source, opacity, stars, rotation, null); }
+    }
+
+    /** 0.16.2 hotfix B: motion frames of this frame's objects (object to world), or empty when no object has a motion. */
+    private final Map<Source, double[]> motionFrames = new IdentityHashMap<>();
+    private int motionNodes, motionFallbacks;
 
     /** Static mesh of a star field: line quads first, then star quads. */
     private static final class Mesh {
@@ -193,6 +200,7 @@ final class SkyObjectsFrame {
             new Source(slot, 1, 0, 0, 0), true, 1, 1, slot.body() * 4L + slot.slot(), Integer.MAX_VALUE, order)));
         all.addAll(bodies);
         candidates = all.size() - bodies.size();
+        all = motion(all, mc, partial);
         if (all.isEmpty()) return drawn;
         if (BackdropFrame.skyBlocked(mc, view)) {
             blocked = true;
@@ -227,7 +235,7 @@ final class SkyObjectsFrame {
             Source s = c.value();
             double turn = (s.rotation() + (motion ? s.spin() * s.seconds() : 0)) % 360.0;
             int n = stars.getOrDefault(c, 0);
-            out.add(new Drawn(s, c.opacity(), n, turn));
+            out.add(new Drawn(s, c.opacity(), n, turn, motionFrames.get(s)));
             if (s.object() instanceof StarField) {
                 drawnFields++;
                 drawnStars += n;
@@ -236,6 +244,109 @@ final class SkyObjectsFrame {
         drawn = out;
         return drawn;
     }
+
+    /**
+     * 0.16.2 hotfix B: resolves the {@link dev.calamidade_awakening.api.v1.SkyMotion} hierarchy once for the frame
+     * (only when some object has a motion: otherwise nothing is computed and the objects keep their own frames). Objects
+     * whose motion has no usable parent and falls back to HIDE are dropped; inherited visibility scales the weight;
+     * satellites of an object go just in front of or behind it in the drawing order.
+     */
+    private List<SkyObjectsMath.Candidate<Source>> motion(List<SkyObjectsMath.Candidate<Source>> all, Minecraft mc, float partial) {
+        motionFrames.clear();
+        motionNodes = motionFallbacks = 0;
+        boolean any = false;
+        for (var c : all) if (motionOf(c.value().object()) != null) { any = true; break; }
+        if (!any) return all;
+        boolean normal = mc.level.effects().skyType() == DimensionSpecialEffects.SkyType.NORMAL;
+        double timeOfDay = normal ? mc.level.getTimeOfDay(partial) : Double.NaN;
+        double dayTime = mc.level.getDayTime() + partial;
+        boolean motion = ClientConfig.motionEffects();
+        if (celestial != null) celestial.active();
+        var sun = CelestialFrame.body(false, timeOfDay, dayTime);
+        var moon = CelestialFrame.body(true, timeOfDay, dayTime);
+        // Most important first, so a parent id shared by several sources resolves to the most important one.
+        List<SkyObjectsMath.Candidate<Source>> ordered = new ArrayList<>(all);
+        ordered.sort(SkyObjectsMath.importance());
+        Map<SkyObjectsMath.Candidate<Source>, dev.calamidade_awakening.api.SkyMotionMath.Node> nodes = new IdentityHashMap<>();
+        List<dev.calamidade_awakening.api.SkyMotionMath.Node> list = new ArrayList<>(ordered.size());
+        for (var c : ordered) {
+            Source s = c.value();
+            Object o = s.object();
+            if (o instanceof CelestialFrame.Slot) continue;
+            var node = node(c, o, motion);
+            nodes.put(c, node);
+            list.add(node);
+        }
+        motionNodes = list.size();
+        // Orbits and satellites are sky positions (like the sun's), so they keep moving with "motion effects" off; only the
+        // decorative spin and drift stop, as before.
+        motionFallbacks = dev.calamidade_awakening.api.SkyMotionMath.resolve(list, dayTime, timeOfDay, sun, moon);
+        Map<dev.calamidade_awakening.api.SkyMotionMath.Node, SkyObjectsMath.Candidate<Source>> back = new IdentityHashMap<>();
+        nodes.forEach((c, n) -> back.put(n, c));
+        List<SkyObjectsMath.Candidate<Source>> out = new ArrayList<>(all.size());
+        for (var c : all) {
+            var n = nodes.get(c);
+            if (n == null) { out.add(c); continue; }
+            if (n.frame == null) continue;
+            motionFrames.put(c.value(), n.frame);
+            int draw = c.draw();
+            var m = n.motion;
+            if (m != null && m.mode() == dev.calamidade_awakening.api.v1.SkyMotion.Mode.SATELLITE && n.parent != null) {
+                var parent = back.get(n.parent);
+                if (parent != null) draw = parent.draw() + (n.front ? 1 : -1);
+            }
+            out.add(n.visibility >= 1 && draw == c.draw() ? c : new SkyObjectsMath.Candidate<>(c.value(), c.hero(),
+                c.weight() * n.visibility, c.base(), c.order(), c.rank(), draw));
+        }
+        return out;
+    }
+
+    /** Motion of a sky object, or null when it has none (it keeps its own FIXED or CELESTIAL frame). */
+    private static dev.calamidade_awakening.api.v1.SkyMotion motionOf(Object o) {
+        return switch (o) {
+            case SkyImage i -> i.motion();
+            case SkyImpostor i -> i.motion();
+            case StarField f -> f.motion();
+            case Nebula n -> n.motion();
+            default -> null;
+        };
+    }
+
+    /** Resolver node of one candidate: its group, id, motion, turn, attachment point, clock and visibility. */
+    private static dev.calamidade_awakening.api.SkyMotionMath.Node node(SkyObjectsMath.Candidate<Source> c, Object o, boolean motion) {
+        Source s = c.value();
+        double clock = motion ? s.seconds() : 0;
+        String id;
+        boolean celestial;
+        double turn = 0, az = 0, el = 0;
+        switch (o) {
+            case SkyImage i -> {
+                id = i.id(); celestial = i.celestial();
+                SkyImage.State st = (SkyImage.State) s.state();
+                if (st != null) { az = st.azimuth() + (i.drift() == 0 ? 0 : (i.drift() * clock) % 360.0); el = st.elevation(); }
+            }
+            case SkyImpostor i -> {
+                id = i.id(); celestial = i.celestial();
+                SkyImpostor.State st = (SkyImpostor.State) s.state();
+                if (st != null) { az = st.azimuth(); el = st.elevation(); }
+            }
+            case StarField f -> {
+                id = f.id(); celestial = f.celestial();
+                turn = s.rotation() + (motion ? s.spin() * s.seconds() : 0);
+            }
+            case Nebula n -> {
+                id = n.id(); celestial = n.celestial();
+                turn = s.rotation() + (motion ? s.spin() * s.seconds() : 0);
+                if (n.shape() == Nebula.Shape.CLOUD) { az = n.azimuth(); el = n.elevation(); }
+            }
+            default -> { id = null; celestial = false; }
+        }
+        return new dev.calamidade_awakening.api.SkyMotionMath.Node(c.order(), id, motionOf(o), celestial, turn % 360.0, az, el,
+            s.seconds() * 20, c.opacity());
+    }
+
+    /** Objects resolved by the motion hierarchy in the last resolved frame and how many fell back (F7, tests). */
+    int[] motionCounts() { return new int[] {motionNodes, motionFallbacks}; }
 
     /** True when the sky or atmosphere pass will compose the sky this frame (they need the coverage layer). */
     private boolean passesNeedCoverage(Vec3 camera, float partial) {
@@ -367,7 +478,9 @@ final class SkyObjectsFrame {
         boolean celestial;
         if (object instanceof StarField f) celestial = f.celestial();
         else celestial = ((Nebula) object).celestial();
-        double[] m = SkyObjectsMath.frame(v.timeOfDay(), celestial, d.rotation());
+        // 0.16.2 hotfix B: the motion frame, then the object's own turn (rotation, spin) inside it.
+        double[] m = d.frame() != null ? dev.calamidade_awakening.api.SkyMotionMath.multiply(d.frame(),
+            SkyObjectsMath.frame(Double.NaN, false, d.rotation())) : SkyObjectsMath.frame(v.timeOfDay(), celestial, d.rotation());
         Matrix4f objectToWorld = new Matrix4f((float) m[0], (float) m[1], (float) m[2], 0, (float) m[3], (float) m[4], (float) m[5], 0,
             (float) m[6], (float) m[7], (float) m[8], 0, 0, 0, 0, 1);
         Matrix4f modelView = new Matrix4f(view).mul(objectToWorld);

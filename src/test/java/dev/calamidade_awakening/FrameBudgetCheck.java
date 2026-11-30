@@ -81,6 +81,7 @@ public final class FrameBudgetCheck {
         TrailCheck.run();
         EmissionCheck.run();
         CelestialCheck.run();
+        SkyMotionCheck.run();
         timelineRegistration();
         atmosphereRegistration();
         meshBudget();

@@ -111,6 +111,8 @@ Units: time in ticks (20 per second), distances in blocks, colors in ARGB (`0xAA
 - [`Sky.Param`](#skyparam)
 - [`Sky.State`](#skystate)
 - [`Sky.Type`](#skytype)
+- [`SkyAnchor`](#skyanchor)
+- [`SkyAnchor.Kind`](#skyanchorkind)
 - [`SkyBlend`](#skyblend)
 - [`SkyDarkening`](#skydarkening)
 - [`SkyImage`](#skyimage)
@@ -128,6 +130,10 @@ Units: time in ticks (20 per second), distances in blocks, colors in ARGB (`0xAA
 - [`SkyImpostor.Param`](#skyimpostorparam)
 - [`SkyImpostor.State`](#skyimpostorstate)
 - [`SkyImpostor.ViewBlend`](#skyimpostorviewblend)
+- [`SkyMotion`](#skymotion)
+- [`SkyMotion.Builder`](#skymotionbuilder)
+- [`SkyMotion.Fallback`](#skymotionfallback)
+- [`SkyMotion.Mode`](#skymotionmode)
 - [`SkyProfile`](#skyprofile)
 - [`SkyProfile.Builder`](#skyprofilebuilder)
 - [`SkyProfile.State`](#skyprofilestate)
@@ -1958,6 +1964,9 @@ Immutable procedural nebula of one effect or one `SkyProfile.State` (0.14.0): a 
 | `float opacity()` | Opacity, 0..1. |
 | `float rotation()` | Turn around the vertical axis, degrees. |
 | `float spin()` | Spin, degrees per second. |
+| `String id()` | Stable id other sky objects can follow (`SkyAnchor.object`), or null (0.16.2 hotfix B). |
+| `SkyMotion motion()` | Motion of the object (0.16.2 hotfix B), or null for the behavior before it (see `effectiveMotion()`). |
+| `SkyMotion effectiveMotion()` | The motion used: `motion()`, or `SkyMotion.celestial()` / `SkyMotion.fixed()` from `celestial()`. |
 | `boolean celestial()` | True when the nebula turns with the time of day like the vanilla stars. |
 | `int order()` | Draw order among sky objects: lower is drawn first, behind (default `DEFAULT_ORDER`). |
 | `String track(Nebula.Param param)` | Track bound to a parameter, or null when the parameter is constant. |
@@ -1994,6 +2003,8 @@ Builder of a `Nebula`.
 | `Nebula.Builder celestial(boolean value)` | Whether the nebula turns with the time of day like the vanilla stars (default true). |
 | `Nebula.Builder order(int value)` | Draw order among sky objects, −1000..1000: lower is drawn first, behind (default `DEFAULT_ORDER`). |
 | `Nebula.Builder spectrum(int... argb)` | Colors across an arc, from its inner edge to its outer edge, ARGB, 2..`MAX_SPECTRUM` stops interpolated evenly (0.16.2); alpha scales the density of each stop. |
+| `Nebula.Builder id(String value)` | Stable id (`[a-z0-9_]`, up to 64) that other sky objects can follow with `SkyAnchor.object` (0.16.2 hotfix B). |
+| `Nebula.Builder motion(SkyMotion value)` | How the nebula moves (0.16.2 hotfix B; see `SkyMotion`). |
 | `Nebula.Builder wisps(float value)` | How much the seeded noise (`detail`, `warp`, `seed`) breaks an arc into strands, 0..1 (0.16.2; default 0: perfectly smooth). |
 | `Nebula.Builder track(Nebula.Param param, String track)` | Takes `param` from a track of the effect's timeline instead of the constant (clamped to its range). |
 | `Nebula.Builder weightPhase(String phase)` | Multiplies the opacity by the weight of a timeline phase (0 outside it). |
@@ -2368,6 +2379,35 @@ What the layer paints.
 | `AURORA` | Waving curtains of light along the horizon. |
 | `DISTANT_BOLTS` | Distant lightning (0.12.0, "raios ao longe"): bolts and beams that fall far away, at random spots around each player (70 to 300 blocks), with a flash on the sky. |
 
+## SkyAnchor
+
+`dev.calamidade_awakening.api.v1.SkyAnchor` · class
+
+What a following or satellite sky object is attached to (0.16.2 hotfix B): the sun, the moon, or another sky object by its id.
+
+| Member | Description |
+|---|---|
+| `static SkyAnchor sun()` | The sun as the player sees it (vanilla or replacement, including a custom orbit or a fixed spot). |
+| `static SkyAnchor moon()` | The moon as the player sees it (vanilla or replacement, including a custom orbit or a fixed spot). |
+| `static SkyAnchor object(String id)` | Another sky object by its id (`[a-z0-9_]`, up to 64): a `SkyImage`, `SkyImpostor`, `StarField` or `Nebula` that called `id(...)`. |
+| `SkyAnchor.Kind kind()` | Kind of parent. |
+| `String id()` | Id of an `Kind.OBJECT` parent, or null. |
+| `boolean equals(Object o)` | Same kind and the same id. |
+| `int hashCode()` | Hash of the kind and the id. |
+| `String toString()` | Readable form: `sun`, `moon` or the object id. |
+
+## SkyAnchor.Kind
+
+`dev.calamidade_awakening.api.v1.SkyAnchor.Kind` · enum
+
+Kind of parent.
+
+| Member | Description |
+|---|---|
+| `SUN` | The sun as drawn (vanilla or the dominant replacement). |
+| `MOON` | The moon as drawn (vanilla or the dominant replacement). |
+| `OBJECT` | Another sky object, by its id. |
+
 ## SkyBlend
 
 `dev.calamidade_awakening.api.v1.SkyBlend` · enum
@@ -2446,6 +2486,9 @@ Immutable picture in the sky of one effect or one `SkyProfile.State` (0.14.0): a
 | `String track(SkyImage.Param param)` | Track bound to a parameter, or null when the parameter is constant. |
 | `Map<SkyImage.Param, String> tracks()` | Every track binding, in `Param` order. |
 | `String weightPhase()` | Phase whose weight multiplies the opacity, or null. |
+| `String id()` | Stable id other sky objects can follow (`SkyAnchor.object`), or null (0.16.2 hotfix B). |
+| `SkyMotion motion()` | Motion of the object (0.16.2 hotfix B), or null for the behavior before it (see `effectiveMotion()`). |
+| `SkyMotion effectiveMotion()` | The motion used: `motion()`, or `SkyMotion.celestial()` / `SkyMotion.fixed()` from `celestial()`. |
 | `Emission emission()` | Emissive core, halo and rim measured from the `disc`, or null (0.16.2). |
 | `float disc()` | Radius of the round body inside the picture, fraction of half its smaller side (0.16.2; default 1). |
 | `float surface()` | Surface opacity, 0..1: how much the picture hides what is behind it, its light aside (0.16.2; default 1). |
@@ -2490,6 +2533,8 @@ Builder of a `SkyImage`.
 | `SkyImage.Builder silhouette(SkySilhouette value)` | Outline (0.16.2): `SkySilhouette.DISC` clips the picture to an antialiased circle of the `disc`. |
 | `SkyImage.Builder spin(float degreesPerSecond)` | Turn in the plane of the sky around the pivot on the image's clock (instance age, world time in profiles), degrees per second, ±`MAX_SPIN` (0.16.2; added to the roll; stops with motion effects off). |
 | `SkyImage.Builder drift(float degreesPerSecond)` | Azimuth drift on the image's clock, degrees per second, ±`MAX_SPIN` (0.16.2): the picture slowly circles the zenith at its elevation (stops with motion effects off). |
+| `SkyImage.Builder id(String value)` | Stable id (`[a-z0-9_]`, up to 64) that other sky objects can follow with `SkyAnchor.object` (0.16.2 hotfix B). |
+| `SkyImage.Builder motion(SkyMotion value)` | How the object moves (0.16.2 hotfix B; see `SkyMotion`). |
 | `SkyImage.Builder frames(int count)` | Frames played, 1..columns × rows (default: every cell of the grid). |
 | `SkyImage.Builder fps(float value)` | Flipbook speed, (0, `MAX_FPS`] frames per second (default 12). |
 | `SkyImage.Builder play(SkyImage.Play value)` | How the flipbook plays (default `Play.LOOP`; `Play.TRACK` needs a `Param.FRAME` track). |
@@ -2620,6 +2665,9 @@ Immutable pre-rendered 3D object in the sky of one effect or one `SkyProfile.Sta
 | `SkyImpostor.Heading heading()` | Where the object's front points. |
 | `SkyImpostor.ViewBlend viewBlend()` | How neighbouring views are blended. |
 | `boolean celestial()` | True when the impostor turns with the time of day like the vanilla stars. |
+| `String id()` | Stable id other sky objects can follow (`SkyAnchor.object`), or null (0.16.2 hotfix B). |
+| `SkyMotion motion()` | Motion of the object (0.16.2 hotfix B), or null for the behavior before it (see `effectiveMotion()`). |
+| `SkyMotion effectiveMotion()` | The motion used: `motion()`, or `SkyMotion.celestial()` / `SkyMotion.fixed()` from `celestial()`. |
 | `SkyImage.Play play()` | How the animation plays (null: as the descriptor says). |
 | `SkyImage.Clock clock()` | Clock of the animation. |
 | `float fps()` | Animation speed, frames per second (NaN: as the descriptor says). |
@@ -2653,6 +2701,8 @@ Builder of a `SkyImpostor`.
 | Member | Description |
 |---|---|
 | `SkyImpostor.Builder direction(double azimuth, double elevation)` | Direction: azimuth (0 = south, 90 = west) and elevation (−90..90), degrees (default 0, 30). |
+| `SkyImpostor.Builder id(String value)` | Stable id (`[a-z0-9_]`, up to 64) that other sky objects can follow with `SkyAnchor.object` (0.16.2 hotfix B). |
+| `SkyImpostor.Builder motion(SkyMotion value)` | How the impostor moves (0.16.2 hotfix B; see `SkyMotion`). |
 | `SkyImpostor.Builder size(float width)` | Angular width, (0, `SkyImage.MAX_SIZE`] degrees (default 10). |
 | `SkyImpostor.Builder orientation(float yaw, float pitch, float roll)` | Orientation of the object: yaw (±3600), pitch (−90..90) and roll (±3600), degrees (default 0, 0, 0). |
 | `SkyImpostor.Builder heading(SkyImpostor.Heading value)` | Where the front points (default `Heading.FIXED`). |
@@ -2739,6 +2789,86 @@ How neighbouring views are blended.
 | `NEAREST` | The closest view only (one texture read). |
 | `PAIR` | The two closest views around the yaw circle. |
 | `QUAD` | The four closest views in yaw and pitch, bilinear. |
+
+## SkyMotion
+
+`dev.calamidade_awakening.api.v1.SkyMotion` · class
+
+How a sky object moves across the sky (0.16.2 hotfix B): one reusable motion descriptor shared by `SkyImage`, `SkyImpostor`, `StarField` (with its constellations) and `Nebula`.
+
+| Member | Description |
+|---|---|
+| `static int MAX_DEPTH` | Longest chain of parents (a child of a child of ...); deeper links use the fallback. |
+| `static float MAX_SPEED` | Fastest speed multiplier. |
+| `static float MIN_PERIOD` | Shortest period, ticks. |
+| `static float MAX_PERIOD` | Longest period, ticks. |
+| `static float MAX_RADIUS` | Largest `satellite` radius, degrees. |
+| `static SkyMotion fixed()` | Stationary in the sky (the default of images and impostors). |
+| `static SkyMotion celestial()` | Turns with the vanilla stars, like `celestial(true)` (the default of star fields and nebulae). |
+| `static SkyMotion.Builder orbit(float periodTicks)` | Its own orbit: one turn every `periodTicks` (`MIN_PERIOD`..`MAX_PERIOD`; the vanilla day is 24 000) along a great circle. |
+| `static SkyMotion.Builder follow(SkyAnchor parent)` | Travels with `parent`: the object's directions are relative to the parent's point and frame. |
+| `static SkyMotion.Builder satellite(SkyAnchor parent, float radiusDegrees, float periodTicks)` | Circles `parent` at `radiusDegrees` (0..`MAX_RADIUS`) once every `periodTicks`. |
+| `SkyMotion.Mode mode()` | Kind of motion. |
+| `SkyAnchor parent()` | Parent of `Mode.FOLLOW` and `Mode.SATELLITE`, or null. |
+| `float period()` | Period of an orbit or a satellite, ticks (0 otherwise). |
+| `float inclination()` | Inclination, degrees: an orbit's plane tilted about the east-west axis (south when positive); a satellite's circle tilted away from the viewer. |
+| `float node()` | Azimuth of an orbit's node, degrees: turns the whole orbit about the vertical (0 = the vanilla sun's east-west path). |
+| `float phase()` | Phase, degrees along the orbit or the satellite circle at time 0. |
+| `float orientation()` | Roll of the moving frame about the moving point, degrees (turns the object's relative layout). |
+| `float radius()` | Angular radius of a satellite, degrees. |
+| `float speed()` | Time multiplier (1 = real time; larger values speed the motion up for inspection). |
+| `boolean retrograde()` | True when the object travels the other way. |
+| `SkyImage.Clock clock()` | Clock of an orbit or a satellite: `SkyImage.Clock#WORLD` (the day clock, default) or the instance age. |
+| `boolean inheritRotation()` | Whether a follower or satellite takes the parent's orientation (default true) or stays upright. |
+| `boolean inheritVisibility()` | Whether a follower or satellite fades with its parent's visibility (default false). |
+| `SkyMotion.Fallback fallback()` | What happens without a usable parent. |
+| `boolean relative()` | True for the modes whose directions are relative to a moving point (ORBIT, FOLLOW, SATELLITE). |
+| `String toString()` | Readable form for logs. |
+
+## SkyMotion.Builder
+
+`dev.calamidade_awakening.api.v1.SkyMotion.Builder` · class
+
+Builder of a `SkyMotion`.
+
+| Member | Description |
+|---|---|
+| `SkyMotion.Builder inclination(float degrees)` | Inclination, -90..90 degrees. |
+| `SkyMotion.Builder node(float degrees)` | Orbit: azimuth of the node, -360..360 degrees (turns the whole orbit about the vertical axis). |
+| `SkyMotion.Builder phase(float degrees)` | Degrees along the orbit or the satellite circle at time 0, -3600..3600. |
+| `SkyMotion.Builder orientation(float degrees)` | Roll of the moving frame about the moving point, -3600..3600 degrees. |
+| `SkyMotion.Builder retrograde()` | Travels the other way along the orbit or the satellite circle. |
+| `SkyMotion.Builder speed(float multiplier)` | Time multiplier, (0, `MAX_SPEED`] (default 1): speeds an orbit or a satellite up for inspection. |
+| `SkyMotion.Builder clock(SkyImage.Clock value)` | Clock of an orbit or a satellite (default `SkyImage.Clock#WORLD`: the client's day clock, the same on every client and in step with `/time` and the celestial overrides). |
+| `SkyMotion.Builder inheritRotation(boolean value)` | Whether a follower or satellite takes the parent's orientation (default true) or stays upright. |
+| `SkyMotion.Builder inheritVisibility(boolean value)` | Whether a follower or satellite fades with its parent's visibility (default false: its own reactions only). |
+| `SkyMotion.Builder whenMissing(SkyMotion.Fallback value)` | What happens without a usable parent (default `Fallback.HIDE`). |
+| `SkyMotion build()` | Immutable motion. |
+
+## SkyMotion.Fallback
+
+`dev.calamidade_awakening.api.v1.SkyMotion.Fallback` · enum
+
+What happens when the parent is missing, not active, in a cycle or past `MAX_DEPTH`.
+
+| Member | Description |
+|---|---|
+| `HIDE` | The object is not drawn until its parent is back (default). |
+| `FIXED` | The object stays put: its directions are read as world directions (like `Mode.FIXED`). |
+
+## SkyMotion.Mode
+
+`dev.calamidade_awakening.api.v1.SkyMotion.Mode` · enum
+
+Kind of motion.
+
+| Member | Description |
+|---|---|
+| `FIXED` | Stationary: directions are world directions. |
+| `CELESTIAL` | Turns with the vanilla stars: directions are those seen at midnight. |
+| `ORBIT` | Its own great-circle orbit. |
+| `FOLLOW` | Travels with a parent, keeping its relative offset. |
+| `SATELLITE` | Circles a parent at an angular radius. |
 
 ## SkyProfile
 
@@ -2883,6 +3013,9 @@ Immutable star field of one effect or one `SkyProfile.State` (0.14.0): a procedu
 | `float rotation()` | Turn around the vertical axis, degrees. |
 | `float spin()` | Spin, degrees per second. |
 | `boolean celestial()` | True when the field turns with the time of day like the vanilla stars. |
+| `String id()` | Stable id other sky objects can follow (`SkyAnchor.object`), or null (0.16.2 hotfix B). |
+| `SkyMotion motion()` | Motion of the object (0.16.2 hotfix B), or null for the behavior before it (see `effectiveMotion()`). |
+| `SkyMotion effectiveMotion()` | The motion used: `motion()`, or `SkyMotion.celestial()` / `SkyMotion.fixed()` from `celestial()`. |
 | `boolean square()` | True when the stars are flat squares like the vanilla stars instead of soft round points (0.16.2). |
 | `int order()` | Draw order among sky objects: lower is drawn first, behind (default `DEFAULT_ORDER`). |
 | `String track(StarField.Param param)` | Track bound to a parameter, or null when the parameter is constant. |
@@ -2921,6 +3054,8 @@ Builder of a `StarField`.
 | `StarField.Builder rotation(float degrees)` | Turn around the vertical axis, degrees, −3600..3600 (positive moves what was south toward west). |
 | `StarField.Builder spin(float degreesPerSecond)` | Spin around the vertical axis, degrees per second (±`MAX_SPIN`); stops with "motion effects" off. |
 | `StarField.Builder celestial(boolean value)` | Whether the field turns with the time of day like the vanilla stars (default true). |
+| `StarField.Builder id(String value)` | Stable id (`[a-z0-9_]`, up to 64) that other sky objects can follow with `SkyAnchor.object` (0.16.2 hotfix B). |
+| `StarField.Builder motion(SkyMotion value)` | How the field (stars and constellation lines) moves (0.16.2 hotfix B; see `SkyMotion`). |
 | `StarField.Builder square(boolean value)` | Flat square stars, like the vanilla ones, instead of soft round points (0.16.2; default false). |
 | `StarField.Builder order(int value)` | Draw order among sky objects, −1000..1000: lower is drawn first, behind (default `DEFAULT_ORDER`). |
 | `StarField.Builder track(StarField.Param param, String track)` | Takes `param` from a track of the effect's timeline instead of the constant (clamped to its range). |

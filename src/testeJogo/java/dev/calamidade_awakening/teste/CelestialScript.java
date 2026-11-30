@@ -92,6 +92,7 @@ final class CelestialScript implements Runnable {
             worldEvent();
             reload();
             garden();
+            orbits();
             dimensions();
             relog();
             write("END celestial", true);
@@ -566,6 +567,19 @@ final class CelestialScript implements Runnable {
         int[] img = photo("celestial_profile_void");
         check("engine-owned sky (vanillaSky false): the replacement is still drawn, after the sky",
             b[FALLBACK] > a[FALLBACK] && r(center(img)) > 120, info(a, b) + " " + hex(center(img)));
+        // 0.16.2 hotfix B: a profile state with celestial motion (world day clock): the planet is where the math says.
+        command("vfxsample sky orbits");
+        ticks(140);
+        double[] world = onClient(() -> dev.calamidade_awakening.api.SkyMotionMath.forward(dev.calamidade_awakening.api.SkyMotionMath
+            .orbitFrame(dev.calamidade_awakening.api.SkyMotionMath.angle(dev.calamidade_awakening.api.v1.SkyMotion.orbit(120000)
+                .inclination(30).node(-20).phase(40).build(), mc.level.getDayTime() - 6000), 30, -20)));
+        if (world[1] > .1) {
+            lookAt(world);
+            img = photo("celestial_orbits_profile");
+            int beside = pixel(img, 640 + 330, 360);
+            check("profile orbits: the planet is drawn where the shared orbit math puts it (world clock)",
+                difMax(center(img), beside) > 25, hex(center(img)) + " vs sky " + hex(beside));
+        } else write("INFO profile orbits: the planet is below the horizon at this day time; capture skipped", true);
         command("vfxsample sky calmo");
         ticks(120);
         command("execute in minecraft:overworld run tp @s " + (X + .5) + " " + Y + " " + (Z + .5));
@@ -645,6 +659,59 @@ final class CelestialScript implements Runnable {
         check("luminosity: the solid body hides the twinkling stars behind it (unchanged between frames)",
             solidChange <= 3, solidChange + "/255");
         reset();
+    }
+
+    /**
+     * 0.16.2 hotfix B: celestial motion and anchoring. The resolver runs with no fallback; the ringed giant (ORBIT) is
+     * drawn where the pure orbit math puts it at two moments (render and math in step, and it moves); rings, satellite
+     * and the constellation that follows the moon are captured; the constellation is hidden by day.
+     */
+    private void orbits() throws Exception {
+        time(NIGHT);
+        lab("orbits fast");
+        ticks(60);
+        int[] motion = onClient(ClientHooks::skyMotion);
+        check("orbits: the motion hierarchy resolves every object without fallback", motion[0] >= 7 && motion[1] == 0,
+            Arrays.toString(motion));
+        var giantOrbit = dev.calamidade_awakening.api.v1.SkyMotion.orbit(72000).inclination(-22).node(-35).phase(15).speed(20).build();
+        double[] first = null;
+        for (int shot = 0; shot < 2; shot++) {
+            // The direction a few ticks ahead (capture latency); at 20x the giant moves 0.1 degree per tick.
+            double[] d = onClient(() -> dev.calamidade_awakening.api.SkyMotionMath.forward(dev.calamidade_awakening.api.SkyMotionMath
+                .orbitFrame(dev.calamidade_awakening.api.SkyMotionMath.angle(giantOrbit, mc.level.getDayTime() + 11 - 6000), -22, -35)));
+            if (d[1] < .15) { write("INFO orbits: the giant is low or below the horizon; shot " + shot + " skipped", true); continue; }
+            lookAt(d);
+            int[] img = photo("celestial_orbits_giant_" + shot);
+            int beside = pixel(img, 640 + 360, 360);
+            check("orbits: the giant is drawn where the orbit math puts it (shot " + shot + ")",
+                difMax(center(img), beside) > 25, hex(center(img)) + " vs sky " + hex(beside));
+            if (first == null) first = d;
+            else write("INFO orbits: the giant moved " + String.format(java.util.Locale.ROOT, "%.1f",
+                Math.toDegrees(Math.acos(Math.min(1, first[0] * d[0] + first[1] * d[1] + first[2] * d[2])))) + " degrees between the shots", true);
+            ticks(100);
+        }
+        lab("orbits faster");
+        ticks(40);
+        lookAtMoon();
+        capture("celestial_orbits_moon_constellation_night");
+        command("vfxsample celestial reset");
+        lab("orbits");
+        ticks(40);
+        look(0, 45);
+        capture("celestial_orbits_wide");
+        time(DAY);
+        lab("orbits fast");
+        ticks(40);
+        lookAtMoon();
+        capture("celestial_orbits_moon_constellation_day");
+        reset();
+    }
+
+    /** Looks along a world direction. */
+    private void lookAt(double[] d) throws Exception {
+        float azimuth = (float) Math.toDegrees(Math.atan2(-d[0], d[2]));
+        float elevation = (float) Math.toDegrees(Math.asin(Math.clamp(d[1], -1, 1)));
+        look(azimuth, elevation);
     }
 
     // -------------------------------------------------------------------------------------------- support

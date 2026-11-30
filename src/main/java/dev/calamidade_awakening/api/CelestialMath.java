@@ -96,14 +96,9 @@ public final class CelestialMath {
      * with the plane tilted by {@code inclination} degrees about the east-west axis (toward the south when positive).
      */
     public static Sky.Direction onOrbit(double turns, double inclination, boolean opposite) {
-        double a = turns * Math.PI * 2;
-        double x = -Math.sin(a), y = Math.cos(a), z = 0;
-        if (inclination != 0) {
-            double i = Math.toRadians(inclination), c = Math.cos(i), s = Math.sin(i);
-            double ny = y * c, nz = y * s;
-            y = ny; z = nz;
-        }
-        return opposite ? new Sky.Direction(-x, -y, -z) : new Sky.Direction(x, y, z);
+        // 0.16.2 hotfix B: the one orbit formula shared with SkyMotion (SkyMotionMath.orbitPoint).
+        double[] p = SkyMotionMath.orbitPoint(turns, inclination, 0);
+        return opposite ? new Sky.Direction(-p[0], -p[1], -p[2]) : new Sky.Direction(p[0], p[1], p[2]);
     }
 
     /**

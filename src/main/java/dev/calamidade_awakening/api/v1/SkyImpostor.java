@@ -135,8 +135,14 @@ public final class SkyImpostor {
     private final Map<Param, String> tracks;
     private final String weightPhase;
 
+    private final String id;
+    private final SkyMotion motion;
+
     private SkyImpostor(Builder b) {
-        descriptor = b.descriptor; azimuth = b.azimuth; elevation = b.elevation; width = b.width; yaw = b.yaw;
+        id = b.id; motion = b.motion;
+        // Relative motions: an impostor whose direction was never set sits exactly on the moving point.
+        boolean onPoint = motion != null && motion.relative() && !b.directionSet;
+        descriptor = b.descriptor; azimuth = onPoint ? 0 : b.azimuth; elevation = onPoint ? 0 : b.elevation; width = b.width; yaw = b.yaw;
         pitch = b.pitch; roll = b.roll; heading = b.heading; viewBlend = b.viewBlend; celestial = b.celestial;
         blendFrames = b.blendFrames; flashing = b.flashing; play = b.play; clock = b.clock; fps = b.fps; blend = b.blend;
         tint = b.tint; brightness = b.brightness; opacity = b.opacity; atmosphere = b.atmosphere;
@@ -181,6 +187,13 @@ public final class SkyImpostor {
     public ViewBlend viewBlend() { return viewBlend; }
     /** True when the impostor turns with the time of day like the vanilla stars. */
     public boolean celestial() { return celestial; }
+    /** Stable id other sky objects can follow ({@link SkyAnchor#object}), or null (0.16.2 hotfix B). */
+    public String id() { return id; }
+    /** Motion of the object (0.16.2 hotfix B), or null for the behavior before it (see {@link #effectiveMotion()}). */
+    public SkyMotion motion() { return motion; }
+    /** The motion used: {@link #motion()}, or {@link SkyMotion#celestial()} / {@link SkyMotion#fixed()} from {@link #celestial()}. */
+    public SkyMotion effectiveMotion() { return motion != null ? motion : celestial ? SkyMotion.celestial() : SkyMotion.fixed(); }
+
     /** How the animation plays (null: as the descriptor says). */
     public SkyImage.Play play() { return play; }
     /** Clock of the animation. */
@@ -283,6 +296,10 @@ public final class SkyImpostor {
         private final Map<Param, String> tracks = new EnumMap<>(Param.class);
         private String weightPhase;
 
+        private String id;
+        private SkyMotion motion;
+        private boolean directionSet;
+
         private Builder(String descriptor) { this.descriptor = descriptor; }
 
         /** Direction: azimuth (0 = south, 90 = west) and elevation (−90..90), degrees (default 0, 30). */
@@ -290,8 +307,25 @@ public final class SkyImpostor {
             if (!Double.isFinite(azimuth) || !Double.isFinite(elevation) || elevation < -90 || elevation > 90)
                 throw new IllegalArgumentException("Expected a finite azimuth and an elevation in [-90, 90] degrees");
             this.azimuth = azimuth; this.elevation = elevation;
+            directionSet = true;
             return this;
         }
+
+        /**
+         * Stable id ({@code [a-z0-9_]}, up to 64) that other sky objects can follow with {@link SkyAnchor#object}
+         * (0.16.2 hotfix B). Unique within one effect or profile state; looked up there first, then across sources.
+         */
+        public Builder id(String value) { id = SkyAnchor.checkId(value); return this; }
+
+        /**
+         * How the impostor moves (0.16.2 hotfix B; see {@link SkyMotion}). Without it the behavior is unchanged
+         * ({@code celestial(...)} decides). With {@link SkyMotion.Mode#ORBIT ORBIT}, {@link SkyMotion.Mode#FOLLOW FOLLOW}
+         * or {@link SkyMotion.Mode#SATELLITE SATELLITE} its directions are relative to the moving point (azimuth 0,
+         * elevation 0 is the point itself) and the whole impostor moves as one group (one rotation, no per-element
+         * orbit); {@code celestial(...)} is then ignored.
+         */
+        public Builder motion(SkyMotion value) { motion = Objects.requireNonNull(value, "motion"); return this; }
+
 
         /** Angular width, (0, {@value SkyImage#MAX_SIZE}] degrees (default 10). */
         public Builder size(float width) {

@@ -152,7 +152,7 @@ final class SkySprites {
             SkySpriteMath.cell(pick.b(), img.columns(), img.rows(), 0, 0, 1, 1)};
         float[] weights = {1 - pick.mix(), pick.mix()};
         // Geometry, in the object's frame (celestial: turns with the time of day), then to the world.
-        double[] m = SkyObjectsMath.frame(ctx.timeOfDay(), img.celestial(), 0);
+        double[] m = d.frame() != null ? d.frame() : SkyObjectsMath.frame(ctx.timeOfDay(), img.celestial(), 0);
         // 0.16.2: spin and drift on the image's clock (instance age, or world time in profiles); off without motion.
         double clock = ctx.motion() ? d.source().seconds() : 0;
         double azimuth = st.azimuth() + (img.drift() == 0 ? 0 : (img.drift() * clock) % 360.0);
@@ -203,7 +203,7 @@ final class SkySprites {
         SkySpriteMath.Pick pick = SkySpriteMath.frame(play, dd.frames(), fps, 0, seconds, st.frame(),
             imp.blendFrames() && ctx.caps().blendFrames(), freeze, 0);
         // Orientation and the view the camera sees.
-        double[] m = SkyObjectsMath.frame(ctx.timeOfDay(), imp.celestial(), 0);
+        double[] m = d.frame() != null ? d.frame() : SkyObjectsMath.frame(ctx.timeOfDay(), imp.celestial(), 0);
         double[] c = SkyObjectsMath.direction(st.azimuth(), st.elevation());
         double[] motion = motion(c, d.source().ahead());
         double[] r = SkySpriteMath.orientation(st.yaw(), st.pitch(), imp.roll(), imp.heading(), c, motion);

@@ -119,6 +119,8 @@ public final class Nebula {
     private final String weightPhase;
     private final float radius, wisps;
     private final int[] spectrum;
+    private final String id;
+    private final SkyMotion motion;
 
     private Nebula(Builder b) {
         shape = b.shape; azimuth = b.azimuth; elevation = b.elevation; extent = b.extent; roll = b.roll;
@@ -128,7 +130,7 @@ public final class Nebula {
         celestial = b.celestial; order = b.order;
         tracks = Collections.unmodifiableMap(new EnumMap<>(b.tracks));
         weightPhase = b.weightPhase;
-        radius = b.radius; wisps = b.wisps; spectrum = b.spectrum.clone();
+        radius = b.radius; wisps = b.wisps; spectrum = b.spectrum.clone(); id = b.id; motion = b.motion;
     }
 
     /**
@@ -219,6 +221,12 @@ public final class Nebula {
     public float rotation() { return rotation; }
     /** Spin, degrees per second. */
     public float spin() { return spin; }
+    /** Stable id other sky objects can follow ({@link SkyAnchor#object}), or null (0.16.2 hotfix B). */
+    public String id() { return id; }
+    /** Motion of the object (0.16.2 hotfix B), or null for the behavior before it (see {@link #effectiveMotion()}). */
+    public SkyMotion motion() { return motion; }
+    /** The motion used: {@link #motion()}, or {@link SkyMotion#celestial()} / {@link SkyMotion#fixed()} from {@link #celestial()}. */
+    public SkyMotion effectiveMotion() { return motion != null ? motion : celestial ? SkyMotion.celestial() : SkyMotion.fixed(); }
     /** True when the nebula turns with the time of day like the vanilla stars. */
     public boolean celestial() { return celestial; }
     /** Draw order among sky objects: lower is drawn first, behind (default {@value #DEFAULT_ORDER}). */
@@ -284,6 +292,8 @@ public final class Nebula {
         private String weightPhase;
         private float radius, wisps;
         private int[] spectrum = new int[0];
+        private String id;
+        private SkyMotion motion;
 
         private Builder(Shape shape, double azimuth, double elevation, float extent) {
             this.shape = shape; this.azimuth = azimuth; this.elevation = elevation; this.extent = extent;
@@ -389,6 +399,21 @@ public final class Nebula {
             spectrum = argb.clone();
             return this;
         }
+
+        /**
+         * Stable id ({@code [a-z0-9_]}, up to 64) that other sky objects can follow with {@link SkyAnchor#object}
+         * (0.16.2 hotfix B). Unique within one effect or profile state; looked up there first, then across sources.
+         */
+        public Builder id(String value) { id = SkyAnchor.checkId(value); return this; }
+
+        /**
+         * How the nebula moves (0.16.2 hotfix B; see {@link SkyMotion}). Without it the behavior is unchanged
+         * ({@code celestial(...)} decides). With {@link SkyMotion.Mode#ORBIT ORBIT}, {@link SkyMotion.Mode#FOLLOW FOLLOW}
+         * or {@link SkyMotion.Mode#SATELLITE SATELLITE} its directions are relative to the moving point (azimuth 0,
+         * elevation 0 is the point itself) and the whole nebula moves as one group (one rotation, no per-element
+         * orbit); {@code celestial(...)} is then ignored.
+         */
+        public Builder motion(SkyMotion value) { motion = Objects.requireNonNull(value, "motion"); return this; }
 
         /**
          * How much the seeded noise ({@link #detail}, {@link #warp}, {@link #seed}) breaks an {@link Shape#ARC arc} into
