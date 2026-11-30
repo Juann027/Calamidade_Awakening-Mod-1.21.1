@@ -5,9 +5,12 @@
 // additive vanilla-like composition). Without an emission the texture is drawn exactly like the vanilla body
 // (texel rgb × alpha × tint); with one, the analytic core and halo are measured radially from the disc center in
 // linear light and toned with the shared hue-preserving tone.
+// 0.16.2: the coverage is the surface opacity (CaCelA.w, 0 additive .. 1 solid) times the texture alpha, independent of
+// the light; with the DISC silhouette (CaCelC.w) an analytic circle of the disc radius, antialiased to one screen pixel,
+// clips the texture (clean round outlines at any size, whatever the texture resolution).
 
 uniform sampler2D Sampler0;
-uniform vec4 CaCelA;     // x extent (texture half-sizes), y disc radius (fraction of the half-size), z 1 = emission, w 1 = ALPHA blend
+uniform vec4 CaCelA;     // x extent (texture half-sizes), y disc radius (fraction of the half-size), z 1 = emission, w surface opacity
 uniform vec4 CaCelTint;  // rgb tint × intensity (display space without emission, linear with it), a opacity × share × weather
 uniform vec4 CaCelRect;  // texture cell (u0, v0, u1, v1)
 uniform vec4 CaCelRect2; // next cell of an animated sheet
@@ -15,7 +18,7 @@ uniform vec4 CaCelB;     // x blend toward the next cell, y mask (Emission.Mask 
 uniform vec4 CaCelCore;  // core: linear rgb × intensity, w core width (fraction of the disc radius)
 uniform vec4 CaCelInner; // inner halo: linear rgb × intensity, w spread (disc radii past the edge)
 uniform vec4 CaCelOuter; // outer halo: linear rgb × intensity, w body intensity
-uniform vec4 CaCelC;     // x core falloff, y halo falloff (Emission.Falloff ordinals), z gain
+uniform vec4 CaCelC;     // x core falloff, y halo falloff (Emission.Falloff ordinals), z gain, w 1 = DISC silhouette
 uniform vec4 CaCelGradA; // radial gradient: tint at the center (linear rgb)
 uniform vec4 CaCelGradB; // radial gradient: tint at the end of the halo (linear rgb)
 
@@ -31,14 +34,21 @@ void main() {
         tex = texture(Sampler0, mix(CaCelRect.xy, CaCelRect.zw, st));
         if (CaCelB.x > 0.0) tex = mix(tex, texture(Sampler0, mix(CaCelRect2.xy, CaCelRect2.zw, st)), CaCelB.x);
     }
+    float disc = max(CaCelA.y, 1e-3);
+    if (CaCelC.w > 0.5) {
+        // Analytic outline: one screen pixel of antialiasing at the disc edge.
+        float rr = length(p);
+        float aa = max(fwidth(rr), 1e-5);
+        tex.a *= 1.0 - smoothstep(disc - aa, disc + aa * 0.5, rr);
+        tex.rgb *= step(1e-6, tex.a);
+    }
     float alpha = CaCelTint.a;
-    bool cover = CaCelA.w > 0.5;
+    float surface = clamp(CaCelA.w, 0.0, 1.0);
     if (CaCelA.z < 0.5) {
         if (tex.a <= 0.0) discard;
-        fragColor = vec4(tex.rgb * tex.a * CaCelTint.rgb * alpha, (cover ? tex.a : 0.0) * alpha);
+        fragColor = vec4(tex.rgb * tex.a * CaCelTint.rgb * alpha, tex.a * surface * alpha);
         return;
     }
-    float disc = max(CaCelA.y, 1e-3);
     float d = length(p) / disc;
     float spread = CaCelInner.w;
     if (d > 1.0 + spread && tex.a <= 0.0) discard;
@@ -60,7 +70,7 @@ void main() {
     vec3 grad = mix(CaCelGradA.rgb, CaCelGradB.rgb, r);
     vec3 light = (core + halo + body) * grad * CaCelC.z;
     vec3 display = caeToDisplay(caeTone(light, CaCelB.z));
-    float covered = cover ? tex.a : 0.0;
+    float covered = tex.a * surface;
     covered = max(covered, CaCelB.w * (1.0 - smoothstep(0.97, 1.0, d)));
     fragColor = vec4(display * alpha, clamp(covered, 0.0, 1.0) * alpha);
 }

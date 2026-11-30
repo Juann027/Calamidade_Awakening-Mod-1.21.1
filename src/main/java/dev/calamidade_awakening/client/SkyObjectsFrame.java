@@ -74,9 +74,14 @@ final class SkyObjectsFrame {
      * and its clock (seconds of the instance, or of the world for profiles). Sprites (0.14.0, phase 4) also carry their
      * sampled state, the state one tick later (direction of motion) and the key of their instance (level of detail).
      */
-    record Source(Object object, float brightness, float rotation, float spin, double seconds, Object state, Object ahead, long key) {
+    record Source(Object object, float brightness, float rotation, float spin, double seconds, Object state, Object ahead, long key,
+                  dev.calamidade_awakening.api.v1.Emission.State emission) {
         Source(Object object, float brightness, float rotation, float spin, double seconds) {
-            this(object, brightness, rotation, spin, seconds, null, null, 0);
+            this(object, brightness, rotation, spin, seconds, null, null, 0, null);
+        }
+
+        Source(Object object, float brightness, float rotation, float spin, double seconds, Object state, Object ahead, long key) {
+            this(object, brightness, rotation, spin, seconds, state, ahead, key, null);
         }
     }
 
@@ -89,8 +94,10 @@ final class SkyObjectsFrame {
                         boolean hero, float weight, long order, int rank, double seconds) {
         for (SkyImage image : images) {
             var state = image.sample(now, 1f);
+            // 0.16.2: the image's emission, sampled on the same timeline (constants without tracks).
+            var emission = image.emission() == null ? null : image.emission().sample(now);
             out.add(new SkyObjectsMath.Candidate<>(new Source(image, state.brightness(), 0, 0, seconds, state,
-                image.sample(ahead, 1f), order), hero, weight, state.opacity(), order, rank, image.order()));
+                image.sample(ahead, 1f), order, emission), hero, weight, state.opacity(), order, rank, image.order()));
         }
         for (SkyImpostor impostor : impostors) {
             var state = impostor.sample(now, 1f);
@@ -121,6 +128,9 @@ final class SkyObjectsFrame {
     private RenderTarget coverage, frontLayer;
     private SkyTextures textures;
     private SkySprites sprites;
+    /** 0.16.2: celestial replacements with a surface or an order are drawn here, among the objects. */
+    private CelestialFrame celestial;
+    private BackdropFrame backdrop;
     private long frame, coverageFrame = -1, frontFrame = -1;
     private int drawnImages, drawnImpostors;
     private boolean computed, blocked;
@@ -138,6 +148,12 @@ final class SkyObjectsFrame {
     void bind(SkyFrame sky, AtmosphereFrame atmosphere) {
         this.sky = sky;
         this.atmosphere = atmosphere;
+    }
+
+    /** Celestial replacements and backgrounds, for the replacements drawn among the objects (0.16.2). */
+    void celestial(CelestialFrame value, BackdropFrame backdrops) {
+        celestial = value;
+        backdrop = backdrops;
     }
 
     /** The shared texture cache (owned by the {@link BackdropFrame}; 0.14.0, phase 4). */
@@ -171,7 +187,12 @@ final class SkyObjectsFrame {
         List<SkyObjectsMath.Candidate<Source>> all = new ArrayList<>(scene.skyObjects(camera, partial));
         all.addAll(world.skyObjects(mc.level, partial));
         all.addAll(profiles.skyObjects(mc.level, partial));
-        candidates = all.size();
+        // 0.16.2: solid (or explicitly ordered) celestial replacements take their place in the drawing order.
+        List<SkyObjectsMath.Candidate<Source>> bodies = new ArrayList<>(2);
+        if (celestial != null) celestial.slots((slot, order) -> bodies.add(new SkyObjectsMath.Candidate<>(
+            new Source(slot, 1, 0, 0, 0), true, 1, 1, slot.body() * 4L + slot.slot(), Integer.MAX_VALUE, order)));
+        all.addAll(bodies);
+        candidates = all.size() - bodies.size();
         if (all.isEmpty()) return drawn;
         if (BackdropFrame.skyBlocked(mc, view)) {
             blocked = true;
@@ -183,6 +204,7 @@ final class SkyObjectsFrame {
             impostors = new ArrayList<>();
         for (var c : all) {
             Object o = c.value().object();
+            if (o instanceof CelestialFrame.Slot) continue;
             (o instanceof StarField ? fields : o instanceof Nebula ? nebulae : o instanceof SkyImage ? images : impostors).add(c);
         }
         fields = SkyObjectsMath.select(fields, caps.fields());
@@ -198,6 +220,7 @@ final class SkyObjectsFrame {
         chosen.addAll(nebulae);
         chosen.addAll(images);
         chosen.addAll(impostors);
+        chosen.addAll(bodies);
         boolean motion = ClientConfig.motionEffects();
         List<Drawn> out = new ArrayList<>(chosen.size());
         for (var c : SkyObjectsMath.drawingOrder(chosen)) {
@@ -235,7 +258,8 @@ final class SkyObjectsFrame {
         RenderTarget main = mc.getMainRenderTarget();
         boolean anySprites = sprites != null && sprites.prepare(list, new SkySprites.Context(values.timeOfDay(),
             (mc.level.getGameTime() + partial) / 20.0, mc.options.hideLightningFlash().get(), ClientConfig.screenEffects(),
-            SkySpriteMath.caps(ClientHooks.coordinator().limits()), modelView, projection, main.width, main.height));
+            SkySpriteMath.caps(ClientHooks.coordinator().limits()), modelView, projection, main.width, main.height,
+            ClientConfig.motionEffects()));
         if (anySprites) {
             drawnImages = sprites.images();
             drawnImpostors = sprites.impostors();
@@ -291,6 +315,13 @@ final class SkyObjectsFrame {
                 continue;
             }
             flushSprites(run, modelView, projection, values, toCoverage, skipFront);
+            if (o instanceof CelestialFrame.Slot slot) {
+                // 0.16.2: a solid celestial replacement, in order: it hides the stars and objects drawn before it.
+                if (celestial != null) celestial.drawSlot(slot, modelView, projection, toCoverage,
+                    backdrop == null ? null : dir -> backdrop.bodyVisibility(dir[0], dir[1], dir[2]));
+                draws++;
+                continue;
+            }
             drawOne(d, modelView, projection, values, toCoverage);
         }
         flushSprites(run, modelView, projection, values, toCoverage, skipFront);
@@ -354,21 +385,34 @@ final class SkyObjectsFrame {
                 field.daylight(), field.horizon());
             double seconds = v.motion() ? d.source().seconds() % 3600.0 : 0;
             shader.safeGetUniform("CaStar").set(MIN_HALF_PIXELS, field.twinkle() * v.twinkleScale(), field.twinkleSpeed(), (float) seconds);
+            shader.safeGetUniform("CaStarB").set(field.square() ? 1f : 0f, 0f, 0f, 0f);
             drawQuads(mesh.buffer, quads, shader, modelView, projection, toCoverage);
         } else {
             Nebula nebula = (Nebula) object;
             ShaderInstance shader = nebulaShader;
             common(shader, objectToWorld, d, v, nebula.blend(), nebula.atmosphere(), nebula.darkening(), nebula.darkeningStrength(),
                 nebula.daylight(), nebula.horizon());
-            boolean band = nebula.shape() == Nebula.Shape.BAND;
+            // 0.16.2: arcs share the sphere mesh of the bands.
+            boolean band = nebula.shape() != Nebula.Shape.CLOUD;
+            boolean arc = nebula.shape() == Nebula.Shape.ARC;
             double[] center = SkyObjectsMath.direction(nebula.azimuth(), nebula.elevation());
             double[][] basis = SkyObjectsMath.basis(center);
             double roll = Math.toRadians(nebula.roll()), cr = Math.cos(roll), sr = Math.sin(roll);
             double[] right = {basis[0][0] * cr + basis[1][0] * sr, basis[0][1] * cr + basis[1][1] * sr, basis[0][2] * cr + basis[1][2] * sr};
             double[] up = {-basis[0][0] * sr + basis[1][0] * cr, -basis[0][1] * sr + basis[1][1] * cr, -basis[0][2] * sr + basis[1][2] * cr};
             int octaves = SkyObjectsMath.caps(ClientHooks.coordinator().limits()).octaves();
-            shader.safeGetUniform("CaNebA").set(band ? 1 : 0, (float) Math.toRadians(nebula.extent()), nebula.density(), nebula.detail());
-            shader.safeGetUniform("CaNebB").set(nebula.warp(), SkyObjectsMath.noiseOffset(nebula.seed()), octaves, 0);
+            shader.safeGetUniform("CaNebA").set(arc ? 2 : band ? 1 : 0, (float) Math.toRadians(nebula.extent()), nebula.density(), nebula.detail());
+            shader.safeGetUniform("CaNebB").set(nebula.warp(), SkyObjectsMath.noiseOffset(nebula.seed()), octaves,
+                (float) Math.toRadians(nebula.radius()));
+            if (arc) {
+                int[] spectrum = nebula.spectrum();
+                if (spectrum.length < 2) spectrum = new int[] {nebula.outer(), nebula.inner(), nebula.outer()};
+                for (int i = 0; i < Nebula.MAX_SPECTRUM; i++) {
+                    int c = spectrum[Math.min(i, spectrum.length - 1)];
+                    shader.safeGetUniform("CaNebS" + i).set(BeamFrame.red(c), BeamFrame.green(c), BeamFrame.blue(c), ((c >>> 24) & 0xFF) / 255f);
+                }
+                shader.safeGetUniform("CaNebC").set((float) spectrum.length, nebula.wisps(), 0f, 0f);
+            }
             shader.safeGetUniform("CaNebInner").set(BeamFrame.red(nebula.inner()), BeamFrame.green(nebula.inner()),
                 BeamFrame.blue(nebula.inner()), ((nebula.inner() >>> 24) & 0xFF) / 255f);
             shader.safeGetUniform("CaNebOuter").set(BeamFrame.red(nebula.outer()), BeamFrame.green(nebula.outer()),

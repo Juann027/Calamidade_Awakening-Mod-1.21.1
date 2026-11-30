@@ -10,8 +10,10 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import dev.calamidade_awakening.api.SkyObjectsMath;
 import dev.calamidade_awakening.api.SkySpriteMath;
+import dev.calamidade_awakening.api.v1.Emission;
 import dev.calamidade_awakening.api.v1.SkyImage;
 import dev.calamidade_awakening.api.v1.SkyImpostor;
+import dev.calamidade_awakening.api.v1.SkySilhouette;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import org.joml.Matrix4f;
@@ -39,8 +41,11 @@ final class SkySprites {
     /** Vertex format: position, corner (UV0) and the object's row in the data texture (UV2). */
     static final VertexFormat FORMAT = VertexFormat.builder()
         .add("Position", VertexFormatElement.POSITION).add("UV0", VertexFormatElement.UV0).add("UV2", VertexFormatElement.UV2).build();
-    /** Texels per object row of the data texture. */
-    static final int TEXELS = 8;
+    /**
+     * Texels per object row of the data texture: 8 for the picture (0.14.0) and 8 for the body (0.16.2: extent, disc,
+     * surface, outline and the {@link dev.calamidade_awakening.api.v1.Emission} terms of an image).
+     */
+    static final int TEXELS = 16;
     /** Most sprites drawn in one frame (ULTRA caps: 96 images and 16 impostors). */
     static final int MAX = 128;
     private static final int KEEP_FRAMES = 1200;
@@ -50,7 +55,7 @@ final class SkySprites {
 
     /** Values of the frame the geometry and the frames need. */
     record Context(double timeOfDay, double worldSeconds, boolean hideFlashes, float screenEffects, SkySpriteMath.Caps caps,
-                   Matrix4f modelView, Matrix4f projection, int width, int height) {}
+                   Matrix4f modelView, Matrix4f projection, int width, int height, boolean motion) {}
 
     private record LodKey(long instance, Object object) {}
 
@@ -148,15 +153,21 @@ final class SkySprites {
         float[] weights = {1 - pick.mix(), pick.mix()};
         // Geometry, in the object's frame (celestial: turns with the time of day), then to the world.
         double[] m = SkyObjectsMath.frame(ctx.timeOfDay(), img.celestial(), 0);
-        double[] c = SkyObjectsMath.direction(st.azimuth(), st.elevation());
+        // 0.16.2: spin and drift on the image's clock (instance age, or world time in profiles); off without motion.
+        double clock = ctx.motion() ? d.source().seconds() : 0;
+        double azimuth = st.azimuth() + (img.drift() == 0 ? 0 : (img.drift() * clock) % 360.0);
+        double roll = st.roll() + (img.spin() == 0 ? 0 : (img.spin() * clock) % 360.0);
+        double[] c = SkyObjectsMath.direction(azimuth, st.elevation());
         double[] motion = motion(c, d.source().ahead());
-        double[][] plane = SkySpriteMath.plane(c, img.up(), motion, st.roll());
-        double[] corners = SkySpriteMath.corners(c, plane[0], plane[1], st.width(), height, img.pivotX(), img.pivotY());
+        double[][] plane = SkySpriteMath.plane(c, img.up(), motion, roll);
+        float extent = img.extent();
+        double[] corners = SkySpriteMath.corners(c, plane[0], plane[1], st.width(), height, img.pivotX(), img.pivotY(), extent);
         float[] world = toWorld(m, corners);
         if (culled(world, viewProj)) return null;
         float opacity = d.opacity() * tex.fade() * ((img.tint() >>> 24) / 255f);
         row(count, img.blend().ordinal(), opacity, d.source().brightness(), img.atmosphere(), img.darkening().ordinal(),
             img.darkeningStrength(), img.daylight(), img.horizon(), img.tint(), tex.levels, weights, rects);
+        body(count, img, d.source().emission(), extent, (float) (st.width() / Math.max(height, 1e-6)));
         emit(builder, world, count);
         return new Prepared(count++, tex.id, img.layer() == SkyImage.Layer.FRONT);
     }
@@ -264,6 +275,7 @@ final class SkySprites {
         float opacity = d.opacity() * tex.fade() * ((imp.tint() >>> 24) / 255f);
         row(count, imp.blend().ordinal(), opacity, d.source().brightness(), imp.atmosphere(), imp.darkening().ordinal(),
             imp.darkeningStrength(), imp.daylight(), imp.horizon(), imp.tint(), tex.levels, weights, rects);
+        plain(count);
         emit(builder, world, count);
         return new Prepared(count++, tex.id, imp.layer() == SkyImage.Layer.FRONT);
     }
@@ -294,6 +306,47 @@ final class SkySprites {
             float[] rect = i < rects.length && rects[i] != null ? rects[i] : rects[0];
             System.arraycopy(rect, 0, r, k + 16 + i * 4, 4);
         }
+    }
+
+    /**
+     * Second half of an image's row (0.16.2): extent, disc, emission flag and surface; the picture's scale to a round
+     * metric and the outline; the emission terms in linear light (core, inner and outer halo, falloffs, gain, white-hot,
+     * the radial gradient and the backdrop). Impostors keep the defaults (surface 1, no emission).
+     */
+    /** Second half of a row without a body: extent 1, full surface, no emission, picture outline. */
+    private void plain(int index) {
+        int k = index * TEXELS * 4 + 32;
+        java.util.Arrays.fill(rows, k, k + 32, 0);
+        rows[k] = 1; rows[k + 1] = 1; rows[k + 3] = 1; rows[k + 4] = 1; rows[k + 5] = 1;
+    }
+
+    private void body(int index, SkyImage img, Emission.State e, float extent, float aspect) {
+        int k = index * TEXELS * 4 + 32;
+        float[] r = rows;
+        java.util.Arrays.fill(r, k, k + 32, 0);
+        Emission em = img.emission();
+        boolean on = em != null && e != null;
+        r[k] = extent; r[k + 1] = img.disc(); r[k + 2] = on ? 1 : 0; r[k + 3] = img.surface();
+        // Local units: half the smaller side of the picture is 1.
+        r[k + 4] = Math.max(aspect, 1); r[k + 5] = Math.max(1 / aspect, 1);
+        r[k + 6] = img.silhouette() == SkySilhouette.DISC ? 1 : 0; r[k + 7] = on ? em.mask().ordinal() : 0;
+        if (!on) return;
+        float[] lin = new float[3];
+        Emission.linear(em.coreColor(), lin);
+        r[k + 8] = lin[0] * e.coreIntensity(); r[k + 9] = lin[1] * e.coreIntensity(); r[k + 10] = lin[2] * e.coreIntensity();
+        r[k + 11] = e.coreWidth();
+        Emission.linear(em.haloInner(), lin);
+        r[k + 12] = lin[0] * e.haloIntensity(); r[k + 13] = lin[1] * e.haloIntensity(); r[k + 14] = lin[2] * e.haloIntensity();
+        r[k + 15] = e.haloSpread();
+        Emission.linear(em.haloOuter(), lin);
+        r[k + 16] = lin[0] * e.haloIntensity(); r[k + 17] = lin[1] * e.haloIntensity(); r[k + 18] = lin[2] * e.haloIntensity();
+        r[k + 19] = e.body();
+        r[k + 20] = em.coreFalloff().ordinal(); r[k + 21] = em.haloFalloff().ordinal(); r[k + 22] = e.gain(); r[k + 23] = e.whiteHot();
+        int[] stops = em.gradient();
+        Emission.linear(stops[0], lin);
+        r[k + 24] = lin[0]; r[k + 25] = lin[1]; r[k + 26] = lin[2]; r[k + 27] = e.backdrop();
+        Emission.linear(stops[stops.length - 1], lin);
+        r[k + 28] = lin[0]; r[k + 29] = lin[1]; r[k + 30] = lin[2];
     }
 
     private static void emit(BufferBuilder b, float[] world, int index) {

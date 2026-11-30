@@ -74,6 +74,7 @@ public final class ClientHooks {
         ATMOSPHERE.objects(SKY_OBJECTS);
         SKY.celestial(CELESTIAL);
         BACKDROP.celestial(CELESTIAL);
+        SKY_OBJECTS.celestial(CELESTIAL, BACKDROP);
     }
 
     /** The frame's celestial overrides (0.16.1; the vanilla celestial stage reaches them through CelestialStage). */

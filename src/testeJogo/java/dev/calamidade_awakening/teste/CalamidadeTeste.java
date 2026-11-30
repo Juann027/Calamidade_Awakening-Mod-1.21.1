@@ -58,7 +58,7 @@ public final class CalamidadeTeste {
         registrarEstrelas();
         registrarImagens();
         ChefesTeste.registrar();  // 0.13.0
-        CelestialScript.registerCommon();  // 0.16.1
+        CelestialCommon.register();  // 0.16.1 (0.16.2: server-safe class)
         // 0.15.0: luz com cookie cujo PNG não existe (falha registrada, sem crash, fallback AVERAGE).
         Effects.register(ResourceLocation.fromNamespaceAndPath(ID, "cookie_ausente"), new Effects.Definition(200, 6, 0xffffffff,
             Effects.Shape.NONE, Effects.Material.NONE, null, null));

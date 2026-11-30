@@ -150,7 +150,7 @@ public final class StarField {
         horizon, opacity, rotation, spin;
     private final SkyBlend blend;
     private final SkyDarkening darkening;
-    private final boolean celestial;
+    private final boolean celestial, square;
     private final int order;
     private final Map<Param, String> tracks;
     private final String weightPhase;
@@ -165,7 +165,7 @@ public final class StarField {
         lineWidth = b.lineWidth; size = b.size; brightness = b.brightness; twinkle = b.twinkle; twinkleSpeed = b.twinkleSpeed;
         atmosphere = b.atmosphere; darkeningStrength = b.darkeningStrength; daylight = b.daylight; horizon = b.horizon;
         opacity = b.opacity; rotation = b.rotation; spin = b.spin; blend = b.blend; darkening = b.darkening;
-        celestial = b.celestial; order = b.order;
+        celestial = b.celestial; order = b.order; square = b.square;
         tracks = Collections.unmodifiableMap(new EnumMap<>(b.tracks));
         weightPhase = b.weightPhase;
     }
@@ -248,6 +248,8 @@ public final class StarField {
     public float spin() { return spin; }
     /** True when the field turns with the time of day like the vanilla stars. */
     public boolean celestial() { return celestial; }
+    /** True when the stars are flat squares like the vanilla stars instead of soft round points (0.16.2). */
+    public boolean square() { return square; }
     /** Draw order among sky objects: lower is drawn first, behind (default {@value #DEFAULT_ORDER}). */
     public int order() { return order; }
     /** Track bound to a parameter, or null when the parameter is constant. */
@@ -310,7 +312,7 @@ public final class StarField {
             darkeningStrength = 1, daylight = 1, horizon = 4, opacity = 1, rotation, spin;
         private SkyBlend blend = SkyBlend.LUMINOUS;
         private SkyDarkening darkening = SkyDarkening.REVEAL;
-        private boolean celestial = true;
+        private boolean celestial = true, square;
         private int order = DEFAULT_ORDER;
         private final Map<Param, String> tracks = new EnumMap<>(Param.class);
         private String weightPhase;
@@ -477,6 +479,12 @@ public final class StarField {
 
         /** Whether the field turns with the time of day like the vanilla stars (default true). */
         public Builder celestial(boolean value) { celestial = value; return this; }
+
+        /**
+         * Flat square stars, like the vanilla ones, instead of soft round points (0.16.2; default false). Size,
+         * brightness, color, twinkle and every reaction stay the same; constellation lines are unchanged.
+         */
+        public Builder square(boolean value) { square = value; return this; }
 
         /** Draw order among sky objects, −1000..1000: lower is drawn first, behind (default {@value #DEFAULT_ORDER}). */
         public Builder order(int value) {

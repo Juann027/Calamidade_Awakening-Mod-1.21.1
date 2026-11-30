@@ -7,6 +7,9 @@ import dev.calamidade_awakening.api.v1.Effects;
 import dev.calamidade_awakening.api.v1.Sky;
 import dev.calamidade_awakening.api.v1.Timeline;
 import dev.calamidade_awakening.api.v1.WorldEvents;
+import static dev.calamidade_awakening.teste.CelestialCommon.BLACK;
+import static dev.calamidade_awakening.teste.CelestialCommon.ECLIPSE_FIXED;
+import static dev.calamidade_awakening.teste.CelestialCommon.MISSING;
 import dev.calamidade_awakening.client.ClientHooks;
 import dev.calamidade_awakening.client.PerfOverlay;
 import net.minecraft.client.Minecraft;
@@ -40,39 +43,13 @@ import java.util.function.Supplier;
  */
 final class CelestialScript implements Runnable {
     private static final Path REPORT = Path.of("calamidade-celestial.txt");
-    static final ResourceLocation MISSING = ResourceLocation.fromNamespaceAndPath(CalamidadeTeste.ID, "celestial_missing");
-    /** A replacement that adds no light (black tint, additive): whatever shows at the sun is a vanilla remnant. */
-    static final ResourceLocation BLACK = ResourceLocation.fromNamespaceAndPath(CalamidadeTeste.ID, "celestial_black");
-    /** A fixed ember sun with an eclipse anchored on the sun: at night, so colors do not saturate. */
-    static final ResourceLocation ECLIPSE_FIXED = ResourceLocation.fromNamespaceAndPath(CalamidadeTeste.ID, "celestial_eclipse_fixed");
     private static boolean started;
     private final Minecraft mc = Minecraft.getInstance();
     private int passed, failed;
 
     // CelestialFrame counter indices.
     static final int HOOK_SUN = 0, HOOK_MOON = 1, VANILLA_FULL = 2, VANILLA_PARTIAL = 3, VANILLA_SKIPPED = 4,
-        REPLACED = 5, FALLBACK = 6, REDRAWN = 7, MISSING_TEX = 8, RESOLVES = 9, DEGRADED = 10;
-
-    /** Common side (test mod constructor): an override whose texture does not exist (safe fallback). */
-    static void registerCommon() {
-        Effects.register(MISSING, new Effects.Definition(400, 4, 0xffffffff, Effects.Shape.NONE, Effects.Material.NONE, null, null)
-            .withRange(1024));
-        Effects.timeline(MISSING, Timeline.builder(400).sustain(60, 300).build());
-        Effects.celestial(MISSING, Celestial.sun().texture("calamidade_teste:textures/sky/does_not_exist.png").build());
-        Effects.register(BLACK, new Effects.Definition(400, 4, 0xffffffff, Effects.Shape.NONE, Effects.Material.NONE, null, null)
-            .withRange(1024));
-        Effects.timeline(BLACK, Timeline.builder(400).sustain(60, 300).build());
-        Effects.celestial(BLACK, Celestial.sun().texture("vfxsample:textures/sky/celestial/soft_sun.png").color(0xff000000).build());
-        Effects.register(ECLIPSE_FIXED, new Effects.Definition(400, 4, 0xffffffff, Effects.Shape.NONE, Effects.Material.NONE, null, null)
-            .withRange(1024));
-        Effects.timeline(ECLIPSE_FIXED, Timeline.builder(400)
-            .track("cover", Timeline.keyframe(0, 0f), Timeline.keyframe(60, .15f), Timeline.keyframe(140, 1f), Timeline.keyframe(260, 1f),
-                Timeline.keyframe(400, 0f))
-            .sustain(60, 260).build());
-        Effects.sky(ECLIPSE_FIXED, Sky.eclipse().size(22).rotation(200).darken(0).track(Sky.Param.PROGRESS, "cover").build());
-        Effects.celestial(ECLIPSE_FIXED, Celestial.sun().texture("vfxsample:textures/sky/celestial/ember_sun.png").smooth(true)
-            .fixed(-60, 25).size(40).weather(0).build());
-    }
+        REPLACED = 5, FALLBACK = 6, REDRAWN = 7, MISSING_TEX = 8, RESOLVES = 9, DEGRADED = 10, ORDERED = 11;
 
     static void register() {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ScreenEvent.Init.Post event) -> {
@@ -96,7 +73,7 @@ final class CelestialScript implements Runnable {
     @Override
     public void run() {
         try {
-            write("# Calamidade_Awakening 0.16.1: celestial overrides in game, " + java.time.LocalDateTime.now(), false);
+            write("# Calamidade_Awakening 0.16.2: celestial overrides in game, " + java.time.LocalDateTime.now(), false);
             prepare();
             idle();
             hiding();
@@ -114,6 +91,7 @@ final class CelestialScript implements Runnable {
             precedence();
             worldEvent();
             reload();
+            garden();
             dimensions();
             relog();
             write("END celestial", true);
@@ -617,6 +595,53 @@ final class CelestialScript implements Runnable {
             && onClient(ClientHooks::celestialSummary).isEmpty(), Arrays.toString(shares));
     }
 
+    /**
+     * 0.16.2: the Celestial Garden and the luminosity comparison. Solid replacements are drawn among the sky objects
+     * (ORDERED counter) instead of at the vanilla stage; a solid body hides the stars behind it while the additive one of
+     * the comparison lets them through; captures for the visual record.
+     */
+    private void garden() throws Exception {
+        time(NIGHT);
+        long[] a = counters();
+        lab("garden");
+        ticks(80);
+        long[] b = counters();
+        check("garden: the solid moon replacement is drawn among the sky objects (ordered), not at the stage",
+            b[ORDERED] > a[ORDERED], info(a, b) + " ordered +" + (b[ORDERED] - a[ORDERED]));
+        look(135, 36);
+        int[] giant = photo("celestial_garden_giant");
+        check("garden: the ringed giant is drawn (not the night sky)", brightness(center(giant)) > 60, hex(center(giant)));
+        look(-62, 52);
+        photo("celestial_garden_dark_world");
+        look(60, 35);
+        capture("celestial_garden_wide_east");
+        look(-40, 30);
+        capture("celestial_garden_wide_west");
+        lookAtMoon();
+        capture("celestial_garden_moon");
+        time(DAY + 1500);
+        lookAtSun();
+        capture("celestial_garden_sun_day");
+        time(NIGHT);
+        lab("luminosity");
+        ticks(60);
+        look(0, 28);
+        int[] row = photo("celestial_luminosity");
+        // Body 1 (solid) at azimuth -60 and body 6 (surface 0) at +60; the dense star field is behind both. A solid disc
+        // is smooth: its brightest pixel stays near its mean; the additive one shows the stars through it.
+        look(-60, 28);
+        int[] solid = photo(null);
+        look(60, 28);
+        int[] additive = photo(null);
+        int solidSpread = boxMaxBrightness(solid, 640, 360, 30) - brightness(center(solid));
+        int additiveSpread = boxMaxBrightness(additive, 640, 360, 30) - brightness(center(additive));
+        write("INFO luminosity: star sparkle inside the solid body " + solidSpread + ", inside the additive body "
+            + additiveSpread + " (row capture celestial_luminosity.png, center " + hex(center(row)) + ")", true);
+        check("luminosity: the solid body hides the stars behind it (less sparkle than the additive body)",
+            solidSpread < additiveSpread, solidSpread + " vs " + additiveSpread);
+        reset();
+    }
+
     // -------------------------------------------------------------------------------------------- support
 
     /** Starts a lab demo from a clean state (the previous one ended at once). */
@@ -651,7 +676,7 @@ final class CelestialScript implements Runnable {
     private long[] counters() throws Exception { return onClient(ClientHooks::celestialCounters); }
 
     private static String info(long[] a, long[] b) {
-        String[] names = {"hookSun", "hookMoon", "full", "partial", "skipped", "replaced", "fallback", "redrawn", "missing", "resolves", "degraded"};
+        String[] names = {"hookSun", "hookMoon", "full", "partial", "skipped", "replaced", "fallback", "redrawn", "missing", "resolves", "degraded", "ordered"};
         StringBuilder s = new StringBuilder();
         for (int i = 0; i < names.length; i++) s.append(names[i]).append(" +").append(b[i] - a[i]).append(i < names.length - 1 ? " " : "");
         return s.toString();

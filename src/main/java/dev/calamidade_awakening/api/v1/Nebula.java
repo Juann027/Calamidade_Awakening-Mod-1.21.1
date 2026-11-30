@@ -29,6 +29,11 @@ import java.util.regex.Pattern;
  * alpha scales the density there. {@link Builder#brightness} multiplies the light (above 1 a NORMAL nebula glows more
  * than it covers).
  *
+ * <p><b>Arcs (0.16.2).</b> {@link #arc} draws a smooth luminous ring of the sky — a small circle of a given angular
+ * radius around a direction — colored across its width by a {@link Builder#spectrum spectrum}: rainbow-like arcs, glowing
+ * rings around a planet, halos, magical ribbons over the horizon. Without {@link Builder#wisps wisps} it is perfectly
+ * smooth; with them the same seeded noise as the clouds breaks it into strands.
+ *
  * <pre>{@code
  * static final Nebula NEBULOSA = Nebula.cloud(120, 35, 22).colors(0xffff70c0, 0x803060ff).seed(7).build();
  * static final Nebula VIA = Nebula.band(90, 30, 9).colors(0xb0fff0d8, 0x40605080).density(.5f).build();
@@ -53,8 +58,13 @@ public final class Nebula {
         /** A cloud around a direction, within an angular radius. */
         CLOUD,
         /** A band around a great circle of the sky, defined by its pole. */
-        BAND
+        BAND,
+        /** A smooth ring of a given angular radius around a direction, colored across its width (0.16.2). */
+        ARC
     }
+
+    /** Most colors of an arc's {@link Builder#spectrum spectrum} (0.16.2). */
+    public static final int MAX_SPECTRUM = 6;
 
     /** Numeric parameters that can be driven by a timeline track, each with the range used to clamp it. */
     public enum Param {
@@ -107,6 +117,8 @@ public final class Nebula {
     private final int order;
     private final Map<Param, String> tracks;
     private final String weightPhase;
+    private final float radius, wisps;
+    private final int[] spectrum;
 
     private Nebula(Builder b) {
         shape = b.shape; azimuth = b.azimuth; elevation = b.elevation; extent = b.extent; roll = b.roll;
@@ -116,6 +128,7 @@ public final class Nebula {
         celestial = b.celestial; order = b.order;
         tracks = Collections.unmodifiableMap(new EnumMap<>(b.tracks));
         weightPhase = b.weightPhase;
+        radius = b.radius; wisps = b.wisps; spectrum = b.spectrum.clone();
     }
 
     /**
@@ -139,13 +152,38 @@ public final class Nebula {
         return new Builder(Shape.BAND, poleAzimuth, poleElevation, halfWidth);
     }
 
+    /**
+     * Arc (0.16.2): a smooth ring around ({@code azimuth}, {@code elevation}) degrees with an angular {@code radius} of
+     * 1..90 degrees (90 = a great circle) and a {@code halfWidth} of 0.2..30 degrees. A rainbow-like arc is a ring
+     * centered below the horizon ({@code arc(0, -30, 70, 4)} rises over the south); a planetary halo is a small ring
+     * around the planet's direction. Colored by {@link Builder#spectrum} (inner edge to outer edge) or by the two
+     * {@link Builder#colors colors}; smooth by default ({@link Builder#wisps}); fixed in the sky by default (not
+     * {@link Builder#celestial celestial}), hidden by full daylight like the other nebulae unless {@link Builder#daylight}
+     * says otherwise.
+     */
+    public static Builder arc(double azimuth, double elevation, float radius, float halfWidth) {
+        angle(azimuth, elevation);
+        if (!Float.isFinite(radius) || radius < 1 || radius > 90) throw new IllegalArgumentException("Expected arc radius in [1, 90] degrees");
+        if (!Float.isFinite(halfWidth) || halfWidth < .2f || halfWidth > 30) throw new IllegalArgumentException("Expected arc half width in [0.2, 30] degrees");
+        Builder b = new Builder(Shape.ARC, azimuth, elevation, halfWidth);
+        b.radius = radius;
+        b.celestial = false;
+        return b;
+    }
+
     /** Shape of the nebula. */
     public Shape shape() { return shape; }
+    /** Angular radius of an {@link Shape#ARC arc}, degrees (0 for the other shapes; 0.16.2). */
+    public float radius() { return radius; }
+    /** How much noise breaks an arc into strands, 0..1 (0.16.2; 0 = smooth). */
+    public float wisps() { return wisps; }
+    /** Colors across an arc, inner edge first, ARGB (a copy; empty = {@link #inner()} at the middle, {@link #outer()} at the edges; 0.16.2). */
+    public int[] spectrum() { return spectrum.clone(); }
     /** Azimuth of the cloud center or of the band pole, degrees. */
     public double azimuth() { return azimuth; }
     /** Elevation of the cloud center or of the band pole, degrees. */
     public double elevation() { return elevation; }
-    /** Cloud radius or band half width, degrees. */
+    /** Cloud radius, band half width or arc half width, degrees. */
     public float extent() { return extent; }
     /** Turn of the noise pattern around the cloud center, degrees. */
     public float roll() { return roll; }
@@ -244,6 +282,8 @@ public final class Nebula {
         private int order = DEFAULT_ORDER;
         private final Map<Param, String> tracks = new EnumMap<>(Param.class);
         private String weightPhase;
+        private float radius, wisps;
+        private int[] spectrum = new int[0];
 
         private Builder(Shape shape, double azimuth, double elevation, float extent) {
             this.shape = shape; this.azimuth = azimuth; this.elevation = elevation; this.extent = extent;
@@ -336,6 +376,25 @@ public final class Nebula {
             order = value;
             return this;
         }
+
+        /**
+         * Colors across an {@link Shape#ARC arc}, from its inner edge to its outer edge, ARGB, 2..{@value #MAX_SPECTRUM}
+         * stops interpolated evenly (0.16.2); alpha scales the density of each stop. {@code spectrum(0xffff4060,
+         * 0xffffb040, 0xfffff070, 0xff60ff90, 0xff50a0ff, 0xffb070ff)} is a rainbow. Ignored by clouds and bands.
+         */
+        public Builder spectrum(int... argb) {
+            Objects.requireNonNull(argb, "spectrum");
+            if (argb.length < 2 || argb.length > MAX_SPECTRUM)
+                throw new IllegalArgumentException("Expected 2.." + MAX_SPECTRUM + " spectrum colors");
+            spectrum = argb.clone();
+            return this;
+        }
+
+        /**
+         * How much the seeded noise ({@link #detail}, {@link #warp}, {@link #seed}) breaks an {@link Shape#ARC arc} into
+         * strands, 0..1 (0.16.2; default 0: perfectly smooth). Ignored by clouds and bands, which are always noisy.
+         */
+        public Builder wisps(float value) { wisps = unit("wisps", value); return this; }
 
         /** Takes {@code param} from a track of the effect's timeline instead of the constant (clamped to its range). */
         public Builder track(Param param, String track) {

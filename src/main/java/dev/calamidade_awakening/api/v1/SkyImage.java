@@ -39,6 +39,14 @@ import java.util.regex.Pattern;
  * loading it and treats a sheet that alternates strongly more than 3 times per second as flashing; this is a simple
  * safety net, not a reliable detector, so marking stays the addon's job.
  *
+ * <p><b>Bodies and luminosity (0.16.2).</b> A picture can be a celestial body: {@link Builder#disc disc} says where its
+ * round body is, {@link SkySilhouette#DISC} gives it a clean analytic outline at any size, {@link Builder#emission}
+ * adds an analytic core, halo and glowing rim measured from that disc (the same {@link Emission} composition as
+ * trails, beams, lights and the celestial overrides), and {@link Builder#surface surface} sets how much the body hides
+ * what is behind it independently of the light it brings: a dark planet with a bright atmospheric rim, a pastel moon,
+ * a neon star or a large colorful sun are the same picture with different settings. {@link Builder#spin spin} and
+ * {@link Builder#drift drift} turn and move it slowly on its clock (also in dimension profiles, which have no tracks).
+ *
  * <pre>{@code
  * static final SkyImage DRAGAO = SkyImage.of("meumod:textures/sky/dragao.png")
  *     .direction(120, 35).size(18).blend(SkyBlend.COVER).build();
@@ -64,6 +72,8 @@ public final class SkyImage {
     public static final int MAX_FRAMES = 4096;
     /** Fastest flipbook, frames per second. */
     public static final float MAX_FPS = 120f;
+    /** Fastest {@link Builder#spin spin} and {@link Builder#drift drift}, degrees per second (0.16.2). */
+    public static final float MAX_SPIN = 90f;
     private static final Pattern NAME = Pattern.compile("[a-z0-9_]{1,64}");
     private static final Pattern TEXTURE = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+\\.png");
 
@@ -181,6 +191,9 @@ public final class SkyImage {
     private final Filter filter;
     private final Map<Param, String> tracks;
     private final String weightPhase;
+    private final Emission emission;
+    private final float disc, surface, spin, drift;
+    private final SkySilhouette silhouette;
 
     private SkyImage(Builder b) {
         texture = b.texture; columns = b.columns; rows = b.rows; frames = b.frames; startFrame = b.startFrame;
@@ -192,6 +205,7 @@ public final class SkyImage {
         horizon = b.horizon; darkening = b.darkening; order = b.order; layer = b.layer; filter = b.filter;
         tracks = Collections.unmodifiableMap(new EnumMap<>(b.tracks));
         weightPhase = b.weightPhase;
+        emission = b.emission; disc = b.disc; surface = b.surface; spin = b.spin; drift = b.drift; silhouette = b.silhouette;
     }
 
     /**
@@ -285,15 +299,39 @@ public final class SkyImage {
     public Map<Param, String> tracks() { return tracks; }
     /** Phase whose weight multiplies the opacity, or null. */
     public String weightPhase() { return weightPhase; }
+    /** Emissive core, halo and rim measured from the {@link #disc}, or null (0.16.2). */
+    public Emission emission() { return emission; }
+    /** Radius of the round body inside the picture, fraction of half its smaller side (0.16.2; default 1). */
+    public float disc() { return disc; }
+    /** Surface opacity, 0..1: how much the picture hides what is behind it, its light aside (0.16.2; default 1). */
+    public float surface() { return surface; }
+    /** Turn in the plane of the sky on the image's clock, degrees per second (0.16.2; stops with motion effects off). */
+    public float spin() { return spin; }
+    /** Azimuth drift on the image's clock, degrees per second (0.16.2; a slow orbit around the zenith). */
+    public float drift() { return drift; }
+    /** Outline of the picture (0.16.2; {@link SkySilhouette#TEXTURE} by default). */
+    public SkySilhouette silhouette() { return silhouette; }
+    /**
+     * How far the drawn quad reaches past the picture, in picture sizes (0.16.2): 1 without an emission, more when the
+     * halo spreads past the edge.
+     */
+    public float extent() {
+        if (emission == null) return 1;
+        return Math.max(1, disc * (1 + emission.maxSpread()) * 1.02f);
+    }
+
     /** True when a parameter depends on the timeline (tracks or a weight phase); clock flipbooks are not "animated". */
-    public boolean animated() { return !tracks.isEmpty() || weightPhase != null; }
+    public boolean animated() {
+        return !tracks.isEmpty() || weightPhase != null || emission != null && !emission.tracks().isEmpty();
+    }
 
     /**
      * Checks that every track and the phase this image reads exist in {@code timeline}, which may be null only when
      * nothing is {@link #animated() animated}. Called by {@link Effects#images}.
      */
     public void validate(Timeline timeline) {
-        if (!animated()) return;
+        if (emission != null) emission.validate(timeline);
+        if (tracks.isEmpty() && weightPhase == null) return;
         if (timeline == null)
             throw new IllegalArgumentException("SkyImage reads tracks or a phase: register the effect's timeline first");
         tracks.forEach((param, track) -> {
@@ -354,6 +392,9 @@ public final class SkyImage {
         private Filter filter = Filter.SMOOTH;
         private final Map<Param, String> tracks = new EnumMap<>(Param.class);
         private String weightPhase;
+        private Emission emission;
+        private float disc = 1, surface = 1, spin, drift;
+        private SkySilhouette silhouette = SkySilhouette.TEXTURE;
 
         private Builder(String texture, int columns, int rows) {
             this.texture = texture; this.columns = columns; this.rows = rows; this.frames = columns * rows;
@@ -449,6 +490,61 @@ public final class SkyImage {
 
         /** Texture filtering (default {@link Filter#SMOOTH}). */
         public Builder filter(Filter value) { filter = Objects.requireNonNull(value, "filter"); return this; }
+
+        /**
+         * Emissive appearance through the {@link Emission} API (0.16.2), measured radially from the center of the
+         * {@link #disc disc}: the core (width = fraction of the disc radius), the inner/outer halo from the core edge to
+         * {@code 1 + spread} disc radii (the drawn quad grows to hold it), the body (the picture's own light), white-hot
+         * and the hue-preserving tone; the gradient tints from the center outward; the mask lets the texture shape the
+         * core ({@code ALPHA}, {@code LUMINANCE}) or paint the core, halo and body regions ({@code CHANNELS}: red, green,
+         * blue); {@code backdrop} darkens what is behind the disc. The light is added on top of the surface and is not
+         * scaled by {@link #surface}. A glowing atmospheric rim: no core, {@code coreWidth(.9f)} and a halo with a small
+         * spread. Not used: {@code along}, {@code across}, {@code offset} and the selective bloom (trails only).
+         */
+        public Builder emission(Emission value) { emission = Objects.requireNonNull(value, "emission"); return this; }
+
+        /**
+         * Radius of the round body inside the picture, fraction of half its smaller side, 0.05..1 (0.16.2; default 1: the
+         * disc touches the edges): the center of the emission and the outline of {@link SkySilhouette#DISC}.
+         */
+        public Builder disc(float fraction) {
+            if (!Float.isFinite(fraction) || fraction < .05f || fraction > 1) throw new IllegalArgumentException("Expected disc in [0.05, 1]");
+            disc = fraction;
+            return this;
+        }
+
+        /**
+         * Surface opacity, 0..1 (0.16.2; default 1): how much the picture hides what is behind it, independent of its
+         * light. With {@link SkyBlend#NORMAL}: 1 = solid by its alpha (a dark planet hides the stars), 0.4 = a translucent
+         * body whose colors still show fully, 0 = light only (like {@link SkyBlend#LUMINOUS}). {@link #opacity} still fades
+         * everything, light included.
+         */
+        public Builder surface(float value) { surface = unit("surface", value); return this; }
+
+        /** Outline (0.16.2): {@link SkySilhouette#DISC} clips the picture to an antialiased circle of the {@link #disc}. */
+        public Builder silhouette(SkySilhouette value) { silhouette = Objects.requireNonNull(value, "silhouette"); return this; }
+
+        /**
+         * Turn in the plane of the sky around the pivot on the image's clock (instance age, world time in profiles),
+         * degrees per second, ±{@value #MAX_SPIN} (0.16.2; added to the roll; stops with motion effects off).
+         */
+        public Builder spin(float degreesPerSecond) {
+            if (!Float.isFinite(degreesPerSecond) || Math.abs(degreesPerSecond) > MAX_SPIN)
+                throw new IllegalArgumentException("Expected spin within ±" + MAX_SPIN + " degrees per second");
+            spin = degreesPerSecond;
+            return this;
+        }
+
+        /**
+         * Azimuth drift on the image's clock, degrees per second, ±{@value #MAX_SPIN} (0.16.2): the picture slowly
+         * circles the zenith at its elevation (stops with motion effects off). {@code drift(0.05f)} is one turn in two hours.
+         */
+        public Builder drift(float degreesPerSecond) {
+            if (!Float.isFinite(degreesPerSecond) || Math.abs(degreesPerSecond) > MAX_SPIN)
+                throw new IllegalArgumentException("Expected drift within ±" + MAX_SPIN + " degrees per second");
+            drift = degreesPerSecond;
+            return this;
+        }
 
         /** Frames played, 1..columns × rows (default: every cell of the grid). */
         public Builder frames(int count) {

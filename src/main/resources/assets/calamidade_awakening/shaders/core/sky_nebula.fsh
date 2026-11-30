@@ -11,6 +11,14 @@ uniform vec4 CaNebOuter;    // cor nas bordas finas
 uniform vec3 CaNebCenter;
 uniform vec3 CaNebRight;
 uniform vec3 CaNebUp;
+// 0.16.2 arcs (CaNebA.x = 2): CaNebB.w ring radius (rad), CaNebC.x spectrum stops, CaNebC.y wisps; CaNebS0..5 spectrum.
+uniform vec4 CaNebC;
+uniform vec4 CaNebS0;
+uniform vec4 CaNebS1;
+uniform vec4 CaNebS2;
+uniform vec4 CaNebS3;
+uniform vec4 CaNebS4;
+uniform vec4 CaNebS5;
 
 out vec4 fragColor;
 
@@ -41,9 +49,45 @@ float caNebFbm(vec3 p, int octaves) {
     return sum / norm;
 }
 
+vec4 caNebStop(int i) {
+    if (i <= 0) return CaNebS0;
+    if (i == 1) return CaNebS1;
+    if (i == 2) return CaNebS2;
+    if (i == 3) return CaNebS3;
+    if (i == 4) return CaNebS4;
+    return CaNebS5;
+}
+
+// Spectrum across an arc at u (0 inner edge .. 1 outer edge), stops evenly spaced, interpolated.
+vec4 caNebSpectrum(float u) {
+    int n = int(CaNebC.x + 0.5);
+    float x = clamp(u, 0.0, 1.0) * float(n - 1);
+    int i = int(floor(x));
+    int j = min(i + 1, n - 1);
+    return mix(caNebStop(i), caNebStop(j), x - float(i));
+}
+
 void main() {
     vec3 d = normalize(vLocal);
     int octaves = int(CaNebB.z + 0.5);
+    if (CaNebA.x > 1.5) {
+        // Arc (0.16.2): signed distance from the ring in half widths; smooth profile, optional noise strands.
+        float t = (acos(clamp(dot(d, CaNebCenter), -1.0, 1.0)) - CaNebB.w) / max(CaNebA.y, 1e-4);
+        if (abs(t) > 1.0) discard;
+        float profile = 1.0 - smoothstep(0.45, 1.0, abs(t));
+        if (CaNebC.y > 0.0) {
+            vec3 pa = d / max(CaNebA.y, 1e-4) * 0.25 * CaNebA.w + vec3(CaNebB.y);
+            float wa = caNebFbm(pa, max(octaves - 1, 1));
+            pa += CaNebB.x * vec3(wa - 0.5, 0.6 - wa, wa * 0.8 - 0.3) * 2.0;
+            float na = caNebFbm(pa, octaves);
+            profile *= mix(1.0, smoothstep(0.25, 0.75, na), CaNebC.y);
+        }
+        vec4 tintA = caNebSpectrum(t * 0.5 + 0.5);
+        vec4 pixelA = caObjPixel(tintA.rgb, clamp(profile * CaNebA.z * tintA.a, 0.0, 1.0), 1.0, normalize(vWorld));
+        if (pixelA.r + pixelA.g + pixelA.b + pixelA.a < 1.0 / 1024.0) discard;
+        fragColor = pixelA;
+        return;
+    }
     float r;
     vec3 q;
     if (CaNebA.x < 0.5) {

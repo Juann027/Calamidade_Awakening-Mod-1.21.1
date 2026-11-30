@@ -830,10 +830,12 @@ function spriteDraw(o, frame) {
   const row = [BLENDS[o.blend || 'NORMAL'], (o.opacity ?? 1) * tint[3], o.brightness ?? 1, o.atmosphere ?? 1,
     DARKENINGS[o.darkening || 'IGNORE'], o.strength ?? 1, o.daylight ?? 0, horizon > 0 ? Math.sin(horizon * Math.PI / 180) : 0,
     tint[0], tint[1], tint[2], levels, ...[0, 1, 2, 3].map(i => weights[i] ?? 0), ...[0, 1, 2, 3].flatMap(i => rects[i] || rects[0])];
+  // 0.16.2: texels 8..15, the body (SkySprites.plain without a body: extent 1, disc 1, no emission, surface 1, scale 1).
+  row.push(1, 1, 0, o.surface ?? 1, 1, 1, 0, 0, ...new Array(24).fill(0));
   return { vs: coreSource('sky_sprite', 'vsh'), fs: coreSource('sky_sprite', 'fsh'),
     attribs: { Position: { data: pos, size: 3, type: 'float' }, UV0: { data: uv, size: 2, type: 'float' }, UV2: { data: ids, size: 2, type: 'short' } },
     quads: 1, f4: frame.f4, f3: frame.f3, f2: {}, samplers: { Sampler0: { image: o.texture + (o.naiveMips ? '_naive' : '') },
-      CaSpriteData: { data: row, texels: 8 } } };
+      CaSpriteData: { data: row, texels: 16 } } };
 }
 function spriteImages(cena) {
   const out = {};

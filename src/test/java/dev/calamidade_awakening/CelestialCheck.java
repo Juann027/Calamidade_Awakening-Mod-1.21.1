@@ -27,6 +27,7 @@ final class CelestialCheck {
         orbits();
         cells();
         profile();
+        refinement();
         System.out.println("CelestialCheck PASS");
     }
 
@@ -43,6 +44,58 @@ final class CelestialCheck {
         require(Celestial.vanilla(Celestial.Body.MOON).build().mode() == Celestial.Mode.VANILLA, "vanilla");
         require(CelestialMath.extent(.5f, 0) == 1, "no halo: the texture quad");
         require(CelestialMath.extent(.5f, 3) > 2, "a halo widens the quad past the texture");
+    }
+
+    /**
+     * 0.16.2: vanilla nearest filtering by default (SMOOTH on request), surface opacity independent of the blend's light, solid
+     * bodies drawn among the sky objects, the stage on request, DISC outlines, the SURFACE track, the 0.16.1 State shape;
+     * SkyImage bodies (extent, surface, spin and drift limits) and Nebula arcs.
+     */
+    private static void refinement() {
+        var plain = Celestial.sun().texture("ns:a.png").build();
+        require(!plain.smooth() && plain.filter() == dev.calamidade_awakening.api.v1.SkyImage.Filter.PIXEL, "vanilla nearest by default");
+        require(Celestial.sun().texture("ns:a.png").filter(dev.calamidade_awakening.api.v1.SkyImage.Filter.SMOOTH).build().smooth(), "SMOOTH on request");
+        require(plain.surface() == 0 && plain.atStage() && plain.order() == Celestial.STAGE_ORDER, "additive: surface 0, at the stage");
+        var alpha = Celestial.moon().texture("ns:a.png").blend(Celestial.Blend.ALPHA).build();
+        require(alpha.surface() == 1 && alpha.order() == Celestial.DEFAULT_SOLID_ORDER, "ALPHA: solid, among the objects");
+        var translucent = Celestial.moon().texture("ns:a.png").surface(.4f).build();
+        require(translucent.surface() == .4f && !translucent.atStage(), "a surface moves the body among the objects");
+        require(Celestial.moon().texture("ns:a.png").surface(1).stage().build().atStage(), "stage() on request");
+        require(Celestial.sun().texture("ns:a.png").order(-20).build().order() == -20, "explicit order");
+        require(plain.silhouette() == dev.calamidade_awakening.api.v1.SkySilhouette.TEXTURE, "texture outline by default");
+        fails(() -> Celestial.sun().surface(1.5f), "surface range");
+        fails(() -> Celestial.sun().order(2000), "order range");
+        var tl = Timeline.builder(40).track("cover", keyframe(0, 0f), keyframe(40, 1f)).build();
+        var tracked = Celestial.moon().texture("ns:a.png").track(Celestial.Param.SURFACE, "cover").build();
+        tracked.validate(tl);
+        require(!tracked.atStage(), "a SURFACE track draws the body among the objects");
+        near(tracked.sample(tl.at(20), 1).surfaceOr(0), .5f, 1e-3, "SURFACE track sampled");
+        var old = new Celestial.State(1, 30, 1, 1, 0, 0, 0, 0, Float.NaN);
+        require(Float.isNaN(old.surface()) && old.surfaceOr(.7f) == .7f, "0.16.1 State shape keeps the constant surface");
+        // SkyImage bodies.
+        var img = dev.calamidade_awakening.api.v1.SkyImage.of("ns:p.png").build();
+        require(img.extent() == 1 && img.surface() == 1 && img.disc() == 1 && img.emission() == null, "image defaults");
+        var glowing = dev.calamidade_awakening.api.v1.SkyImage.of("ns:p.png").disc(.9f)
+            .emission(Emission.builder().halo(0xffffffff, 0xff000000, 1, 1).build()).build();
+        near(glowing.extent(), .9f * 2 * 1.02f, 1e-4, "halo extent = disc × (1 + spread)");
+        fails(() -> dev.calamidade_awakening.api.v1.SkyImage.of("ns:p.png").surface(-.1f), "image surface range");
+        fails(() -> dev.calamidade_awakening.api.v1.SkyImage.of("ns:p.png").spin(100), "image spin cap");
+        fails(() -> dev.calamidade_awakening.api.v1.SkyImage.of("ns:p.png").disc(0), "image disc range");
+        var pulsing = dev.calamidade_awakening.api.v1.SkyImage.of("ns:p.png")
+            .emission(Emission.builder().track(Emission.Param.GAIN, "pulse").build()).build();
+        require(pulsing.animated(), "emission tracks animate the image");
+        fails(() -> pulsing.validate(Timeline.builder(20).build()), "emission track checked against the timeline");
+        double[] c = {0, 0, 1}, r = {1, 0, 0}, u = {0, 1, 0};
+        double[] base = dev.calamidade_awakening.api.SkySpriteMath.corners(c, r, u, 10, 10, .5, .5);
+        double[] wide = dev.calamidade_awakening.api.SkySpriteMath.corners(c, r, u, 10, 10, .5, .5, 2);
+        require(wide[0] < base[0] && Math.abs(wide[0] + wide[3]) < 1e-9, "the extent grows the quad around the middle");
+        // Nebula arcs.
+        var arc = dev.calamidade_awakening.api.v1.Nebula.arc(0, -20, 60, 3).spectrum(0xffff0000, 0xff00ff00, 0xff0000ff).build();
+        require(arc.shape() == dev.calamidade_awakening.api.v1.Nebula.Shape.ARC && arc.radius() == 60 && arc.extent() == 3
+            && arc.spectrum().length == 3 && arc.wisps() == 0 && !arc.celestial(), "arc defaults");
+        fails(() -> dev.calamidade_awakening.api.v1.Nebula.arc(0, 0, 95, 3), "arc radius range");
+        fails(() -> dev.calamidade_awakening.api.v1.Nebula.arc(0, 0, 40, .1f), "arc width range");
+        fails(() -> dev.calamidade_awakening.api.v1.Nebula.arc(0, 0, 40, 2).spectrum(1, 2, 3, 4, 5, 6, 7), "spectrum cap");
     }
 
     private static void validation() {

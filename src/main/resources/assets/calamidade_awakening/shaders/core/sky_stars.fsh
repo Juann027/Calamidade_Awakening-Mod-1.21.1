@@ -7,11 +7,19 @@ in vec3 vWorld;
 in float vGain;
 flat in int vKind;
 
+uniform vec4 CaStarB;  // 0.16.2: x = 1 for flat square stars (vanilla look)
+
 out vec4 fragColor;
 
 void main() {
     float shape;
-    if (vKind == 0) {
+    if (vKind == 0 && CaStarB.x > 0.5) {
+        // Flat square star, like vanilla: full inside, one screen pixel of antialiasing at the edge.
+        float m = max(abs(vCorner.x), abs(vCorner.y));
+        float aa = max(fwidth(m), 1e-4);
+        shape = 1.0 - smoothstep(0.7 - aa, 0.7 + aa * 0.5, m);
+        if (shape <= 0.0) discard;
+    } else if (vKind == 0) {
         float r2 = dot(vCorner, vCorner);
         if (r2 >= 1.0) discard;
         // Miolo gaussiano e um halo fraco, zero na borda do quadrado.

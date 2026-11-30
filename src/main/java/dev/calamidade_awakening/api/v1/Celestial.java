@@ -32,6 +32,16 @@ import java.util.regex.Pattern;
  * vanilla body keeps the rest. A {@link Mode#VANILLA} override therefore restores the vanilla body over lower ones. At
  * most {@value #MAX_DRAWN} replacements per body are drawn (a crossfade between two); anything past them is dropped.
  *
+ * <p><b>Surface, luminosity and order (0.16.2).</b> How much a replacement hides what is behind it
+ * ({@link Builder#surface surface}: 0 = pure added light like the vanilla bodies, 1 = a solid body) is independent from
+ * how much light it brings ({@link Builder#intensity intensity}, {@link Builder#emission emission}). A body with a
+ * surface is drawn among the engine's sky objects at its {@link Builder#order order} (default
+ * {@value #DEFAULT_SOLID_ORDER}: in front of nebulae and star fields, behind images), so it really occludes the vanilla
+ * stars and the addon star fields behind it; a purely additive body stays at the vanilla stage, under the vanilla stars,
+ * exactly as before. Textures keep the vanilla nearest filtering by default, so square pixel-art bodies stay crisp;
+ * painted textures ask for {@link SkyImage.Filter#SMOOTH} ({@link Builder#filter}). Square, round ({@link SkySilhouette#DISC},
+ * a clean analytic outline at any size) and arbitrary textured silhouettes are all supported.
+ *
  * <p>Purely visual: the game's time, moon phase, daylight, light levels, mob spawning and weather never change.
  */
 public final class Celestial {
@@ -47,6 +57,13 @@ public final class Celestial {
     public static final float MAX_SIZE = 120;
     /** Largest intensity (linear light). */
     public static final float MAX_INTENSITY = 16;
+    /**
+     * Draw order of a replacement with a surface when none is given (0.16.2): after the nebulae (100) and the star
+     * fields (200), before the images (300), so a solid body hides the stars behind it.
+     */
+    public static final int DEFAULT_SOLID_ORDER = 250;
+    /** {@link #order()} of a replacement drawn at the vanilla celestial stage, under the vanilla stars (0.16.2). */
+    public static final int STAGE_ORDER = Integer.MIN_VALUE;
 
     private static final Pattern NAME = Pattern.compile("[a-z0-9_]{1,64}");
     private static final Pattern TEXTURE = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+\\.png");
@@ -91,9 +108,9 @@ public final class Celestial {
 
     /** How a replacement composes over the sky. */
     public enum Blend {
-        /** Added to the sky, like the vanilla sun and moon (default): dark texels are transparent. */
+        /** Added to the sky, like the vanilla sun and moon (default): dark texels are transparent; surface 0. */
         ADDITIVE,
-        /** Covers the sky by the texture alpha, then adds its light: dark or opaque bodies (a black moon). */
+        /** Covers the sky by the texture alpha, then adds its light: dark or opaque bodies (a black moon); surface 1. */
         ALPHA
     }
 
@@ -116,7 +133,9 @@ public final class Celestial {
         /** Degrees added to the elevation of a fixed body (the result is kept within -90..90). */
         ELEVATION(-180, 180),
         /** Frame of a vertical sheet (fractional values blend neighbors when {@link Builder#blendFrames}); replaces the fps clock. */
-        FRAME(0, 4096);
+        FRAME(0, 4096),
+        /** Surface opacity, 0..1 (0.16.2): how much the body hides what is behind it, independent of its light. */
+        SURFACE(0, 1);
 
         /** Smallest and largest value of the parameter. */
         public final float min, max;
@@ -141,9 +160,19 @@ public final class Celestial {
      * @param azimuth   degrees added to a fixed azimuth
      * @param elevation degrees added to a fixed elevation
      * @param frame     sheet frame from the {@link Param#FRAME} track, or NaN when the fps clock runs the sheet
+     * @param surface   surface opacity, 0..1 (0.16.2), or NaN to use the override's constant {@link #surface()}
      */
     public record State(float weight, float size, float opacity, float intensity, float rotation, float orbit,
-                        float azimuth, float elevation, float frame) {}
+                        float azimuth, float elevation, float frame, float surface) {
+        /** 0.16.1 shape: the surface comes from the override's constant. */
+        public State(float weight, float size, float opacity, float intensity, float rotation, float orbit,
+                     float azimuth, float elevation, float frame) {
+            this(weight, size, opacity, intensity, rotation, orbit, azimuth, elevation, frame, Float.NaN);
+        }
+
+        /** Surface opacity to draw with: this state's value, or {@code fallback} when it is NaN. */
+        public float surfaceOr(float fallback) { return Float.isNaN(surface) ? fallback : surface; }
+    }
 
     private final Body body;
     private final Mode mode;
@@ -151,7 +180,11 @@ public final class Celestial {
     private final float size, aspect, opacity, intensity, rotation, spin, weather, disc, fps, period, offset, inclination,
         fixedAzimuth, fixedElevation;
     private final int color, frames, columns, rows, priority;
-    private final boolean smooth, blendFrames;
+    private final boolean blendFrames;
+    private final SkyImage.Filter filter;
+    private final SkySilhouette silhouette;
+    private final float surface;
+    private final int order;
     private final Orbit orbit;
     private final Phases phases;
     private final Blend blend;
@@ -165,8 +198,10 @@ public final class Celestial {
         aspect = b.aspect; opacity = b.opacity; intensity = b.intensity; rotation = b.rotation; spin = b.spin;
         weather = b.weather; disc = b.disc; fps = b.fps; period = b.period; offset = b.offset; inclination = b.inclination;
         fixedAzimuth = b.fixedAzimuth; fixedElevation = b.fixedElevation; color = b.color; frames = b.frames;
-        columns = b.columns; rows = b.rows; priority = b.priority; smooth = b.smooth; blendFrames = b.blendFrames;
-        orbit = b.orbit; blend = b.blend; emission = b.emission;
+        columns = b.columns; rows = b.rows; priority = b.priority; filter = b.filter; blendFrames = b.blendFrames;
+        orbit = b.orbit; blend = b.blend; emission = b.emission; silhouette = b.silhouette;
+        surface = b.surface != null ? b.surface : blend == Blend.ALPHA ? 1 : 0;
+        order = b.order != null ? b.order : surface > 0 || b.tracks.containsKey(Param.SURFACE) ? DEFAULT_SOLID_ORDER : STAGE_ORDER;
         phases = b.phases != null ? b.phases : body == Body.MOON ? Phases.VANILLA : Phases.STATIC;
         if (mode == Mode.REPLACE && texture == null) throw new IllegalStateException("A replacement needs a texture");
         if (phases != Phases.STATIC && body != Body.MOON)
@@ -216,8 +251,25 @@ public final class Celestial {
     public float fps() { return fps; }
     /** True when neighboring frames blend. */
     public boolean blendFrames() { return blendFrames; }
-    /** True for linear texture filtering (false: nearest, like the vanilla pixel-art bodies). */
-    public boolean smooth() { return smooth; }
+    /** True for linear texture filtering (false, the default: nearest, like the vanilla pixel-art bodies). */
+    public boolean smooth() { return filter == SkyImage.Filter.SMOOTH; }
+    /** Texture filtering (0.16.2; {@link SkyImage.Filter#PIXEL} by default, like vanilla). */
+    public SkyImage.Filter filter() { return filter; }
+    /** Outline of the body (0.16.2; {@link SkySilhouette#TEXTURE} by default). */
+    public SkySilhouette silhouette() { return silhouette; }
+    /**
+     * Surface opacity, 0..1 (0.16.2): how much the texture's opaque pixels hide the sky, stars and objects behind the
+     * body; its light (texture × intensity, emission) is added either way. 0 for {@link Blend#ADDITIVE}, 1 for
+     * {@link Blend#ALPHA} unless set.
+     */
+    public float surface() { return surface; }
+    /**
+     * Draw order among the engine's sky objects (0.16.2), or {@link #STAGE_ORDER} when the replacement is drawn at the
+     * vanilla celestial stage (under the vanilla stars).
+     */
+    public int order() { return order; }
+    /** True when the replacement is drawn at the vanilla celestial stage rather than among the sky objects (0.16.2). */
+    public boolean atStage() { return order == STAGE_ORDER; }
     /** Where the body sits. */
     public Orbit orbit() { return orbit; }
     /** Period of a custom orbit, ticks of the client's day clock. */
@@ -283,7 +335,7 @@ public final class Celestial {
         return new State(Math.clamp(weight, 0f, 1f), value(Param.SIZE, size, timeline), value(Param.OPACITY, opacity, timeline),
             value(Param.INTENSITY, intensity, timeline), value(Param.ROTATION, rotation, timeline),
             value(Param.ORBIT, 0, timeline), value(Param.AZIMUTH, 0, timeline), value(Param.ELEVATION, 0, timeline),
-            frameTrack == null ? Float.NaN : Param.FRAME.clamp(timeline.value(frameTrack)));
+            frameTrack == null ? Float.NaN : Param.FRAME.clamp(timeline.value(frameTrack)), value(Param.SURFACE, surface, timeline));
     }
 
     private float value(Param param, float constant, Timeline.Sampler timeline) {
@@ -305,7 +357,11 @@ public final class Celestial {
         private float aspect = 1, opacity = 1, intensity = 1, rotation, spin, weather = 1, disc = .5f, fps = 8,
             period = 24000, offset, inclination, fixedAzimuth, fixedElevation = 45;
         private int color = 0xffffffff, frames = 1, columns = 4, rows = 2, priority;
-        private boolean smooth, blendFrames;
+        private boolean blendFrames;
+        private SkyImage.Filter filter = SkyImage.Filter.PIXEL;
+        private SkySilhouette silhouette = SkySilhouette.TEXTURE;
+        private Float surface;
+        private Integer order;
         private Orbit orbit = Orbit.VANILLA;
         private Phases phases;
         private Blend blend = Blend.ADDITIVE;
@@ -376,8 +432,46 @@ public final class Celestial {
         /** Blends neighboring frames of the sheet (false by default). */
         public Builder blendFrames(boolean value) { blendFrames = value; return this; }
 
-        /** Linear texture filtering for painted, high-resolution textures (false by default: nearest, like vanilla). */
-        public Builder smooth(boolean value) { smooth = value; return this; }
+        /**
+         * Linear ({@code true}, for painted textures) or nearest ({@code false}, the default: pixel art like the vanilla
+         * bodies) texture filtering; the same as {@link #filter}.
+         */
+        public Builder smooth(boolean value) { filter = value ? SkyImage.Filter.SMOOTH : SkyImage.Filter.PIXEL; return this; }
+
+        /**
+         * Texture filtering (0.16.2): {@link SkyImage.Filter#PIXEL} (default, like vanilla) keeps square pixel-art bodies
+         * crisp at any size; {@link SkyImage.Filter#SMOOTH} for painted textures (no staircase when enlarged).
+         */
+        public Builder filter(SkyImage.Filter value) { filter = Objects.requireNonNull(value, "filter"); return this; }
+
+        /**
+         * Outline of the body (0.16.2): {@link SkySilhouette#DISC} clips the texture to an antialiased circle of the
+         * {@link #disc} radius, crisp at any size; {@link SkySilhouette#TEXTURE} (default) keeps the texture alpha.
+         */
+        public Builder silhouette(SkySilhouette value) { silhouette = Objects.requireNonNull(value, "silhouette"); return this; }
+
+        /**
+         * Surface opacity, 0..1 (0.16.2): how much the texture's opaque pixels hide what is behind the body (sky,
+         * vanilla stars, star fields, nebulae), independent of its light. 0 = added light only (like vanilla), 1 = a solid
+         * body (a dark planet stays dark over a starry sky), between = a translucent body. Default: 0 with
+         * {@link Blend#ADDITIVE}, 1 with {@link Blend#ALPHA}. A body with a surface is drawn among the sky objects (see
+         * {@link #order}).
+         */
+        public Builder surface(float value) { surface = range("surface", value, 0, 1); return this; }
+
+        /**
+         * Draw order among the engine's sky objects, -1000..1000 (0.16.2): nebulae 100, star fields 200, images 300 by
+         * default; lower is drawn first (behind). Default: {@value #DEFAULT_SOLID_ORDER} for a body with a surface, the
+         * vanilla stage otherwise. Setting it on an additive body moves it in front of the vanilla stars too.
+         */
+        public Builder order(int value) {
+            if (value < -1000 || value > 1000) throw new IllegalArgumentException("order must be within -1000..1000");
+            order = value;
+            return this;
+        }
+
+        /** Draws the replacement at the vanilla celestial stage, under the vanilla stars, like 0.16.1 (0.16.2). */
+        public Builder stage() { order = STAGE_ORDER; return this; }
 
         /** On the vanilla orbit (default). */
         public Builder vanillaOrbit() { orbit = Orbit.VANILLA; return this; }

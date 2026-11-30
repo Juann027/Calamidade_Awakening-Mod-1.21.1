@@ -276,11 +276,21 @@ public final class SkySpriteMath {
      */
     public static double[] corners(double[] center, double[] right, double[] up, double width, double height, double pivotX,
                                    double pivotY) {
+        return corners(center, right, up, width, height, pivotX, pivotY, 1);
+    }
+
+    /**
+     * Corners of a picture whose quad reaches {@code extent} (≥ 1) times past the picture around its middle on the
+     * tangent plane (0.16.2: room for an emission halo); the picture itself stays where {@link #corners} puts it.
+     */
+    public static double[] corners(double[] center, double[] right, double[] up, double width, double height, double pivotX,
+                                   double pivotY, double extent) {
         double tw = 2 * Math.tan(Math.toRadians(Math.min(width, 179) / 2)), th = 2 * Math.tan(Math.toRadians(Math.min(height, 179) / 2));
         double[] out = new double[12];
         double[][] uv = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
         for (int k = 0; k < 4; k++) {
-            double x = (uv[k][0] - pivotX) * tw, y = (pivotY - uv[k][1]) * th;
+            double u = (uv[k][0] - .5) * extent + .5, v = (uv[k][1] - .5) * extent + .5;
+            double x = (u - pivotX) * tw, y = (pivotY - v) * th;
             double[] p = SkyObjectsMath.normalize(new double[] {center[0] + right[0] * x + up[0] * y,
                 center[1] + right[1] * x + up[1] * y, center[2] + right[2] * x + up[2] * y});
             out[k * 3] = p[0]; out[k * 3 + 1] = p[1]; out[k * 3 + 2] = p[2];

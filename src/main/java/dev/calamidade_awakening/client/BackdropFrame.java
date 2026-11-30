@@ -240,6 +240,16 @@ final class BackdropFrame {
         return l.entry().sample(t[0], t[1], t[2]);
     }
 
+    /**
+     * How visible a celestial body drawn among the sky objects is in a world direction (0.16.2): the backgrounds that
+     * cover the bodies hide it, those that {@linkplain Backdrop#vanillaSunMoon redraw the bodies} do not (1 = visible).
+     */
+    float bodyVisibility(double x, double y, double z) {
+        float clear = 1;
+        for (Layer l : layers()) if (!l.backdrop().vanillaSunMoon()) clear *= 1 - l.alpha() * sample(l, x, y, z)[3];
+        return clear;
+    }
+
     /** Combined coverage of the frame's backgrounds in a world direction (0..1). */
     float coverage(double x, double y, double z) {
         float clear = 1;

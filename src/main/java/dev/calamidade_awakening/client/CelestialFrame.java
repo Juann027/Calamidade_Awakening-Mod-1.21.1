@@ -49,10 +49,19 @@ final class CelestialFrame {
     /** One override resolved at one moment: its state, its emission state (or null) and seconds for spin and sheets. */
     record Source(Celestial celestial, Celestial.State state, Emission.State emission, double seconds) {}
 
+    /**
+     * A drawn replacement placed among the sky objects (0.16.2): body (0 sun, 1 moon) and its slot in this frame's
+     * drawn list. {@link SkyObjectsFrame} orders it with the stars, nebulae and images and calls {@link #drawSlot}.
+     */
+    record Slot(int body, int slot) {}
+
+    /** Which replacements a draw call covers (0.16.2). */
+    private static final int ONLY_STAGE = -1;
+
     static final int SUN = 0, MOON = 1;
     /** Counter indices of {@link #counters()}. */
     static final int HOOK_SUN = 0, HOOK_MOON = 1, VANILLA_FULL = 2, VANILLA_PARTIAL = 3, VANILLA_SKIPPED = 4,
-        REPLACED = 5, FALLBACK = 6, REDRAWN = 7, MISSING = 8, RESOLVES = 9, DEGRADED = 10;
+        REPLACED = 5, FALLBACK = 6, REDRAWN = 7, MISSING = 8, RESOLVES = 9, DEGRADED = 10, ORDERED = 11;
 
     private final StageScene scene;
     private final WorldEventsClient world;
@@ -62,7 +71,7 @@ final class CelestialFrame {
     @SuppressWarnings("unchecked")
     private final CelestialMath.Result<Source>[] results = new CelestialMath.Result[2];
     private static final CelestialMath.Result<Source> UNTOUCHED = new CelestialMath.Result<>(List.of(), 1, 0);
-    private final long[] counters = new long[11];
+    private final long[] counters = new long[12];
     private final Map<String, Boolean> available = new HashMap<>();
     /** Directions (world axes) of the drawn replacements: [body][slot] = x, y, z. */
     private final double[][] directions = new double[2][3 * Celestial.MAX_DRAWN];
@@ -193,7 +202,7 @@ final class CelestialFrame {
         float[] color = RenderSystem.getShaderColor();
         float r = color[0], g = color[1], b = color[2], a = color[3];
         int texture = RenderSystem.getShaderTexture(0);
-        drawBody(body, view, projection, 1, null);
+        drawBody(body, view, projection, 1, null, ONLY_STAGE, false);
         RenderSystem.setShaderTexture(0, texture);
         RenderSystem.setShaderColor(r, g, b, a);
         // The vanilla state of renderSky between the sun, the moon and the stars.
@@ -225,7 +234,7 @@ final class CelestialFrame {
         for (int body = 0; body < 2; body++) {
             if (results[body].drawn().isEmpty()) continue;
             counters[FALLBACK]++;
-            drawBody(body, this.view, projection, 1, null);
+            drawBody(body, this.view, projection, 1, null, ONLY_STAGE, false);
         }
         RenderSystem.setShaderColor(1, 1, 1, 1);
         RenderSystem.defaultBlendFunc();
@@ -242,13 +251,48 @@ final class CelestialFrame {
     void redraw(int body, Matrix4f modelView, Matrix4f proj, java.util.function.ToDoubleFunction<double[]> coverage) {
         if (!active() || results[body].drawn().isEmpty()) return;
         counters[REDRAWN]++;
-        drawBody(body, modelView, proj, 1, coverage);
+        drawBody(body, modelView, proj, 1, coverage, ONLY_STAGE, false);
+    }
+
+    // ------------------------------------------------------------------------------- among the sky objects (0.16.2)
+
+    /**
+     * True when this replacement is drawn among the sky objects ({@link SkyObjectsFrame}, {@code AFTER_SKY}) instead of
+     * at the vanilla stage: it has a draw order (a surface, or an explicit order) and custom skies are on (the sky
+     * objects are not drawn without them; the stage then draws it, under the vanilla stars, as in 0.16.1).
+     */
+    static boolean ordered(Celestial c) {
+        return !c.atStage() && ClientConfig.customSkies();
+    }
+
+    /** Adds this frame's ordered replacements to {@code out} as sky-object slots with their draw order. */
+    void slots(java.util.function.BiConsumer<Slot, Integer> out) {
+        if (!active()) return;
+        for (int b = 0; b < 2; b++) {
+            var drawn = results[b].drawn();
+            for (int i = 0; i < drawn.size(); i++) {
+                Celestial c = drawn.get(i).value().celestial();
+                if (ordered(c)) out.accept(new Slot(b, i), c.order());
+            }
+        }
+    }
+
+    /**
+     * Draws one ordered replacement among the sky objects: on the screen (the render state of {@link SkyObjectsFrame})
+     * or into its coverage layer ({@code toLayer}); {@code visibility} hides it under backgrounds that cover the bodies.
+     */
+    void drawSlot(Slot slot, Matrix4f modelView, Matrix4f proj, boolean toLayer,
+                  java.util.function.ToDoubleFunction<double[]> visibility) {
+        if (!active() || slot.slot() >= results[slot.body()].drawn().size()) return;
+        if (!toLayer) counters[ORDERED]++;
+        drawBody(slot.body(), modelView, proj, 1, visibility, slot.slot(), toLayer);
+        RenderSystem.depthMask(false);
     }
 
     // ------------------------------------------------------------------------------- drawing
 
     private void drawBody(int body, Matrix4f modelView, Matrix4f proj, float scale,
-                          java.util.function.ToDoubleFunction<double[]> coverage) {
+                          java.util.function.ToDoubleFunction<double[]> coverage, int only, boolean toLayer) {
         if (shader == null) return;
         Minecraft mc = Minecraft.getInstance();
         prepare();
@@ -259,18 +303,22 @@ final class CelestialFrame {
         int moonPhase = mc.level == null ? 0 : mc.level.getMoonPhase();
         var drawn = results[body].drawn();
         RenderSystem.enableBlend();
-        RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+        if (toLayer) RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+            GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+        else RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
             GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
         RenderSystem.depthMask(false);
         for (int i = 0; i < drawn.size(); i++) {
             Source s = drawn.get(i).value();
             Celestial c = s.celestial();
+            if (only == ONLY_STAGE ? ordered(c) : i != only) continue;
             Celestial.State st = s.state();
             double dx = directions[body][i * 3], dy = directions[body][i * 3 + 1], dz = directions[body][i * 3 + 2];
             float alpha = drawn.get(i).share() * st.opacity() * (1 - rain * c.weather()) * cover * scale;
             if (coverage != null) alpha *= (float) coverage.applyAsDouble(new double[] {dx, dy, dz});
             if (alpha <= CelestialMath.EPSILON || st.size() <= 0) continue;
             var texture = mc.getTextureManager().getTexture(ResourceLocation.parse(c.texture()));
+            // Nearest by default (vanilla pixel art); SMOOTH for painted textures.
             texture.setFilter(c.smooth(), false);
             RenderSystem.setShaderTexture(0, texture.getId());
             Emission.State e = s.emission();
@@ -281,7 +329,8 @@ final class CelestialFrame {
             double roll = Math.toRadians(st.rotation() + (motion ? c.spin() * s.seconds() : 0));
             frame(c, st, body, dx, dy, dz, half, half / c.aspect(), roll, modelView);
             CelestialMath.cell(c, moonPhase, st.frame(), motion ? s.seconds() : 0, cell);
-            shader.safeGetUniform("CaCelA").set(extent, c.disc(), e == null ? 0 : 1, c.blend() == Celestial.Blend.ALPHA ? 1 : 0);
+            // 0.16.2: w is the surface opacity (0 additive .. 1 solid), independent of the light.
+            shader.safeGetUniform("CaCelA").set(extent, c.disc(), e == null ? 0 : 1, Math.clamp(st.surfaceOr(c.surface()), 0f, 1f));
             float tr = ((c.color() >> 16) & 0xFF) / 255f, tg = ((c.color() >> 8) & 0xFF) / 255f, tb = (c.color() & 0xFF) / 255f;
             if (e != null) {
                 Emission.linear(c.color(), linear);
@@ -301,7 +350,8 @@ final class CelestialFrame {
                 Emission.linear(emission.haloOuter(), linear);
                 shader.safeGetUniform("CaCelOuter").set(linear[0] * e.haloIntensity(), linear[1] * e.haloIntensity(),
                     linear[2] * e.haloIntensity(), e.body());
-                shader.safeGetUniform("CaCelC").set(emission.coreFalloff().ordinal(), emission.haloFalloff().ordinal(), e.gain(), 0);
+                shader.safeGetUniform("CaCelC").set((float) emission.coreFalloff().ordinal(), (float) emission.haloFalloff().ordinal(), e.gain(),
+                    c.silhouette() == dev.calamidade_awakening.api.v1.SkySilhouette.DISC ? 1 : 0);
                 int[] stops = emission.gradient();
                 Emission.linear(stops[0], linear);
                 shader.safeGetUniform("CaCelGradA").set(linear[0], linear[1], linear[2], 0);
@@ -309,6 +359,7 @@ final class CelestialFrame {
                 shader.safeGetUniform("CaCelGradB").set(linear[0], linear[1], linear[2], 0);
             } else {
                 shader.safeGetUniform("CaCelB").set(cell[8], 0, 0, 0);
+                shader.safeGetUniform("CaCelC").set(2f, 3f, 1f, c.silhouette() == dev.calamidade_awakening.api.v1.SkySilhouette.DISC ? 1f : 0f);
             }
             quad.bind();
             quad.drawWithShader(model, proj, shader);
