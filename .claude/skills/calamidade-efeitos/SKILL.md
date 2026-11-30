@@ -17,6 +17,10 @@ First of all, read `AGENTS.md` (non-negotiable rules: public API, network, licen
 
 Do not use it to change the engine itself (internal rendering, network, registry): for that, follow `docs/ARQUITETURA.md` and `docs/HABILIDADES.md`.
 
+## Native impact and distortion (0.16.3)
+
+Read docs/IMPACT-0.16.3.md and the generated signatures before writing a new post shader. Use Effects.impactFrames(id, ImpactFrame...) for palettes, posterization, inversion, contour, patterns, exposure, flash and timed cuts. Use Effects.distortions(id, Distortion...) with ScreenRegion and Point for shockwaves, heat haze, gravity, ripple, vortex and directional displacement. Use Timeline tracks for radius and strength. AddonLayers.Post also accepts these immutable styles; reuse them instead of allocating a style each frame. Combine Beam, Light, Emission, Trail and Atmosphere via the same effect id. Keep accessibility and existing budgets intact. See compiled examples/vfx-sample/.../impact/ImpactLab.java; use the focused /vfxsample impact commands.
+
 ## Workflow
 
 Follow it in order. Each step points to the chapter and the recipe that show the code.

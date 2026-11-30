@@ -24,6 +24,11 @@ public final class RimuStageBackend {
     private final LightFrame lights;
     private final TerrainFrame terrain;
     private final SkyFrame sky;
+    private final NativeScreenFrame nativeScreen;
+    private boolean historyActive;
+    private Object historyLevel;
+    private int historyWidth, historyHeight;
+    private Vec3 historyCamera;
     private FxApi.Stage stage;
     private final FxApi.Layer layer = this::draw;
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
@@ -32,7 +37,7 @@ public final class RimuStageBackend {
     private static final float[] NO_LENSES = new float[12];
 
     RimuStageBackend(FrameCoordinator coordinator, StageFilms films, AtmosphereFrame atmosphere, BeamFrame beams,
-                     LightFrame lights, TerrainFrame terrain, SkyFrame sky) {
+                     LightFrame lights, TerrainFrame terrain, SkyFrame sky, StageScene scene) {
         this.sky = sky;
         this.coordinator = coordinator;
         this.films = films;
@@ -40,6 +45,7 @@ public final class RimuStageBackend {
         this.beams = beams;
         this.lights = lights;
         this.terrain = terrain;
+        this.nativeScreen = new NativeScreenFrame(scene);
     }
 
     public void install() {
@@ -50,11 +56,13 @@ public final class RimuStageBackend {
 
     private void draw(FxApi.Frame frame) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null) return;
+        if (mc.level == null || mc.player == null) { historyActive=false; return; }
         var view = mc.gameRenderer.getMainCamera();
         Vec3 camera = view.getPosition();
         var look = view.getLookVector();
-        StageScene.Plan plan = coordinator.plan(camera, new Vec3(look.x(), look.y(), look.z()), frame.partial());
+        Vec3 forward=new Vec3(look.x(),look.y(),look.z());
+        StageScene.Plan plan = coordinator.plan(camera, forward, frame.partial());
+        nativeScreen.begin(plan.quality(),camera,forward,frame.partial(),!mc.options.hideLightningFlash().get());
         float orbit = films.orbitalMix(frame.partial());
         // 0.12.0: the sky pass first, so lights, effects, beams and the atmosphere stay in front of the sky layers and
         // the eclipse darkens the world under them. Outside the addon budget and independent of the frustum.
@@ -65,11 +73,13 @@ public final class RimuStageBackend {
         beams.collect(plan, camera, frame.partial());
         terrain.collect(plan, camera, frame.partial());
         lights.collect(plan, camera, frame.partial(), terrain, coordinator.coverage(), coordinator.relief());
-        if (!plan.effects().isEmpty() || orbit > .001f) drawEffects(frame, plan, orbit);
+        int effectPasses=0;
+        if (!plan.effects().isEmpty() || orbit > .001f) effectPasses=drawEffects(frame, plan, orbit);
         else {
             // Fase 4: light-only instances light the world even when no instance is drawn (the engine pays the pass).
             var pool = lights.pay(new dev.calamidade_awakening.api.PassBudget(0, 0));
             if (pool.drawn()) lights.queue(frame);
+            effectPasses=pool.drawn()?1:0;
             PerfOverlay.lights(pool.drawn() ? Math.min(lights.lights().size(), LightFrame.ROWS) : 0, pool);
             lights.report(pool.drawn());
         }
@@ -78,9 +88,21 @@ public final class RimuStageBackend {
         // Not charged to the addon budget and independent of the frustum (the sky stays when you turn away).
         boolean queued = atmosphere.draw(frame, camera, frame.partial());
         PerfOverlay.atmosphere(atmosphere.active(), queued);
+        // A single shared native pass after the atmosphere; optional and independently bounded.
+        boolean nativeQueued=nativeScreen.queue(frame);
+        PerfOverlay.screenEffects(nativeScreen.distortions(),nativeScreen.impacts());
+        boolean historyQueued=afterimage(frame,mc,camera);
+        if(nativeQueued) effectPasses++;
+        if(historyQueued) effectPasses++;
+        // ScreenFx.idle omits bloom in RimuLib 1.3.0. Only wake a stage with no other work.
+        if(frame.screen().bloom>.001f && frame.screen().idle() && !skyQueued && effectPasses==0 && !queued){
+            frame.pass("composite_wake",u->{});
+            effectPasses++;
+        }
+        PerfOverlay.passes(effectPasses);
     }
 
-    private void drawEffects(FxApi.Frame frame, StageScene.Plan plan, float orbit) {
+    private int drawEffects(FxApi.Frame frame, StageScene.Plan plan, float orbit) {
         Minecraft mc = Minecraft.getInstance();
         List<StageScene.Sample> marks = plan.volumes();
         float time = films.seconds(frame.partial());
@@ -126,6 +148,7 @@ public final class RimuStageBackend {
         boolean flashAllowed = !mc.options.hideLightningFlash().get();
         int heroes = 0;
         for (var sample : plan.effects()) {
+            nativeScreen.collect(sample);
             boolean hero = sample.kind().hero();
             if (hero) heroes++;
             var addon = sample.kind().addon();
@@ -143,7 +166,9 @@ public final class RimuStageBackend {
             // Local age drives phases and tracks (equal to the real age without sustain, as in 0.6).
             var context = new dev.calamidade_awakening.api.v1.client.AddonLayers.Post(frame, sample.time(),
                 sample.relative(), sample.distance(), sample.localAge(), sample.age(), sample.event().order(),
-                plan.quality(), flashAllowed, budget.left(hero), sample.basis().yaw, sample.basis().pitch);
+                plan.quality(), flashAllowed, budget.left(hero), sample.basis().yaw, sample.basis().pitch,
+                (style,amount)->nativeScreen.impact(sample,style,amount),
+                (distortion,amount)->nativeScreen.distortion(sample,distortion,amount));
             try {
                 post.accept(context);
             } catch (RuntimeException failure) {
@@ -163,7 +188,6 @@ public final class RimuStageBackend {
         PerfOverlay.lights(lightPool.drawn() ? Math.min(lights.lights().size(), LightFrame.ROWS) : 0, lightPool);
         lights.report(lightPool.drawn());
         PerfOverlay.heroes(heroes, budget.used(true));
-        PerfOverlay.passes(passes);
         PerfOverlay.passCut(budget.refused() > 0);
         float strongest = 0;
         float impulse = 0;
@@ -171,7 +195,10 @@ public final class RimuStageBackend {
         boolean allowFlash = !mc.options.hideLightningFlash().get();
         int flashColor = 0xFFFFFFFF;
         for (StageScene.Sample mark : plan.effects()) {
-            strongest = Math.max(strongest, mark.opacity());
+            // Selective trail bloom is composed before RimuLib. Do not request a second implicit bloom for
+            // an ordinary addon consisting entirely of its own beams/trails/lights.
+            if(mark.kind().definition()==null || mark.kind().volume != dev.calamidade_awakening.api.VisualKind.Volume.NONE)
+                strongest = Math.max(strongest, mark.opacity());
             double onset = mark.kind() == dev.calamidade_awakening.api.VisualKind.PRISM ? .10
                 : mark.kind() == dev.calamidade_awakening.api.VisualKind.NEXUS ? .60 : .58;
             float release = (float) (Timeline.envelope(mark.progress(), onset, onset + .02, onset + .045, onset + .17)
@@ -196,12 +223,40 @@ public final class RimuStageBackend {
         // Engine screen effects follow the same accessibility settings as addon post layers (0.6.2).
         float intensity = dev.calamidade_awakening.config.ClientConfig.screenEffects();
         frame.screen().bloom = Math.max(frame.screen().bloom, strongest * .18f * intensity);
-        if (dev.calamidade_awakening.config.ClientConfig.cameraShake())
-            frame.screen().shake = Math.max(frame.screen().shake, impulse * .22f);
+        if (dev.calamidade_awakening.config.ClientConfig.cameraShake() && dev.calamidade_awakening.config.ClientConfig.motionEffects())
+            frame.screen().shake = Math.max(frame.screen().shake, impulse * .22f * intensity);
         if (flash * intensity > .001f) frame.screen().addFlash(flashColor, flash * intensity);
         if (monochrome * intensity > .001f) {
             frame.screen().desaturate = Math.max(frame.screen().desaturate, monochrome * intensity);
             frame.screen().contrast = Math.max(frame.screen().contrast, monochrome * .65f * intensity);
         }
+        return passes;
+    }
+
+    /**
+     * RimuLib's afterimage uniform requires a previously held frame. Its public keep/kept path allows a single
+     * bounded history texture without freezing subsequent frames. Prime first, then blend while the request lives.
+     */
+    private boolean afterimage(FxApi.Frame frame,Minecraft mc,Vec3 camera) {
+        float amount=frame.screen().afterimage;
+        frame.screen().afterimage=0;
+        if(amount<=.001f || !dev.calamidade_awakening.config.ClientConfig.motionEffects()){
+            historyActive=false; historyLevel=null; historyCamera=null; return false;
+        }
+        int width=mc.getMainRenderTarget().width, height=mc.getMainRenderTarget().height;
+        boolean valid=historyActive && historyLevel==mc.level && historyWidth==width && historyHeight==height
+            && historyCamera!=null && historyCamera.distanceToSqr(camera)<64;
+        frame.screen().keep=1;
+        if(valid) frame.pass("afterimage",u->{
+            u.kept("CaPrevious");
+            u.f1("CaHistoryWeight",Math.min(.75f,amount));
+        });
+        historyActive=true; historyLevel=mc.level; historyWidth=width; historyHeight=height; historyCamera=camera;
+        return valid;
+    }
+
+    void releaseScreen() {
+        nativeScreen.release();
+        historyActive=false; historyLevel=null; historyCamera=null;
     }
 }

@@ -25,6 +25,7 @@ public final class SampleClient {
     }
 
     @SubscribeEvent public static void setup(FMLClientSetupEvent e) {
+        example.vfxsample.impact.ImpactLab.Client.setup();
         AddonLayers.world(Sample.SIGNAL,world -> {
             double phase = world.time().progress()*Math.TAU;
             for (int i=0; i<6; i++) {

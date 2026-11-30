@@ -28,6 +28,36 @@ public final class VisualKind {
     }
     private static boolean sealed;
 
+    private volatile java.util.List<dev.calamidade_awakening.api.v1.ImpactFrame> impactFrames = java.util.List.of();
+    private volatile java.util.List<dev.calamidade_awakening.api.v1.Distortion> distortions = java.util.List.of();
+
+    public java.util.List<dev.calamidade_awakening.api.v1.ImpactFrame> impactFrames() { return impactFrames; }
+    public java.util.List<dev.calamidade_awakening.api.v1.Distortion> distortions() { return distortions; }
+
+    public static synchronized void setImpactFrames(net.minecraft.resources.ResourceLocation id,
+            java.util.List<dev.calamidade_awakening.api.v1.ImpactFrame> values) {
+        VisualKind kind = BY_NAME.get(id.toString());
+        if (kind == null || kind.externalKey == null || !kind.impactFrames.isEmpty())
+            throw new IllegalArgumentException("Register the external effect once before impact frames: " + id);
+        var list = java.util.List.copyOf(values);
+        if (list.isEmpty() || list.size() > dev.calamidade_awakening.api.v1.ImpactFrame.MAX_PER_EFFECT)
+            throw new IllegalArgumentException("Expected 1..8 impact frames");
+        for (var style : list) style.validate(kind.clock());
+        kind.impactFrames = list;
+    }
+
+    public static synchronized void setDistortions(net.minecraft.resources.ResourceLocation id,
+            java.util.List<dev.calamidade_awakening.api.v1.Distortion> values) {
+        VisualKind kind = BY_NAME.get(id.toString());
+        if (kind == null || kind.externalKey == null || !kind.distortions.isEmpty())
+            throw new IllegalArgumentException("Register the external effect once before distortions: " + id);
+        var list = java.util.List.copyOf(values);
+        if (list.isEmpty() || list.size() > dev.calamidade_awakening.api.v1.Distortion.MAX_PER_EFFECT)
+            throw new IllegalArgumentException("Expected 1..8 distortions");
+        for (var distortion : list) distortion.validate(kind.timeline);
+        kind.distortions = list;
+    }
+
     /** Server gameplay callback scheduled on an instance clock. */
     public record ScheduledCue(int tick, dev.calamidade_awakening.api.v1.Effects.Cue cue) {}
     // Written during (possibly parallel) mod construction, read on the server thread.

@@ -6,6 +6,8 @@ import cyou.rimuru.rimulib.mc1211.client.cinematic.Subject;
 import cyou.rimuru.rimulib.mc1211.client.render.Uniforms;
 import dev.calamidade_awakening.api.Quality;
 import dev.calamidade_awakening.api.v1.Timeline;
+import dev.calamidade_awakening.api.v1.ImpactFrame;
+import dev.calamidade_awakening.api.v1.Distortion;
 import dev.calamidade_awakening.config.ClientConfig;
 import dev.calamidade_awakening.client.geometry.Color;
 import dev.calamidade_awakening.client.geometry.Mesh;
@@ -18,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 /**
@@ -138,6 +141,8 @@ public final class AddonLayers {
         private final boolean flashAllowed;
         private final dev.calamidade_awakening.api.Basis basis;
         private int passesLeft, used;
+        private final BiConsumer<ImpactFrame,Float> impactSink;
+        private final BiConsumer<Distortion,Float> distortionSink;
 
         /** Engine use (0.6 form, kept for compatibility: local and real age are equal). */
         public Post(FxApi.Frame frame, Time time, Vec3 center, double distance, double age, long instance,
@@ -154,10 +159,31 @@ public final class AddonLayers {
         /** Engine use (0.10.0): with the instance yaw and pitch of this frame, in degrees. */
         public Post(FxApi.Frame frame, Time time, Vec3 center, double distance, double age, double realAge,
                     long instance, Quality quality, boolean flashAllowed, int passBudget, float yaw, float pitch) {
+            this(frame,time,center,distance,age,realAge,instance,quality,flashAllowed,passBudget,yaw,pitch,null,null);
+        }
+
+        /** Engine use (0.16.3): native shared impact and distortion contributors of the visible instance. */
+        public Post(FxApi.Frame frame, Time time, Vec3 center, double distance, double age, double realAge,
+                    long instance, Quality quality, boolean flashAllowed, int passBudget, float yaw, float pitch,
+                    BiConsumer<ImpactFrame,Float> impactSink, BiConsumer<Distortion,Float> distortionSink) {
             this.frame = frame; this.time = time; this.center = center; this.distance = distance; this.age = age;
             this.realAge = realAge; this.instance = instance; this.quality = quality; this.flashAllowed = flashAllowed;
             this.passesLeft = Math.max(0, passBudget);
             this.basis = dev.calamidade_awakening.api.Basis.of(yaw, pitch);
+            this.impactSink = impactSink;
+            this.distortionSink = distortionSink;
+        }
+
+        /** Requests a native impact style with a 0..1 multiplier, in the shared screen pass (0.16.3). */
+        public void impact(ImpactFrame style, float strength) {
+            if (impactSink != null && Float.isFinite(strength) && strength > 0)
+                impactSink.accept(Objects.requireNonNull(style), Math.min(strength,1));
+        }
+
+        /** Requests a native distortion with a 0..1 multiplier, in the shared screen pass (0.16.3). */
+        public void distortion(Distortion distortion, float strength) {
+            if (distortionSink != null && Float.isFinite(strength) && strength > 0)
+                distortionSink.accept(Objects.requireNonNull(distortion), Math.min(strength,1));
         }
 
         /** Instance yaw in degrees this frame, [-180, 180) (0.10.0); 0 without orientation. */
@@ -208,7 +234,8 @@ public final class AddonLayers {
         }
         /** Camera shake, 0..1 typical; combined by maximum and ignored when the player turns camera shake off. */
         public void shake(float amount) {
-            if (ClientConfig.cameraShake()) frame.screen().shake = Math.max(frame.screen().shake, amount);
+            if (ClientConfig.cameraShake() && ClientConfig.motionEffects())
+                frame.screen().shake = Math.max(frame.screen().shake, amount * ClientConfig.screenEffects());
         }
         /** Desaturation, 0..1; combined by maximum and scaled by the screen-effects setting. */
         public void desaturate(float amount) {
@@ -227,7 +254,8 @@ public final class AddonLayers {
         // 0.7.0: the remaining RimuLib ScreenFx fields. All combine by maximum and follow the screen-effects setting.
         /** Chromatic aberration, 0..1 typical; combined by maximum and scaled by the screen-effects setting. */
         public void aberration(float amount) {
-            frame.screen().aberration = Math.max(frame.screen().aberration, amount * ClientConfig.screenEffects());
+            if (ClientConfig.motionEffects())
+                frame.screen().aberration = Math.max(frame.screen().aberration, amount * ClientConfig.screenEffects());
         }
         /** Radial zoom blur, 0..1 typical; ignored when the player turns motion effects off. */
         public void zoomBlur(float amount) {

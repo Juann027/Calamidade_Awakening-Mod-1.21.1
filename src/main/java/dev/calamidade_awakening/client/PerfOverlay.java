@@ -59,6 +59,7 @@ public final class PerfOverlay {
     private static boolean atmospherePass;
     // Last complete frame.
     private static int lastEffects, lastVolumes, lastVertices, lastPasses, lastResident, lastAtmospheres;
+    private static int nativeDistortions, nativeImpacts, lastNativeDistortions, lastNativeImpacts;
     private static int lastHeroes, lastHeroPasses;
     private static int beams, lastBeams, lights, lastLights;
     private static dev.calamidade_awakening.api.EnginePasses.Pool beamPool = dev.calamidade_awakening.api.EnginePasses.Pool.NONE,
@@ -91,6 +92,9 @@ public final class PerfOverlay {
     }
     static void vertices(int count) { vertices = count; }
     static void passes(int count) { passes = count; }
+    static void screenEffects(int distortions, int impacts) {
+        nativeDistortions=distortions; nativeImpacts=impacts;
+    }
     /** The pass budget refused a pass this frame (0.11.2, for AUTO). */
     static void passCut(boolean cut) { passCut = cut; }
     private static boolean passCut, lastPassCut;
@@ -234,6 +238,8 @@ public final class PerfOverlay {
         long delta = previousFrame == 0 ? 0 : now - previousFrame;
         previousFrame = now;
         lastEffects = effects; lastVolumes = volumes; lastVertices = vertices; lastPasses = passes;
+        lastNativeDistortions=nativeDistortions; lastNativeImpacts=nativeImpacts;
+        nativeDistortions=nativeImpacts=0;
         lastResident = resident; lastLimits = limits;
         lastPassCut = passCut; passCut = false;
         lastFrameMs = delta / 1e6;
@@ -395,6 +401,8 @@ public final class PerfOverlay {
             lifecycle[0], lifecycle[1], lifecycle[2]));
         lines.add(Component.translatableWithFallback(PREFIX + "cost", "Vertices %s · post passes %s",
             lastVertices, lastPasses));
+        lines.add(Component.translatableWithFallback(PREFIX + "native_screen", "Distortion: %s regions / impact: %s grades",
+            lastNativeDistortions,lastNativeImpacts));
         lines.add(Component.translatableWithFallback(PREFIX + "heroes", "Protagonists (HERO): %s drawn · %s/%s passes",
             lastHeroes, lastHeroPasses, lastLimits.heroPasses()));
         lines.add(Component.translatableWithFallback(PREFIX + "beams", "Beams: %s drawn (max %s) · pass %s",

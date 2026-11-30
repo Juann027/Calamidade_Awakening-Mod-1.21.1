@@ -56,6 +56,7 @@ public final class FrameBudgetCheck {
         cues();
         rangeAndDuration();
         TimelineCheck.run();
+        ImpactDistortionCheck.run();
         AtmosphereCheck.run();
         PriorityCheck.run();
         BeamCheck.run();

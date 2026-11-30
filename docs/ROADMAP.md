@@ -1,5 +1,9 @@
 # History and planned evolution
 
+## Current experimental priority
+
+**0.16.3 Impact & Distortion / VFX Sample 1.16.0.** Reach Shooting Star-class expressive capability through additive native APIs, coherent composition and opt-in costs. Repair existing screen effects first, then expose configurable impact grades and depth-aware distortion. See [IMPACT-0.16.3.md](IMPACT-0.16.3.md). Physical in-game artistic acceptance and performance capture remain pending. Subsequent work should prioritize reusable advanced beams, materials and particles according to visual capability gaps, with selective quality scaling and backwards compatibility. The existing 0.16.2 celestial motion hotfix remains part of this branch.
+
 ## Published versions
 
 ### 0.1 — engine base
@@ -197,8 +201,7 @@ template. Each phase reuses the previous ones' infrastructure instead of adding 
    part B, the **Celestial** overrides of the vanilla sun and moon at their own draw ([CELESTIAL-0.16.1.md](CELESTIAL-0.16.1.md),
    Celestial Laboratory in vfx-sample 1.15.2). Not a Combat VFX phase.
 2. **Decal & Surface FX API** — planned, not started (scorch marks, frost, slash marks projected on blocks).
-3. **Impact & Distortion API** — planned, not started (impact frames beyond `Effects.Impact`, screen and world
-   distortion).
+3. **Impact & Distortion API - 0.16.3 experimental, implemented** (completed ahead of decals). Original compositor, additive ImpactFrame, Distortion and ScreenRegion; shared bounded post pass; lab and limitations in [IMPACT-0.16.3.md](IMPACT-0.16.3.md).
 4. **Particle Engine** — planned, not started.
 5. **Advanced Beam API** — planned, not started (textured and segmented beams, possibly the material hook deferred
    from phase 1).

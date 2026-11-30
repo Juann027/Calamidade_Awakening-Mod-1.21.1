@@ -106,5 +106,18 @@
   "command.vfxsample.celestial.stopped": "celestial lab: %s demos released (fading back to vanilla)",
   "command.vfxsample.celestial.reset": "celestial lab: %s demos ended",
   "command.vfxsample.emission.stopped": "emission lab: %s instances stopped",
-  "command.vfxsample.emission.stress": "emission stress: %s instances, %s emissive trails with bloom; F7 page 4 shows the trail and glow counters"
+  "command.vfxsample.emission.stress": "emission stress: %s instances, %s emissive trails with bloom; F7 page 4 shows the trail and glow counters",
+  "vfxsample.impact.started": "Impact Laboratory: %s (%s)",
+  "vfxsample.impact.stage.0": "Baseline",
+  "vfxsample.impact.stage.1": "Bloom",
+  "vfxsample.impact.stage.2": "Flash",
+  "vfxsample.impact.stage.3": "Desaturation",
+  "vfxsample.impact.stage.4": "Contrast",
+  "vfxsample.impact.stage.5": "Chromatic aberration",
+  "vfxsample.impact.stage.6": "Zoom blur",
+  "vfxsample.impact.stage.7": "Vignette",
+  "vfxsample.impact.stage.8": "Afterimage",
+  "vfxsample.impact.stage.9": "Grain",
+  "vfxsample.impact.stage.10": "Shake",
+  "vfxsample.impact.stage.11": "Combined"
 }

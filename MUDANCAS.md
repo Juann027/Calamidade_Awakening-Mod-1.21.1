@@ -1,3 +1,10 @@
+# 0.16.3 - Impact & Distortion (experimental)
+
+- Restores the RimuLib final screen compositor, isolated history, explicit bloom-only activation and existing accessibility behavior; selective trail emission remains separate.
+- Adds Effects.impactFrames, Effects.distortions, configurable ImpactFrame, Distortion, ScreenRegion and equivalent additive client post submissions.
+- One optional native pass with bounded, HERO-first admission and depth-aware world regions. New F7 counters.
+- VFX Sample 1.16.0 adds the Impact & Distortion Laboratory and stress/stop commands. No new network channel. See [IMPACT-0.16.3.md](docs/IMPACT-0.16.3.md) for signatures, verification and limitations.
+
 # Mudanças
 
 **Status (English): last published release 0.14.0 (v0.14.0); 0.16.2 experimental (Sky Engine visual refinement, see the first entry) on top of 0.16.1 experimental (emissive rendering hotfix part A, celestial overrides part B) on top of 0.16.0 experimental (Combat VFX phase 1, trails) and the unpublished 0.15.0 stabilization, see the first entries. Estado: 0.15.0 experimental (Light Engine) no branch `claude/great-pascal-pq0xtj`, não publicada; 0.14.0 candidata ao release, não publicada (seção abaixo). Último release publicado: 0.13.0 (release v0.13.0, tag no commit `2c90f60`). Release anterior: 0.12.0 compilada (motor; vfx-sample 1.9.0), coberta pelos testes de build (`checkBudget` com `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck`; 173 casos GLSL), pela prévia fora do jogo (`node scripts/previa_passes.cjs ceu`) e pelos testes em jogo `./gradlew testeJogo` (eventos globais e céu por dimensão no servidor dedicado, com reinício) e `xvfb-run ./gradlew testeCeu` (cliente). Pendentes: GPU física, dois jogadores em dimensões diferentes vendo o mesmo eclipse.** Veja docs/VALIDACAO.md e o roteiro em docs/TESTE-REAL.md (parte 10).

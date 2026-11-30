@@ -27,6 +27,7 @@ CHAPTERS = [
     ("TRAILS-0.16.md", "Trails & Ribbons (0.16.0, experimental)"),
     ("EMISSION-0.16.1.md", "Emission: shared emissive composition (0.16.1, experimental)"),
     ("CELESTIAL-0.16.1.md", "Celestial: independent sun and moon overrides (0.16.1, experimental)"),
+    ("IMPACT-0.16.3.md", "Impact & Distortion (0.16.3, experimental)"),
     ("PRIORIDADE-0.9.md", "Prioridade protagonista e orçamento por quadro"),
     ("INTEGRACAO-0.10.md", "Integração com outros mods: orientação, fontes, limites e gatilhos"),
     ("TERRENO-0.11.md", "Terrain API: destruição, crateras e objetos que viram blocos reais"),

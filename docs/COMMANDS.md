@@ -1,4 +1,8 @@
-# Command reference (0.15.0, VFX Sample 1.14.2)
+# Command reference (0.16.3 Experimental, VFX Sample 1.16.0)
+
+## Impact & Distortion Laboratory (VFX Sample 1.16.0)
+
+ /vfxsample impact compositor|anime|neon|shockwave|heat|vortex|hero; /vfxsample impact stress <1..8>; /vfxsample impact stop. See [IMPACT-0.16.3.md](IMPACT-0.16.3.md) for practical setup and expected visuals.
 
 English is the canonical language of every command. All commands need permission level 2 (operator), except
 `/calamidade_client`, which runs on the client.

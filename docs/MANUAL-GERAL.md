@@ -1,4 +1,4 @@
-# Manual geral do Calamidade_Awakening 0.16.1
+# Manual geral do Calamidade_Awakening 0.16.3
 
 Minecraft Java 1.21.1 · NeoForge 21.1.267 · Java 21 · RimuLib 1.3.0
 
@@ -35,16 +35,17 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · Java 21 · RimuLib 1.3.0
 12. [Trails & Ribbons (0.16.0, experimental)](#cap12)
 13. [Emission: shared emissive composition (0.16.1, experimental)](#cap13)
 14. [Celestial: independent sun and moon overrides (0.16.1, experimental)](#cap14)
-15. [Prioridade protagonista e orçamento por quadro](#cap15)
-16. [Integração com outros mods: orientação, fontes, limites e gatilhos](#cap16)
-17. [Terrain API: destruição, crateras e objetos que viram blocos reais](#cap17)
-18. [Céu fantástico, eventos globais e céu por dimensão](#cap18)
-19. [Chefes: Boss API, BossBar e Rig Anchors](#cap19)
-20. [Arquitetura do motor](#cap20)
-21. [Criar habilidades dentro do motor](#cap21)
-22. [Testes em GPU real e multiplayer](#cap22)
-23. [Validação, medições e limites](#cap23)
-24. [Histórico e evolução prevista](#cap24)
+15. [Impact & Distortion (0.16.3, experimental)](#cap15)
+16. [Prioridade protagonista e orçamento por quadro](#cap16)
+17. [Integração com outros mods: orientação, fontes, limites e gatilhos](#cap17)
+18. [Terrain API: destruição, crateras e objetos que viram blocos reais](#cap18)
+19. [Céu fantástico, eventos globais e céu por dimensão](#cap19)
+20. [Chefes: Boss API, BossBar e Rig Anchors](#cap20)
+21. [Arquitetura do motor](#cap21)
+22. [Criar habilidades dentro do motor](#cap22)
+23. [Testes em GPU real e multiplayer](#cap23)
+24. [Validação, medições e limites](#cap24)
+25. [Histórico e evolução prevista](#cap25)
 
 Leitura complementar, fora do manual: [estudo técnico da integração da SA Series](ESTUDO-SA-SERIES.md).
 
@@ -2804,6 +2805,9 @@ WebGL (real shaders, synthetic scene, larger and sharper): [trail styles](emissi
 
 ## 14. Celestial: independent sun and moon overrides (0.16.1, experimental)
 
+> 0.16.2 refines this API (smooth filtering by default, `surface`, `order`, `SkySilhouette.DISC`): see
+> [SKY-0.16.2.md](SKY-0.16.2.md).
+
 Engine **0.16.1 Experimental**, hotfix part B; VFX Sample **1.15.2**. Branch `claude/elegant-davinci-pe8a54`.
 
 The `Celestial` API lets an addon keep, hide or replace the vanilla sun and moon **independently**, at the stage where
@@ -3112,7 +3116,8 @@ public static final SkyProfile.State CELESTIAL = SkyProfile.State.builder()
 
 - Shaderpacks (Iris/Oculus) are not validated; a pack that owns the sky program may change how a replacement looks.
 - Sky renderers of other mods that override `renderSky` own the sky: no replacement there (by design).
-- Stars are drawn after the moon (vanilla order), so they also show over an `ALPHA` (opaque) moon.
+- Stars are drawn after the moon (vanilla order), so they also show over an `ALPHA` (opaque) moon. **Fixed in 0.16.2**: a
+  replacement with a surface (ALPHA included) is drawn among the sky objects and hides them; see [SKY-0.16.2.md](SKY-0.16.2.md).
 - The Nether and the End have no vanilla celestial stage: overrides do nothing there; use `SkyImage` or `Sky.body()`.
 - A layer anchored on a body follows the replacement only while one replacement holds at least half of the body; in
   a 50/50 crossfade between two custom orbits it jumps to the stronger one.
@@ -3121,7 +3126,98 @@ public static final SkyProfile.State CELESTIAL = SkyProfile.State.builder()
 
 <a id="cap15"></a>
 
-## 15. Prioridade protagonista e orçamento por quadro
+## 15. Impact & Distortion (0.16.3, experimental)
+
+Engine 0.16.3, VFX Sample 1.16.0, Java 21, Minecraft 1.21.1, NeoForge 21.1.267, pinned RimuLib 1.3.0. Baseline: experimental branch claude/elegant-davinci-pe8a54 at 0bf6e9757246a43e0eb7998e33f680a6317c938e (0.16.2 hotfix B).
+
+### Compositor repair
+
+Inspection of the pinned RimuLib bytecode (javap -p -c) establishes that ShaderProgram.qualify falls back to the RimuLib namespace and PostFxRenderer creates its final program from the stage namespace. Calamidade previously supplied no composite.fsh; the RimuLib fallback samples only DiffuseSampler. ScreenFx.idle also omits bloom. The renderer already supplies Bloom, Grade, Flash, Vignette, Shake, Aberration, Desaturate and ZoomBlur. The original Calamidade compositor restores these requests, with bloom-only stage activation and an opt-in separate history pass using RimuLib's keep/kept resources for afterimage.
+
+Existing Effects.Impact and AddonLayers.Post requests keep their signatures and ranges. Bloom from explicit screen requests is intentional; normal trail emission remains selective, and an ordinary beam or trail does not automatically request an additional global bloom. Camera shake is implemented as screen displacement in the compositor; use FilmApi for actual camera poses.
+
+Composition order: sky and celestial lens, existing world/emission geometry and scene passes, addon passes, atmosphere, shared native screen pass (warp then grades), optional history, RimuLib final composite. The final composite combines global bloom and legacy grade, flash, motion and vignette. The native pass has no per-effect render target. The existing custom shader hook remains usable.
+
+### Native API
+
+All public types below are in dev.calamidade_awakening.api.v1. See the generated [API reference](ai/API-REFERENCIA.md) for exact signatures. Register after Effects.register and, if used, Effects.timeline. No new network packet is required. The effect definitions must match on participating clients.
+
+- Effects.impactFrames(ResourceLocation, ImpactFrame...)
+- Effects.distortions(ResourceLocation, Distortion...)
+- AddonLayers.Post.impact(ImpactFrame, float) and distortion(Distortion, float) accept per-frame multipliers in [0,1]. Register callback via AddonLayers.post(id, callback). Reuse immutable styles.
+
+#### Impact
+
+ImpactFrame.builder() configures independent palette(int... colors) (2–4 ARGB colors darkest to brightest), paletteMix(float), threshold(float luminance, float softness), posterize(int levels) (0 or 2–16), invert(float), contour(float), halftone(float), streaks(float), exposure(float stops), contrast(float), flash(int ARGB,float), intensity(float), region(ScreenRegion), phase(String), track(String), timing(int tick,int duration), build(). Timing is a linear falling pulse, and phases and tracks multiply its intensity. Use adjacent keyframes and distinct styles for abrupt cuts, color animation or a sequence. Most weights are 0–1; exposure is -4..4 stops, contrast 0..2 and threshold softness 0..0.5.
+
+For a registered effect with an instance duration of at least 45 ticks:
+
+```java
+Effects.impactFrames(id, ImpactFrame.builder()
+    .palette(0xff090c23, 0xff52cbff, 0xffffffff)
+    .threshold(.46f, .025f).posterize(4).contour(.85f)
+    .halftone(.5f).streaks(.7f).contrast(.9f)
+    .timing(40, 5).build());
+```
+
+For local grades use region(ScreenRegion.screen(.5f,.5f,.3f,.25f)) or a world region. Screen UV origin is bottom left; radius is measured in screen heights. World size is in blocks.
+
+#### Distortion
+
+Distortion.builder(Distortion.Mode, ScreenRegion) accepts modes SHOCKWAVE, HEAT, RADIAL, RIPPLE, VORTEX, DIRECTIONAL, GRAVITY, CHROMATIC. Controls: strength(float -1..1), falloff(float .1..8), direction(float degrees), frequency(float 0..64), speed(float -32..32 cycles/second), phase(float turns), noise(float 0..1), chromatic(float 0..1), track(Distortion.Param,String), weightPhase(String), build(). Track parameters STRENGTH, RADIUS, FALLOFF, DIRECTION, FREQUENCY, SPEED, PHASE, NOISE, CHROMATIC are sampled every frame. Region factories are fullscreen(), screen(float x,float y,float radius,float softness), sphere(Point,float radius,float softness), shell(Point,float radius,float thickness), segment(Point from,Point to,float radius,float softness). World radius .01..512 blocks; screen radius .001..2; softness fractional .001..1. Points use the existing position, orientation and entity/weapon/beam anchor conventions.
+
+```java
+// Timeline has a named "front" phase and a "radius" track.
+Effects.distortions(id, Distortion.builder(Distortion.Mode.SHOCKWAVE,
+    ScreenRegion.shell(Point.center(0, 1, 0), 1, .22f))
+    .strength(.85f).falloff(1.2f).chromatic(.4f)
+    .track(Distortion.Param.RADIUS, "radius").weightPhase("front").build(),
+    Distortion.builder(Distortion.Mode.HEAT,
+        ScreenRegion.segment(Point.anchor(0, 0, 0), Point.anchorEye(0, 2, 0), 1.5f, .35f))
+    .strength(.28f).frequency(5).speed(1.8f).noise(.6f).build());
+```
+
+Combine with Effects.beams, Effects.lights, Effects.trails, Effects.atmosphere and Beam/Trail/Light Emission. The compiled ImpactLab illustrates an entire HERO sequence including FilmApi, with no custom GLSL at the addon level. Existing celestial lenses and Material.LENS use their original paths.
+
+### Budget, safety and limitations
+
+The frame admits 4/8/12 distortions and 2/3/4 impact grades at LOW/BALANCED/HIGH (AUTO resolves to the existing quality profile). HERO first, then approximate coverage times strength; stronger grades apply last. Candidate lists are bounded; off-camera world volumes are conservatively rejected. Distortion displacement is bounded, sampling is fixed, and optional noise/detail is reduced on lower quality. The data texture and one pass are shared, and no pass is queued with zero active entries. Screen-only requests skip world depth reconstruction. Existing Light, Beam, Trail and Sky budgets are untouched.
+
+Screen intensity scales requests. Motion-off disables warping, history, blur, chromatic motion and shake and suppresses native animated streaks. Hide Lightning Flashes disables the explicit native colored flash, attenuates impact grading, and preserves the existing legacy flash policy. Cancellation removes requests at the next accepted frame; history invalidates on inactivity, world/size changes or camera teleport. Reload and logout release the native data texture.
+
+World regions use camera-relative ray/sphere and ray/capsule intersection, scene depth and a displaced-depth foreground guard. Depth is opaque scene depth: transparent blocks, particles and translucent overlays may blend incorrectly or lack representative depth. No material-level refraction or per-transparent-surface order is supplied. Shaderpacks may change depth, color or stage timing; their compatibility requires direct validation. Contour is screen-space luminance emphasis. Film grain and history are artistic screen effects.
+
+### In-game laboratory
+
+Install matching experimental engine and sample alongside RimuLib 1.3.0. Open a creative test world, preferably with a textured wall, terrain and an unobstructed view. F7 exposes admission counts; use the existing bench collector for comparable frame-time captures.
+
+| Command | What to inspect |
+|---|---|
+| /vfxsample impact compositor | 12 labeled two-second intervals: baseline, bloom, flash, desaturation, contrast, aberration, zoom blur, vignette, afterimage (walk), grain, shake and combined. |
+| /vfxsample impact anime | Abrupt high-contrast palettes, contours, halftone and speed lines. |
+| /vfxsample impact neon | Color palette pulse, emission and world light. |
+| /vfxsample impact shockwave | Expanding shell; position a wall between camera and effect to check occlusion. |
+| /vfxsample impact heat | Animated moving segment; walk around and test in third person. |
+| /vfxsample impact vortex | Overlaid gravity and swirl. |
+| /vfxsample impact hero | Charge, luminous descending beam, surface light, trails, warp, camera and timed impact cuts. |
+| /vfxsample impact stress 8 | Eight overlapping shockwaves; compare F7 and frame times against idle. |
+| /vfxsample impact stop | Cancel the current laboratory instances. |
+
+Repeat the hero and stress tests with LOW, BALANCED and AUTO; switch screen intensity to zero and disable motion/flash to verify settings. Check an opaque obstruction, moving anchors, overlap and stop. Resolve all visual acceptance issues before promoting the experimental build.
+
+### Validation record
+
+The original Rimu fallback and new shaders are exercised by ImpactShaderCheck in a hidden OpenGL 640×360 context using deterministic color and depth textures. ImpactDistortionCheck tests bounds, timeline weights and immutability. Run the focused tasks with Java 21 (checkBudget and testImpactShaders; the latter requires an OpenGL context and LWJGL native libraries). The manual javac build uses the cached pinned NeoForge merged artifact and RimuLib dependencies because the Gradle daemon could not open its local loopback connection in this environment. Minecraft client integration, shaderpacks, in-game visual approval, cancellation under a running server, and end-to-end frame timings remain to be verified in game.
+
+#### Measured synthetic cost
+
+RTX 4060, 640×360 hidden desktop OpenGL context, wall time per draw including synchronization (not a Minecraft frame benchmark). The same deterministic input and harness measured the fallback copy at 0.244 ms, inactive compositor at 0.122 ms, two native impact grades at 0.313 ms and eight overlapping native distortions at 0.347 ms. The small differences between copy and inactive composite are within measurement noise; no in-game FPS improvement is inferred.
+
+All 19 probes passed, including original fallback behavior, inactive identity, repaired requests, history, moving region, sphere and segment foreground rejection, overlapping palettes and eight overlapping distortions. The compiled ImpactLab common registration succeeded. API compatibility against the exact preceding 0.16.2 JAR passed (193 classes and 2,449 members retained); generated API reference succeeded.
+
+<a id="cap16"></a>
+
+## 16. Prioridade protagonista e orçamento por quadro
 
 Num servidor cheio, dezenas de efeitos disputam a mesma tela. O motor sempre limitou quanto desenha por quadro, e isso protege o FPS. Mas o limite não sabia qual efeito era o principal da cena: o golpe final de um chefe podia perder o lugar para seis faíscas mais perto da câmera. A 0.9 deixa o addon dizer **"este efeito é o protagonista"**.
 
@@ -3209,9 +3305,9 @@ O F7 ganha a linha **"Protagonistas (HERO): N desenhadas · X/Y passes"**: quant
 
 Coberto por testes puros no `checkBudget` (`PriorityCheck`: HERO nunca cortado, teto de 2, orçamento separado e seleção NORMAL idêntica à da 0.8 quando não há HERO; `BeamCheck`: pagamento dos passes compartilhados).
 
-<a id="cap16"></a>
+<a id="cap17"></a>
 
-## 16. Integração com outros mods: orientação, fontes, limites e gatilhos
+## 17. Integração com outros mods: orientação, fontes, limites e gatilhos
 
 A 0.10.0 prepara o Calamidade para ser usado por outros mods: o **RespectCraft** (Finisher Engine: finalizações entre dois participantes, com rigs GeckoLib, câmera própria e eventos por tick como `EVENT_HIT` de força 1 a 3 e `EVENT_FALL`), itens, blocos e ataques de mobs. Quatro peças novas, todas na API pública `dev.calamidade_awakening.api.v1`:
 
@@ -3478,9 +3574,9 @@ Orientação não custa nada a mais por quadro: é uma rotação por ponto no cl
 - `./gradlew build`: `OrientationCheck` (eixos, igual a `Vec3.directionFromRotation`, ortonormal, ida e volta, `Placement`, `Context`), `StageEventCheck` (o pacote `event_v2` leva orientação e fonte), `SourceCheck` (fontes, admissão, simulação aleatória, recarga), `TriggerCheck` (modos de bloco e validação dos gatilhos).
 - No jogo: receitas 14 a 17, F7 ("Fontes"), `/calamidade status`. Roteiro completo em [TESTE-REAL.md](TESTE-REAL.md), parte 5.
 
-<a id="cap17"></a>
+<a id="cap18"></a>
 
-## 17. Terrain API: destruição, crateras e objetos que viram blocos reais
+## 18. Terrain API: destruição, crateras e objetos que viram blocos reais
 
 Até a 0.10, o motor era cosmético: um meteoro do Calamidade caía, explodia em luz e deixava o chão intacto. Para cavar uma cratera, um addon teria de chamar `level.setBlock` milhares de vezes num cue (caro e sem desfazer) ou acender TNT (ainda mais caro: raios, drops, física, entidades e luz bloco a bloco, e nenhuma forma controlada). A 0.11 traz a **Terrain API**: o efeito declara uma escavação, uma borda queimada e o que fica no lugar, e o motor troca os blocos em massa, direto nas seções dos chunks, **dentro do impact frame**, como um `/fill` com ar, enquanto o clarão esconde o instante em que os blocos somem e as seções são reenviadas. Depois, um calor desenhado pelo cliente cobre a área por alguns segundos e esfria.
 
@@ -4118,9 +4214,9 @@ Dentro da área escrita nada é atualizado: tudo ali foi escrito pela edição, 
 
 Casos de uso, não configurações obrigatórias ([o papel de cada uma](#o-papel-das-receitas-18-a-21)): [18 — raio que abre uma trincheira](ai/receitas/18-raio-trincheira.md), [19 — meteoro que vira bloco real](ai/receitas/19-meteoro.md), [20 — cratera simples](ai/receitas/20-cratera-simples.md), [21 — torre que cai e fica](ai/receitas/21-torre-caindo.md). Testes: `TerrainCheck` no `checkBudget` (volumes, determinismo pela seed, vedação da casca, orientação da trincheira, ordem estável dos lotes, paleta, preenchimento, estrutura girada, registro) e os casos 63 a 74 de TESTE-REAL.md.
 
-<a id="cap18"></a>
+<a id="cap19"></a>
 
-## 18. Céu fantástico, eventos globais e céu por dimensão
+## 19. Céu fantástico, eventos globais e céu por dimensão
 
 Até a 0.11, o céu de um efeito era o gradiente da Atmosphere: cor, névoa, estrelas. Um buraco negro, um portal ou um eclipse exigiam um shader próprio de tela inteira, que gastava uma vaga do orçamento de addons, só valia para quem estava no alcance da instância e não sabia esconder o sol do jogo. A 0.12 traz três peças:
 
@@ -4266,9 +4362,9 @@ Sem o passo 3, `vanillaSun(false)` e `vanillaMoon(false)` funcionam em qualquer 
 - No Nether, o teto esconde o céu: um eclipse global aparece acima dele e, debaixo, só o escurecimento.
 - Coberto por `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck` no `checkBudget`, 34 casos no `testar_glsl.cjs`, a prévia (`node scripts/previa_passes.cjs ceu`) e os testes em jogo `testeJogo` (eventos e perfis no servidor dedicado, com reinício) e `testeCeu` (cliente). Roteiro manual: TESTE-REAL.md, parte 10.
 
-<a id="cap19"></a>
+<a id="cap20"></a>
 
-## 19. Chefes: Boss API, BossBar e Rig Anchors
+## 20. Chefes: Boss API, BossBar e Rig Anchors
 
 > **0.15 (experimental):** instâncias sustentadas com fonte `EffectSource.boss` pertencem ao controlador e são soltas quando ele acaba, mesmo sem handle; diagnóstico com `/calamidade fx list`. Veja [LUZ-0.15.md, Ciclo de vida](LUZ-0.15.md#ciclo-de-vida-fonte-âncora-e-dono-015).
 
@@ -4653,9 +4749,9 @@ providers (`api.v1.client`, nunca carregadas no servidor dedicado). Servidor e c
 | Chefe que troca de dimensão (portal, `tp` entre dimensões) | revisão estática (NeoForge 21.1.267): o estado vai com a entidade (`restoreFrom` copia o attachment); a cópia antiga sai com `CHANGED_DIMENSION`; ao entrar a nova, o controlador antigo é encerrado (sustain, evento de fase e sequência soltos, barra removida para quem via) e um novo é retomado na nova dimensão, só para jogadores dela. Sequência em andamento termina na chegada. Handle antigo deixa de valer. **Sem teste automatizado** (roteiro manual: TESTE-REAL.md, caso 109) |
 | Jogador que troca de dimensão ou renasce | a barra é revista a cada 10 ticks: no outro mundo ela pode continuar visível (e receber atualização de progresso) por até 0,5 s antes de sumir; ao renascer perto, pode faltar por até 0,5 s. Limitação conhecida, não bloqueante |
 
-<a id="cap20"></a>
+<a id="cap21"></a>
 
-## 20. Arquitetura do motor
+## 21. Arquitetura do motor
 
 ```mermaid
 flowchart TD
@@ -4755,9 +4851,9 @@ O Atlas interpola coordenadas locais na abertura e usa a mesma função de posi�
 
 PerfOverlay (tecla F7) mostra o renderizador OpenGL, FPS, mediana e percentil 95 dos últimos 240 quadros, perfil de qualidade, sequências residentes, efeitos e volumes desenhados, vértices emitidos e passes de pós-processamento. Os renderizadores escrevem os contadores durante o quadro e o painel publica os valores no início do quadro seguinte, então ele sempre mostra o último quadro completo. `/calamidade_client record <segundos>` grava os mesmos dados por quadro em `calamidade_bench/frames-*.csv` na pasta do jogo. No servidor, `/calamidade bench <n> [efeito]` cria uma carga reproduzível e `/calamidade status` informa as instâncias ativas. O roteiro de uso está em [TESTE-REAL.md](TESTE-REAL.md).
 
-<a id="cap21"></a>
+<a id="cap22"></a>
 
-## 21. Criar habilidades dentro do motor
+## 22. Criar habilidades dentro do motor
 
 Para publicar uma habilidade em um JAR separado, use o [tutorial de criação de addons 0.4](ADDONS-0.4.md).
 
@@ -4836,9 +4932,9 @@ Para consumidores da 0.3.x, comece pelo [guia da API pública](API-0.3.md) e pel
 
 Ao documentar uma nova camada, inclua o registro completo, o evento que a inicia, as unidades e os limites dos parâmetros, o comportamento para observadores e um comando para reproduzir o resultado. Para eventos luminosos, descreva também o resultado com a redução de clarões ligada. Faça o exemplo compilar contra o JAR que será distribuído.
 
-<a id="cap22"></a>
+<a id="cap23"></a>
 
-## 22. Testes em GPU real e multiplayer
+## 23. Testes em GPU real e multiplayer
 
 Até a 0.4.0, toda a validação gráfica usou Mesa llvmpipe (renderização por software) com servidor integrado. Este roteiro cobre o que faltava: desempenho em placa de vídeo física e sincronização entre dois clientes. Ele usa as ferramentas da 0.5.0 e leva cerca de 40 minutos.
 
@@ -5247,9 +5343,89 @@ Native trails (Combat VFX phase 1). Full chapter and the reasoning behind each s
 6. Record per run: p50/p95 frame time, F7 trail CPU ms, segments, draw calls, simplified/rejected, and whether any
    trail flickered, popped or changed reach between profiles (expected: LOW simpler, never empty; no oscillation).
 
-<a id="cap23"></a>
+<a id="cap24"></a>
 
-## 23. Validação, medições e limites
+## 24. Validação, medições e limites
+
+### 0.16.2 hotfix B — celestial motion and anchoring (English)
+
+Branch `claude/elegant-davinci-pe8a54` (from `e143887`). Environment: the Calamidade Cloud container, Java 21, Mesa
+llvmpipe under Xvfb, 1280 × 720. Chapter: [SKY-0.16.2.md](SKY-0.16.2.md), section 9.
+
+**Executed in this session (final state of the code)**
+
+| Check | Result |
+|---|---|
+| `./gradlew build dist` (checkBudget with the new `SkyMotionCheck`, checkApiDocs, checkApiCompat, checkRecipes after `syncRecipes`, checkModVersion) | green |
+| `./gradlew -p examples/vfx-sample build` (VFX Sample 1.15.4) | green |
+| `xvfb-run -a ./gradlew testCelestial` | **60 / 60** (56 of 0.16.2 plus the orbit and profile-orbit checks) |
+| `xvfb-run -a ./gradlew testStars` / `testImages` (SkyObjectsFrame and SkySprites changed on the motion path) | **20 / 20** / **25 / 25** |
+
+**SkyMotionCheck (pure) proves:** the orbit point equals the celestial custom-orbit formula (and `CelestialMath.onOrbit`
+now returns it); `orbit(24000)` is the vanilla sun path; period, speed, phase, retrograde and node; orthonormal
+right-handed frames; "right" is the direction of travel; relative offsets keep their angle; satellites stay on their
+ellipse, with the upper half behind for a positive inclination; a ringed planet's follower reuses the planet's frame
+object (one calculation); a field follows the moon's resolved direction; visibility and rotation inheritance; same-group
+lookup first; missing parents, cycles (two-node and self) and chains past `MAX_DEPTH` fall back, identically for six
+shuffled visiting orders; builders keep the legacy behavior without a motion.
+
+**testCelestial orbit scenario proves:** 8 sky objects resolved by the hierarchy with 0 fallbacks; the ringed giant is
+drawn exactly where `SkyMotionMath` puts it (center pixel differs from the sky beside it) at two moments 300 ticks apart
+(the giant moved 30.0 degrees at 20×: render and math in step); the profile state `orbits` of the test dimension draws
+its planet where the world-clock orbit math says. Captures: `celestial_orbits_giant_0/1` (rings attached, moonlet,
+orbit path), `celestial_orbits_moon_constellation_night`, `celestial_orbits_wide`, `celestial_orbits_profile`.
+
+**Found and fixed during the phase:** the test world's day cycle is frozen, so the first run proved position but not
+motion (0 degrees between shots); the scenario now advances `/time` between them. The constellation's stars were too
+faint next to its lines (demo magnitudes raised).
+
+**Not executed:** `testGame` (no server, network or common-registration change), `testSky`, `testBackdrop`, `testLight`,
+`testBoss`; no physical-GPU capture.
+
+### 0.16.2 Sky Engine visual refinement (English)
+
+Branch `claude/elegant-davinci-pe8a54` (from `508f068`). Environment: the Calamidade Cloud container, Java 21, Mesa
+llvmpipe under Xvfb, 1280 × 720 (software rendering: correctness and appearance, never GPU performance). Chapter:
+[SKY-0.16.2.md](SKY-0.16.2.md).
+
+**Executed in this session (final state of the code)**
+
+| Check | Result |
+|---|---|
+| `./gradlew build dist` (checkBudget with `CelestialCheck` extended to the new API, checkShaders, checkApiDocs, checkApiCompat, checkModVersion, checkFrustum) | green |
+| `./gradlew -p examples/vfx-sample build` (VFX Sample 1.15.3 against `dist/calamidade_awakening-0.16.2.jar`) | green |
+| `node scripts/objetos_composicao.cjs` (checkObjectComposition; sprite and nebula shaders changed) | **43 / 43** after the harness learned the 0.16.2 sprite rows (it first failed 10 image probes with 8-texel rows: missing body texels meant surface 0, a harness gap, not an engine bug) |
+| `node scripts/referencia_ceu.cjs` (checkSkyReference) | **47 / 47** scenes identical to the references |
+| `xvfb-run -a ./gradlew testGame` | **82 / 82** after the harness fix below (it could not start before: see below) |
+| `xvfb-run -a ./gradlew testCelestial` | **56 / 56** (52 of 0.16.1 plus the garden and luminosity scenario) |
+| `xvfb-run -a ./gradlew testStars` / `testImages` (SkyObjectsFrame and the sprite path changed) | **20 / 20** / **25 / 25** |
+
+**Failures found and fixed during the phase**
+
+- *testGame did not start (pre-existing since 0.16.1 part B):* `CalamidadeTeste` called `CelestialScript.registerCommon()`
+  on the dedicated server, and loading `CelestialScript` pulled a client class ("invalid dist DEDICATED_SERVER"). The
+  common effects moved to `CelestialCommon`; reproduced at the base commit before the fix.
+- *Client crash in the first testCelestial run:* `Uniform.set(2, 3, 1, x)` with int arguments chose the integer
+  overload of a float uniform (NPE on `intValues`). Fixed with float literals (all new `set` calls checked).
+- *A rim filled the whole disc:* Emission's halo is full under the core width, so `coreWidth(.9f)` lit the entire body
+  cyan (visible in the captures). Round bodies now read `Emission.across` as a radial profile; image `brightness` scales
+  only the body's own light.
+- *A flawed probe:* the first star-occlusion probe compared "sparkle" inside the bodies and was fooled by crater
+  detail (FAIL 33 vs 1). Replaced by a two-frame probe over twinkling stars with a negative control on open sky:
+  solid body 0/255 change, open sky 11/255.
+
+**testCelestial — garden scenario, what is proven**
+
+- Solid replacements (the garden's square sun and moon, `surface(1)`) are drawn among the sky objects: the `ordered`
+  counter increments, the stage does not draw them.
+- A solid image hides the dense, twinkling star field behind it (no change between frames) while the probe sees the
+  stars twinkle on open sky; the additive body of the comparison lets them through (capture).
+- Captures for the artistic record: `celestial_garden_giant`, `_dark_world`, `_wide_east`, `_wide_west`, `_moon`,
+  `_sun_day`, `celestial_luminosity` (run/test-celestial/screenshots).
+
+**Not executed / reused:** `testSky`, `testBackdrop`, `testLight`, `testBoss`, `testTrailsGame` were not run (the phase
+did not change the code they exercise beyond an added BackdropFrame query used only by ordered bodies); their last
+results are those of 0.16.1. No physical-GPU capture or shaderpack validation (ROADMAP).
 
 ### 0.16.1 Celestial — independent sun and moon overrides, hotfix part B (English)
 
@@ -6990,9 +7166,13 @@ As outras quatro habilidades foram acionadas pelas teclas padrão U, I, V e Y. F
 
 O cliente usou Mesa llvmpipe com OpenGL 4.5. O teste cobriu um jogador em servidor integrado. Continuam pendentes multiplayer com dois clientes e medições de desempenho em GPU física.
 
-<a id="cap24"></a>
+<a id="cap25"></a>
 
-## 24. Histórico e evolução prevista
+## 25. Histórico e evolução prevista
+
+### Current experimental priority
+
+**0.16.3 Impact & Distortion / VFX Sample 1.16.0.** Reach Shooting Star-class expressive capability through additive native APIs, coherent composition and opt-in costs. Repair existing screen effects first, then expose configurable impact grades and depth-aware distortion. See [IMPACT-0.16.3.md](IMPACT-0.16.3.md). Physical in-game artistic acceptance and performance capture remain pending. Subsequent work should prioritize reusable advanced beams, materials and particles according to visual capability gaps, with selective quality scaling and backwards compatibility. The existing 0.16.2 celestial motion hotfix remains part of this branch.
 
 ### Published versions
 
@@ -7128,6 +7308,8 @@ The tools from 0.5.0 exist to close these items. The procedure is in TESTE-REAL.
 - Triggers and per-source limits with two players on a dedicated server (TESTE-REAL.md, part 5) and RespectCraft running the Finisher Engine with Calamidade effects.
 - Terrain API with real protection mods (FTB Chunks, Open Parties and Claims, GriefDefender), with real players in spawn protection and adventure mode, Distant Horizons LOD on a server without DH and the cost of the rebuild on a physical GPU (TESTE-REAL.md, parts 6 and 7).
 - **0.16.1 Emission (hotfix part A):** physical GPU cost of emissive trails and the selective bloom (llvmpipe shows ~4.5× the frame time of plain trails for 64 blooming trails), final artistic approval of the Emission Laboratory, an optional scissor of the bloom composite to the glowing region; part B (celestial body removal and replacement) is implemented, see below.
+- **0.16.2 hotfix B motion:** sky layers (`Sky.*`) and celestial replacements as motion children; physical-GPU capture of the orbit demo.
+- **0.16.2 Sky refinement:** artistic approval of the Celestial Garden on a physical GPU; shaderpack validation of ordered replacements and image emission.
 - **0.16.1 Celestial (hotfix part B):** validation with an Iris/Oculus shaderpack and with third-party sky mods; physical GPU captures of the Celestial Laboratory; artistic approval of the demonstration textures.
 - **0.16.0 Trail & Ribbon API:** physical GPU benchmark of the trail budgets (procedure in [TRAILS-0.16.md](TRAILS-0.16.md#physical-gpu-procedure-rtx-4060)); trails with Sodium/Iris and Fabulous graphics; two clients watching the same weapon trail on a dedicated server.
 - **0.15.0 Light Engine:** formal benchmarks of the phase 5 budgets (LOW 32/24, BALANCED 80/60, HIGH 176/132, ULTRA 192/192) on physical GPUs, including integrated graphics. Manual testing on an RTX 4060 was satisfactory; no formal numbers were submitted.
@@ -7189,8 +7371,7 @@ template. Each phase reuses the previous ones' infrastructure instead of adding 
    part B, the **Celestial** overrides of the vanilla sun and moon at their own draw ([CELESTIAL-0.16.1.md](CELESTIAL-0.16.1.md),
    Celestial Laboratory in vfx-sample 1.15.2). Not a Combat VFX phase.
 2. **Decal & Surface FX API** — planned, not started (scorch marks, frost, slash marks projected on blocks).
-3. **Impact & Distortion API** — planned, not started (impact frames beyond `Effects.Impact`, screen and world
-   distortion).
+3. **Impact & Distortion API - 0.16.3 experimental, implemented** (completed ahead of decals). Original compositor, additive ImpactFrame, Distortion and ScreenRegion; shared bounded post pass; lab and limitations in [IMPACT-0.16.3.md](IMPACT-0.16.3.md).
 4. **Particle Engine** — planned, not started.
 5. **Advanced Beam API** — planned, not started (textured and segmented beams, possibly the material hook deferred
    from phase 1).

@@ -342,6 +342,22 @@ public final class Effects {
     }
 
     /**
+     * Registers 1..8 native impact styles for an external effect (0.16.3). Register the definition and Timeline first.
+     * Styles use the local instance clock and are composited in one shared pass. Cosmetic; no new network packet.
+     */
+    public static void impactFrames(ResourceLocation id, ImpactFrame... styles) {
+        VisualKind.setImpactFrames(Objects.requireNonNull(id), List.of(Objects.requireNonNull(styles)));
+    }
+
+    /**
+     * Registers 1..8 spatial distortions (0.16.3). Register the definition and Timeline first. World regions resolve
+     * their Point anchors client-side and respect opaque scene depth; screen regions work in normalized UV.
+     */
+    public static void distortions(ResourceLocation id, Distortion... distortions) {
+        VisualKind.setDistortions(Objects.requireNonNull(id), List.of(Objects.requireNonNull(distortions)));
+    }
+
+    /**
      * Attaches 1..{@value Light#MAX_PER_EFFECT} visual {@link Light lights} to a registered external effect (0.9.0).
      * Call once per effect during mod construction (common side), after {@link #register}, after {@link #timeline}
      * when a light reads tracks or a phase, and after {@link #beams} when a light follows a beam

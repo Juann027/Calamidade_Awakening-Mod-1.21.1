@@ -58,7 +58,7 @@ public final class ClientHooks {
     /** Overrides of the vanilla sun and moon (0.16.1), applied at the vanilla celestial draws. */
     private static final CelestialFrame CELESTIAL = new CelestialFrame(SCENE, WORLD, PROFILES);
     private static final RimuStageBackend BACKEND = new RimuStageBackend(COORDINATOR, FILMS, ATMOSPHERE, BEAMS, LIGHTS,
-        TERRAIN_FRAME, SKY);
+        TERRAIN_FRAME, SKY, SCENE);
     private static final MeshRenderer GEOMETRY = new MeshRenderer();
     /** Native trails and ribbons (0.16.0): own lane, batched world geometry after the meshes. */
     private static final TrailFrame TRAILS = new TrailFrame(SCENE);
@@ -201,6 +201,7 @@ public final class ClientHooks {
                 Minecraft.getInstance().execute(() -> LIGHTS.cookies().clear());
                 // 0.16.0: trail buffers and the trail texture cache are rebuilt on use; histories stay.
                 Minecraft.getInstance().execute(TRAILS::release);
+                Minecraft.getInstance().execute(BACKEND::releaseScreen);
             });
         }
 
@@ -440,6 +441,7 @@ public final class ClientHooks {
         // 0.16.0: trails and their buffers go with the world.
         TRAILS.clear();
         TRAILS.release();
+        BACKEND.releaseScreen();
     }
 
     /**
