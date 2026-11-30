@@ -1,6 +1,44 @@
 # Mudanças
 
-**Status (English): last published release 0.14.0 (v0.14.0); 0.16.1 experimental (emissive rendering hotfix part A) on top of 0.16.0 experimental (Combat VFX phase 1, trails) and the unpublished 0.15.0 stabilization, see the first entries. Estado: 0.15.0 experimental (Light Engine) no branch `claude/great-pascal-pq0xtj`, não publicada; 0.14.0 candidata ao release, não publicada (seção abaixo). Último release publicado: 0.13.0 (release v0.13.0, tag no commit `2c90f60`). Release anterior: 0.12.0 compilada (motor; vfx-sample 1.9.0), coberta pelos testes de build (`checkBudget` com `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck`; 173 casos GLSL), pela prévia fora do jogo (`node scripts/previa_passes.cjs ceu`) e pelos testes em jogo `./gradlew testeJogo` (eventos globais e céu por dimensão no servidor dedicado, com reinício) e `xvfb-run ./gradlew testeCeu` (cliente). Pendentes: GPU física, dois jogadores em dimensões diferentes vendo o mesmo eclipse.** Veja docs/VALIDACAO.md e o roteiro em docs/TESTE-REAL.md (parte 10).
+**Status (English): last published release 0.14.0 (v0.14.0); 0.16.1 experimental (emissive rendering hotfix part A, celestial overrides part B) on top of 0.16.0 experimental (Combat VFX phase 1, trails) and the unpublished 0.15.0 stabilization, see the first entries. Estado: 0.15.0 experimental (Light Engine) no branch `claude/great-pascal-pq0xtj`, não publicada; 0.14.0 candidata ao release, não publicada (seção abaixo). Último release publicado: 0.13.0 (release v0.13.0, tag no commit `2c90f60`). Release anterior: 0.12.0 compilada (motor; vfx-sample 1.9.0), coberta pelos testes de build (`checkBudget` com `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck`; 173 casos GLSL), pela prévia fora do jogo (`node scripts/previa_passes.cjs ceu`) e pelos testes em jogo `./gradlew testeJogo` (eventos globais e céu por dimensão no servidor dedicado, com reinício) e `xvfb-run ./gradlew testeCeu` (cliente). Pendentes: GPU física, dois jogadores em dimensões diferentes vendo o mesmo eclipse.** Veja docs/VALIDACAO.md e o roteiro em docs/TESTE-REAL.md (parte 10).
+
+# 0.16.1 — celestial overrides, hotfix part B (experimental, not published)
+
+Branch `claude/elegant-davinci-pe8a54`, on top of part A (`b499446`); engine version unchanged (0.16.1), VFX Sample
+**1.15.2**. **No network channel added or changed** (still run the same engine version on the server and every
+client). Public API: additive only (`checkApiCompat` green). Chapter: `docs/CELESTIAL-0.16.1.md`.
+
+- **Celestial API:** `Celestial` (modes VANILLA / HIDDEN / REPLACE per body; PNG textures from addon namespaces;
+  angular size and aspect; tint, opacity, intensity; roll and spin; vertical animated sheets with blending; vanilla,
+  custom great-circle or fixed orbits; rain response; vanilla phases, custom phase sheets or a static moon; ADDITIVE or
+  ALPHA blend; Emission core, halo, radial gradient, white-hot and backdrop; priority; timeline tracks and phase),
+  `Effects.celestial(id, Celestial...)`, `SkyProfile.StateBuilder.celestial(...)` and `SkyProfile.State.celestial()`.
+- **Original rendering stage:** the engine's first mixin, `LevelRendererCelestialMixin` (client, optional,
+  `require = 0`), wraps only the vanilla sun and moon draws of `LevelRenderer.renderSky` (`BufferUploader.drawWithShader`
+  ordinals 1 and 2, javap): the vanilla quad is drawn with its alpha scaled by the vanilla share or skipped, and the
+  replacements are drawn right after it with the new core shader `celestial`. The sky gradient, sunrise, stars,
+  clouds, weather and fog are untouched. Fallbacks: engine-owned sky (`vanillaSky(false)`) and a degraded path when
+  another mod removes the wrapped calls (replacements after the sky, old subtraction); nothing where another renderer
+  owns the sky or the sky is blocked.
+- **Hiding moved to the draw:** sky layers that hide the vanilla body and the profile's `vanillaSun(false)` /
+  `vanillaMoon(false)` are applied at the vanilla draw; the sky pass no longer subtracts a body (and is no longer queued
+  just for that). Contracts of `.vanillaSun(false)`, `.vanillaMoon(false)` and `.vanillaSky(false)` unchanged.
+- **Precedence:** priority, then global events > HERO effects > effects > dimension profile, then the newest; overrides
+  are layered by weight (`CelestialMath`), at most 2 replacements drawn per body; smooth fades with the existing
+  envelopes, phases, tracks and profile transitions; no duplicate bodies.
+- **Composition:** eclipses obscure a replaced sun (no sun of their own) and darken a replaced moon; layers anchored on a
+  replaced body follow it; backgrounds with `vanillaSunMoon(true)` redraw the replacements and never a hidden vanilla
+  body; a layer that paints its own body on the anchor hides the replacement.
+- **Safe fallbacks:** a missing texture falls back to the vanilla body with one warning; an exception in the stage
+  disables the overrides for the session.
+- **F7 sky page:** `Sun and moon` line (shares and who drew). `ClientHooks.celestialCounters()`, `celestialVanilla()`,
+  `celestialAtStage()`, `celestialSummary()` for tests.
+- **VFX Sample 1.15.2:** Celestial Laboratory `/vfxsample celestial <demo>` (vanilla, hide_sun, hide_moon, hide_both,
+  replace_sun, replace_moon, big, phases, animated, orbit, emissive, transition, eclipse, backdrop, dramatic,
+  example sun|boss, stop, reset, list), original textures (`scripts/make_celestial_textures.py`), compiled examples
+  `ReplacedSun`, `BossNight`, `ProfileBodies`; test dimension states `celestial` and `celestial_void`. Recipe 30.
+- **Tests:** `CelestialCheck` in `checkBudget`; in-game `testCelestial` (one client launch, pixel probes and stage
+  counters). Records in `docs/VALIDACAO.md`.
 
 # 0.16.1 — emissive rendering hotfix, part A (experimental, not published)
 

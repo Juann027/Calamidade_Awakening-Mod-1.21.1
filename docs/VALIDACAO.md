@@ -1,5 +1,71 @@
 # Validação, medições e limites
 
+## 0.16.1 Celestial — independent sun and moon overrides, hotfix part B (English)
+
+Branch `claude/elegant-davinci-pe8a54` (from `b499446`, part A). Environment: the Calamidade Cloud container, Java 21,
+Mesa llvmpipe under Xvfb, 1280 × 720 (software rendering: correctness, never GPU performance). Chapter:
+[CELESTIAL-0.16.1.md](CELESTIAL-0.16.1.md).
+
+**Conclusions checked with javap / sources (rule 4)**
+
+- `LevelRenderer.renderSky(Matrix4f, Matrix4f, float, Camera, boolean, Runnable)` (21.1.267) calls
+  `BufferUploader.drawWithShader(MeshData)` three times in the NORMAL sky: offset 531 sunrise fan (ordinal 0), 760 sun
+  (ordinal 1), 956 moon (ordinal 2); the stars are a `VertexBuffer` drawn after the moon. `MeshData` is `AutoCloseable`
+  (a skipped draw must close it). `ShaderInstance` (1.21.1) does not apply a JSON `blend`: core shaders set their blend
+  through `RenderSystem`. MixinExtras 0.5.5 ships with NeoForge 21.1 (`@WrapOperation`); NeoForge runs Mojang names
+  in production, so the mixin needs no refmap.
+
+**Executed in this session**
+
+| Check | Result |
+|---|---|
+| `./gradlew build` (checkBudget with the new `CelestialCheck`, checkFrustum, checkShaders: 28 shaders incl. the new core `celestial` and the changed `sky.fsh`, checkApiDocs, checkApiCompat against 0.12.0 and 0.13.0, checkRecipes, checkModVersion) | green |
+| `./gradlew -p examples/vfx-sample build` (VFX Sample 1.15.2 against `dist/calamidade_awakening-0.16.1.jar`) | green |
+| `xvfb-run -a ./gradlew testCelestial` (new, one client launch) | **52 / 52** after two harness corrections (see below) |
+| `./gradlew checkSkyReference` (+ `checkBackdropComposition`, `checkObjectComposition`) — `sky.fsh` changed (eclipse) | green: the 0.12 reference scenes unchanged (the eclipse path without a replacement is the same code) |
+| `xvfb-run -a ./gradlew testBackdrop` (SkyFrame/BackdropFrame changed) | 34 / 34 |
+| `xvfb-run -a ./gradlew testSky` (sky layers, eclipse, profiles) | 20 / 20 |
+| `xvfb-run -a ./gradlew testLight` (deferred regression from part A, run once) | 17 / 17 |
+| `xvfb-run -a ./gradlew testGame` (needed for the client test worlds) | 81 / 82: the one FAIL is the timing threshold of the large-crater cost (worst tick 67.2 ms on llvmpipe, `calamidade_teste:grande`); server and terrain code are untouched by this phase |
+
+**testCelestial — what is proven**
+
+- *Suppression at the original stage, not covering:* with `hide_sun` the stage counters show the vanilla sun draw
+  reached and skipped every frame (`skipped` = `hookSun`), `celestialAtStage()` is true and **no sky pass is queued**
+  (`PerfOverlay.skyPass() == false`): no post-process exists that could subtract or cover the body. The pixel at the sun
+  equals the open sky (≤ 10/255) and no silhouette exceeds the sky brightness in a 140-px box.
+- *No vanilla remnant under a replacement:* a black-tinted additive replacement (draws, adds no light) leaves exactly the
+  open sky where the vanilla sun was, while the `replaced` counter increments.
+- *Unchanged sky:* gradients (day), stars and night sky (away from the moon), sunrise and sunset colors beside a
+  replaced sun: mean difference ≤ 2–3/255 against vanilla captures from the same camera.
+- Independent sun and moon (`hide_moon` keeps the sun pixel-identical), lunar phases (full vs new cell follows the
+  game's phase for the vanilla 4 × 2 sheet and a custom 4-cell sheet; the game's moon phase untouched), rain (weather 1
+  = identical to no sun; weather 0 shines through), fixed and custom inclined orbits, `ALPHA` void moon darker than the
+  sky, emissive halo, animated sheet.
+- Transitions: a 220-tick `transition` loop never loses the body; `stop` fades back (partial vanilla shares observed)
+  to the vanilla image (≤ 6/255 at the center, ≤ 2/255 mean). Limitation of the probe: at day the sun center saturates
+  at 255 for both bodies, so the "no gap" pixel test is weak there; the layered-share sum (= 1 at every weight) is
+  proven in `CelestialCheck`.
+- Eclipse: totality darkens the replaced sun's center to black; at night with a **fixed** replacement the eclipse
+  follows the replacement's direction and the center stays ember-red before totality (the eclipse painted no sun).
+- Backdrop: over an opaque background with `vanillaSunMoon(true)` the vanilla share redrawn is 0 and the replacement is
+  redrawn (`redrawn` counter, red-dominant center).
+- Blindness: neither the stage nor the after-sky fallback draws anything. Missing texture: one warning, vanilla sun
+  identical to the baseline. Precedence: a priority-100 `VANILLA` override restores the sun over a replacement.
+  World event (SERVER scope) replaces the sun. Resource reload: replacements draw again. Nether: nothing drawn. Test
+  dimension profile: replacement at the stage; `vanillaSky(false)`: drawn after the sky (`fallback` counter).
+  Returning to the Overworld and relogging: vanilla bodies, nothing carried over.
+
+**Harness corrections during the session (not product changes):** the client receives the time only every 20 ticks,
+so aiming now uses the server's time and waits 30 ticks; demos start from a clean state; additive bodies saturate to
+white against the day sky, so color checks run at night or on unsaturated regions; the sunrise box was moved above the
+horizon (the first capture had terrain loading in). **One product bug was found by the in-game run and fixed:** bodies
+on custom or fixed orbits were wound opposite to the vanilla quad and back-face culled; they now wind like it.
+
+**Reused / not executed:** Emission and trail results of part A (`b499446`) are reused (Light Engine, Trail API and
+Emission API untouched). Not executed: shaderpacks (Iris/Oculus), third-party sky mods, physical GPU captures, a
+dedicated server with two clients (no packet changed; overrides use the existing synchronization).
+
 ## 0.16.1 Emission — emissive rendering hotfix, part A (English)
 
 Branch `claude/elegant-davinci-pe8a54` (from `ca499e3`, 0.16.0). Environment: the Calamidade Cloud container, Java 21,

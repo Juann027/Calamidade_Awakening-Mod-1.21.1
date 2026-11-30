@@ -133,7 +133,8 @@ The tools from 0.5.0 exist to close these items. The procedure is in TESTE-REAL.
 - Look of the beams and the light on a physical GPU (day, night, underwater) and cost of the `beams` and `lights` passes at the HIGH cap.
 - Triggers and per-source limits with two players on a dedicated server (TESTE-REAL.md, part 5) and RespectCraft running the Finisher Engine with Calamidade effects.
 - Terrain API with real protection mods (FTB Chunks, Open Parties and Claims, GriefDefender), with real players in spawn protection and adventure mode, Distant Horizons LOD on a server without DH and the cost of the rebuild on a physical GPU (TESTE-REAL.md, parts 6 and 7).
-- **0.16.1 Emission (hotfix part A):** physical GPU cost of emissive trails and the selective bloom (llvmpipe shows ~4.5× the frame time of plain trails for 64 blooming trails), final artistic approval of the Emission Laboratory, an optional scissor of the bloom composite to the glowing region; part B (celestial body removal and replacement) is a separate hotfix.
+- **0.16.1 Emission (hotfix part A):** physical GPU cost of emissive trails and the selective bloom (llvmpipe shows ~4.5× the frame time of plain trails for 64 blooming trails), final artistic approval of the Emission Laboratory, an optional scissor of the bloom composite to the glowing region; part B (celestial body removal and replacement) is implemented, see below.
+- **0.16.1 Celestial (hotfix part B):** validation with an Iris/Oculus shaderpack and with third-party sky mods; physical GPU captures of the Celestial Laboratory; artistic approval of the demonstration textures.
 - **0.16.0 Trail & Ribbon API:** physical GPU benchmark of the trail budgets (procedure in [TRAILS-0.16.md](TRAILS-0.16.md#physical-gpu-procedure-rtx-4060)); trails with Sodium/Iris and Fabulous graphics; two clients watching the same weapon trail on a dedicated server.
 - **0.15.0 Light Engine:** formal benchmarks of the phase 5 budgets (LOW 32/24, BALANCED 80/60, HIGH 176/132, ULTRA 192/192) on physical GPUs, including integrated graphics. Manual testing on an RTX 4060 was satisfactory; no formal numbers were submitted.
 
@@ -190,6 +191,9 @@ template. Each phase reuses the previous ones' infrastructure instead of adding 
    Motion trails, swept weapon trails from rig sockets, procedural blades and ribbons; world-space bounded history;
    batched world geometry; Timeline emission, decay and clears; coverage-first trail budget; F7 page 4; Trail
    Laboratory (vfx-sample 1.15.0). Chapter: [TRAILS-0.16.md](TRAILS-0.16.md).
+   **0.16.1 hotfixes** (same branch): part A, the shared **Emission** composition ([EMISSION-0.16.1.md](EMISSION-0.16.1.md));
+   part B, the **Celestial** overrides of the vanilla sun and moon at their own draw ([CELESTIAL-0.16.1.md](CELESTIAL-0.16.1.md),
+   Celestial Laboratory in vfx-sample 1.15.2). Not a Combat VFX phase.
 2. **Decal & Surface FX API** — planned, not started (scorch marks, frost, slash marks projected on blocks).
 3. **Impact & Distortion API** — planned, not started (impact frames beyond `Effects.Impact`, screen and world
    distortion).

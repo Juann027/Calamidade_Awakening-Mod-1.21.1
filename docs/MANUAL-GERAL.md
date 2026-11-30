@@ -34,16 +34,17 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · Java 21 · RimuLib 1.3.0
 11. [Light Engine: cookies, holofotes, projetores e ciclo de vida (experimental)](#cap11)
 12. [Trails & Ribbons (0.16.0, experimental)](#cap12)
 13. [Emission: shared emissive composition (0.16.1, experimental)](#cap13)
-14. [Prioridade protagonista e orçamento por quadro](#cap14)
-15. [Integração com outros mods: orientação, fontes, limites e gatilhos](#cap15)
-16. [Terrain API: destruição, crateras e objetos que viram blocos reais](#cap16)
-17. [Céu fantástico, eventos globais e céu por dimensão](#cap17)
-18. [Chefes: Boss API, BossBar e Rig Anchors](#cap18)
-19. [Arquitetura do motor](#cap19)
-20. [Criar habilidades dentro do motor](#cap20)
-21. [Testes em GPU real e multiplayer](#cap21)
-22. [Validação, medições e limites](#cap22)
-23. [Histórico e evolução prevista](#cap23)
+14. [Celestial: independent sun and moon overrides (0.16.1, experimental)](#cap14)
+15. [Prioridade protagonista e orçamento por quadro](#cap15)
+16. [Integração com outros mods: orientação, fontes, limites e gatilhos](#cap16)
+17. [Terrain API: destruição, crateras e objetos que viram blocos reais](#cap17)
+18. [Céu fantástico, eventos globais e céu por dimensão](#cap18)
+19. [Chefes: Boss API, BossBar e Rig Anchors](#cap19)
+20. [Arquitetura do motor](#cap20)
+21. [Criar habilidades dentro do motor](#cap21)
+22. [Testes em GPU real e multiplayer](#cap22)
+23. [Validação, medições e limites](#cap23)
+24. [Histórico e evolução prevista](#cap24)
 
 Leitura complementar, fora do manual: [estudo técnico da integração da SA Series](ESTUDO-SA-SERIES.md).
 
@@ -2801,7 +2802,326 @@ WebGL (real shaders, synthetic scene, larger and sharper): [trail styles](emissi
 
 <a id="cap14"></a>
 
-## 14. Prioridade protagonista e orçamento por quadro
+## 14. Celestial: independent sun and moon overrides (0.16.1, experimental)
+
+Engine **0.16.1 Experimental**, hotfix part B; VFX Sample **1.15.2**. Branch `claude/elegant-davinci-pe8a54`.
+
+The `Celestial` API lets an addon keep, hide or replace the vanilla sun and moon **independently**, at the stage where
+the game really draws them. A hidden body is never drawn; a replacement takes its place inside the vanilla sky
+renderer, under the vanilla stars, clouds, weather and terrain, with the vanilla sky gradient and sunrise untouched.
+Behavioral reference: Stellara (CurseForge). No code or asset of it is used and it is not a dependency.
+
+### 1. The problem
+
+Before 0.16.1 the engine had two indirect ways to get rid of a vanilla body:
+
+- **Sky pass subtraction** (`SkyFrame`, `sky.fsh` `removeVanilla`): the game adds the sun with `SRC_ALPHA, ONE`; the
+  post pass subtracted the same texels at the same quad. Where the sum had saturated at 1 (the sun's core) the sky
+  under it was lost and had to be estimated, so silhouettes could remain, and the cost was a full-screen pass.
+- **Backdrop covering** (`BackdropFrame`): an opaque background drawn at `AFTER_SKY` covers everything, then may
+  redraw the vanilla bodies on top. That replaces the whole sky, not one body.
+
+Neither controls one body at the original stage. NeoForge 21.1 offers no event to skip only the sun or the moon: the
+only hook, `IDimensionSpecialEffectsExtension.renderSky` returning true, cancels the whole sky (checked with javap).
+
+### 2. Architecture
+
+#### 2.1 The vanilla stage (mixin)
+
+`LevelRenderer.renderSky(Matrix4f, Matrix4f, float, Camera, boolean, Runnable)` in Minecraft 1.21.1 / NeoForge
+21.1.267 issues, in the NORMAL sky, three `BufferUploader.drawWithShader(MeshData)` calls (javap: bytecode offsets
+531, 760, 956): ordinal 0 the sunrise fan, **ordinal 1 the sun quad**, **ordinal 2 the moon quad**. The stars are a
+`VertexBuffer` drawn after them.
+
+`dev.calamidade_awakening.mixin.LevelRendererCelestialMixin` (client-only, the engine's only mixin, config
+`calamidade_awakening.mixins.json`, declared in `neoforge.mods.toml`):
+
+| Injection | What it does |
+|---|---|
+| `@Inject(HEAD)` on `renderSky` | Stores the frame's camera rotation and projection (copied, no allocation). |
+| `@WrapOperation` on ordinal 1 | Sun: draws the vanilla quad with its alpha multiplied by the vanilla share (`RenderSystem` shader color, restored), or skips it and releases its `MeshData`; then draws the sun replacements. |
+| `@WrapOperation` on ordinal 2 | Moon: the same. |
+
+Nothing is cancelled and nothing else in `renderSky` changes: sky gradient, sunrise fan, stars (drawn after the
+moon, as in vanilla), the dark lower hemisphere, fog setup, dimension behavior. `@WrapOperation` (MixinExtras, bundled
+with NeoForge) chains with other mods that wrap the same calls, unlike `@Redirect` or `@Overwrite`. Every injector has
+`require = 0` and the config is `required: false`: if another mod removes the calls, the game keeps running and the
+engine detects it (section 2.3). `CelestialStage` is the only bridge from the mixin into the engine; an exception
+there disables the overrides for the session and the vanilla body is drawn unchanged.
+
+#### 2.2 Drawing a replacement
+
+`CelestialFrame` resolves the frame's overrides once (on first use, after `RenderFrameEvent.Pre`) and draws each
+replacement with the engine core shader `calamidade_awakening:celestial` (`shaders/core/celestial.{json,vsh,fsh}`):
+one static unit quad, uploaded once, whose model-view matrix is `camera rotation × body frame` built on the CPU into a
+reused `Matrix4f`. On the vanilla orbit the body frame is the game's own (`Ry(-90)·Rx(timeOfDay·360)`, quad at
+±100 blocks), so a vanilla-layout texture lands exactly where the vanilla quad was. Textures come from the game's
+`TextureManager` (the same cache as the vanilla bodies), filtered nearest like vanilla unless `.smooth(true)`.
+
+The fragment output is premultiplied for `ONE, ONE_MINUS_SRC_ALPHA`: `rgb` is light added to the sky, `a` how much
+of the sky behind it is covered. `Blend.ADDITIVE` (default) covers nothing, exactly like the vanilla bodies (texel
+`rgb × alpha × tint`); `Blend.ALPHA` covers by the texture alpha (dark or opaque moons). After drawing, the vanilla
+render state of `renderSky` is put back (blend `SRC_ALPHA, ONE, ONE, ZERO`, shader color, texture unit 0).
+
+#### 2.3 Who draws, per frame
+
+| Situation | What happens |
+|---|---|
+| NORMAL sky, vanilla path reaches the bodies | **Stage**: the mixin handles both bodies. The sky pass subtracts nothing (`CelestialFrame.handledAtStage()`); hiding layers and the profile's `vanillaSun(false)` are also applied at the draw. |
+| Profile state with `vanillaSky(false)` in a `ProfileSkyEffects` dimension | **Engine sky**: the game draws no sky; replacements are drawn at `AFTER_SKY`, before the backgrounds. |
+| The vanilla path would have drawn the bodies but the mixin did not run (another mod replaced `renderSky`'s body) | **Degraded**: replacements at `AFTER_SKY`, hiding through the old sky-pass subtraction (counter `degraded`). |
+| Dimension effects that override `renderSky`, a non-NORMAL sky (Nether, End), blindness, darkness, lava, powder snow, foggy biome or boss fog | **Foreign or blocked**: nothing is drawn. Fail-safe: the owner of the sky decides. |
+
+#### 2.4 Other renderers and shaderpacks
+
+- **Third-party sky renderers** that override `DimensionSpecialEffects.renderSky` own the sky: the engine draws no
+  replacement there and does not subtract anything.
+- **Mods that `@Overwrite` or `@Redirect` `renderSky`** remove the wrapped calls; the engine falls back to the degraded
+  path (replacements after the sky, subtraction for hiding), which is the 0.14 behavior plus replacements.
+- **Shaderpacks (Iris/Oculus)**: the vanilla sky stage still runs, so `HIDDEN` works (the quad is not drawn). A
+  replacement uses the engine's core shader inside that stage; a pack that replaces the sky program or composites the
+  sky differently may tint, ignore or reposition it. Not validated with a shaderpack in this phase.
+
+### 3. API (actual signatures)
+
+```java
+// dev.calamidade_awakening.api.v1
+public final class Celestial {
+    public static final int MAX_PER_EFFECT = 4, MAX_DRAWN = 2;
+    public static final float VANILLA_SUN_SIZE = 33.398488f, VANILLA_MOON_SIZE = 22.619865f, MAX_SIZE = 120, MAX_INTENSITY = 16;
+    public enum Body { SUN, MOON }
+    public enum Mode { VANILLA, HIDDEN, REPLACE }
+    public enum Orbit { VANILLA, CUSTOM, FIXED }
+    public enum Phases { VANILLA, CUSTOM, STATIC }
+    public enum Blend { ADDITIVE, ALPHA }
+    public enum Param { WEIGHT, SIZE, OPACITY, INTENSITY, ROTATION, ORBIT, AZIMUTH, ELEVATION, FRAME }
+    public record State(float weight, float size, float opacity, float intensity, float rotation, float orbit,
+                        float azimuth, float elevation, float frame) {}
+    public static Builder sun();
+    public static Builder moon();
+    public static Builder hidden(Body body);
+    public static Builder vanilla(Body body);
+    public State sample(Timeline.Sampler timeline, float envelope);
+    public void validate(Timeline timeline);
+    // accessors: body(), mode(), texture(), size(), aspect(), color(), opacity(), intensity(), rotation(), spin(),
+    // weather(), disc(), frames(), fps(), blendFrames(), smooth(), orbit(), period(), offset(), inclination(),
+    // fixedAzimuth(), fixedElevation(), phases(), columns(), rows(), blend(), emission(), priority(), track(Param),
+    // tracks(), weightPhase(), animated()
+
+    public static final class Builder {
+        Builder hidden();                         Builder vanilla();
+        Builder texture(String location);         // "ns:textures/....png", switches to REPLACE
+        Builder size(float degrees);              // full width of the quad (default: the vanilla quad)
+        Builder aspect(float widthOverHeight);    Builder color(int argb);
+        Builder opacity(float value);             Builder intensity(float linear);
+        Builder rotation(float degrees);          Builder spin(float degreesPerSecond);
+        Builder weather(float response);          // 1 = vanilla (gone in full rain), 0 = shines through storms
+        Builder disc(float fraction);             // visible disc radius inside the texture (0.5)
+        Builder frames(int count, float fps);     Builder blendFrames(boolean value);
+        Builder smooth(boolean value);
+        Builder vanillaOrbit();                   Builder orbit(float periodTicks, float offsetDegrees);
+        Builder inclination(float degrees);       Builder fixed(float azimuth, float elevation);
+        Builder vanillaPhases();                  Builder phases(int columns, int rows);
+        Builder staticPhase();                    Builder blend(Blend value);
+        Builder emission(Emission value);         Builder priority(int value);   // 0..100
+        Builder track(Param param, String track); Builder weightPhase(String phase);
+        Celestial build();
+    }
+}
+
+// Effects
+public static void celestial(ResourceLocation id, Celestial... overrides);
+// SkyProfile.StateBuilder / SkyProfile.State
+public StateBuilder celestial(Celestial... values);
+public List<Celestial> celestial();
+```
+
+Defaults: a sun replacement is `VANILLA_SUN_SIZE` on the vanilla orbit, static, additive, rain response 1; a moon
+replacement is `VANILLA_MOON_SIZE` with **vanilla phases** (a 4 × 2 sheet laid out like `moon_phases.png`). With the
+vanilla layouts and sizes, a replacement PNG is a drop-in resource-pack-style swap — but per effect, per dimension and
+animated, never a global texture replacement.
+
+#### Lunar phases
+
+| Mode | Texture | Cell drawn |
+|---|---|---|
+| `vanillaPhases()` (moon default) | 4 × 2 sheet | the game's moon phase (0 full … 4 new … 7) |
+| `phases(columns, rows)` | `columns × rows` sheet, 2..8 cells | phase `p` → cell `p × cells / 8` (row-major) |
+| `staticPhase()` (sun default) | one image | always the whole texture |
+
+A phase sheet cannot also be an animated sheet; use `staticPhase()` with `frames(n, fps)` for an animated moon.
+
+#### Orbits
+
+| Orbit | Where |
+|---|---|
+| `vanillaOrbit()` (default) | the vanilla body's position, with the game's eased time of day; `Param.ORBIT` adds degrees along it |
+| `orbit(period, offset)` + `inclination(deg)` | a great circle on the client's **day clock** (`getDayTime()`): one turn per `period` ticks, offset 0 = zenith at day time 6000, plane tilted about the east-west axis (toward the south when positive); the moon sits opposite |
+| `fixed(azimuth, elevation)` | a fixed spot (`Sky.Direction.of` convention); `Param.AZIMUTH`/`ELEVATION` move it |
+
+Appearance never changes the game: time, moon phase, daylight, sky light levels, mob spawning and weather stay vanilla.
+
+#### Emission
+
+`.emission(Emission)` reuses the 0.16.1 Emission composition, measured radially from the disc center (`disc`):
+
+| Emission parameter | On a celestial body |
+|---|---|
+| `core`, `coreWidth`, `coreFalloff` | core around the center (width = fraction of the disc radius) |
+| `halo(inner, outer, intensity, spread)`, `haloFalloff` | analytic halo past the disc edge, `spread` in disc radii; the quad grows to hold it |
+| `body` | the texture's own light |
+| `whiteHot`, the hue-preserving tone | same as trails, beams and lights |
+| `gradient` | first stop at the center, last stop at the end of the halo (radial) |
+| `backdrop` | darkens the sky behind the disc |
+| `mask` | `ALPHA`/`LUMINANCE` shape the core; `CHANNELS`: red core, green halo inside the texture, blue body |
+| tracks (`track(Emission.Param…)`) | supported on effects; profiles are constant |
+| **not used** | `along`, `across`, `offset`; **selective bloom** (`bloom`) is a trail-only buffer and is ignored here — the analytic halo is the diffusion |
+
+Without an emission, the texture is drawn exactly like a vanilla body (no tone curve).
+
+### 4. Dynamic control and precedence
+
+Overrides come from **effects** (`Effects.celestial`, including effects started as `WorldEvents` global events and by
+boss phases) and from **dimension profiles** (`SkyProfile.StateBuilder.celestial`). Each source's weight fades it:
+effect envelope × range fade × `weightPhase` × `Param.WEIGHT`; profile transition weights (both states of a
+transition). No new packet: overrides travel with the effect kind, the existing instance, world event and profile
+sync, so late joining, persistent world events and per-dimension state work as for sky layers.
+
+Precedence per body (`CelestialMath.PRECEDENCE`, deterministic):
+
+1. higher `priority` (0..100);
+2. source rank: global events, then HERO effects, then ordinary effects, then the dimension profile;
+3. newer instance (world events: higher event priority, then newer).
+
+The ordered overrides are **layered**: the first takes its weight of the body, the next its weight of what is left,
+and so on; the vanilla body keeps the rest. `VANILLA` gives its share back to the vanilla body (a priority-100
+`Celestial.vanilla(...)` restores the bodies over everything), `HIDDEN` to nothing, `REPLACE` to its texture. At most
+`MAX_DRAWN` = 2 replacements per body are drawn (a crossfade). Consequences: a fading replacement and the vanilla body
+always sum to one body — no gap, no flash, no duplicate; a full-weight winner leaves nothing for lower overrides.
+
+Boss fight: put the override on an effect the phase starts (compiled example `BossNight`, priority 50, `weightPhase`);
+when the phase effect is released or expires, the vanilla body fades back. Global event: start the effect with
+`WorldEvents.start(..., Scope.SERVER, ...)` (compiled example `ReplacedSun`).
+
+### 5. Composition
+
+| With | Rule |
+|---|---|
+| Vanilla gradient, sunrise, stars, clouds, weather, fog | untouched (same stage; stars are still drawn after the moon, additively, as in vanilla) |
+| `.vanillaSun(false)` / `.vanillaMoon(false)` (profiles) | unchanged contract: hides the vanilla body only — now at the draw instead of by subtraction; a replacement from any source is still drawn |
+| `.vanillaSky(false)` | unchanged contract; replacements still drawn by the engine (after the sky) |
+| Sky layers anchored on the sun or moon with `hidesVanilla` | hide the vanilla body (at the draw). A layer that paints its own body there (giant moon, planet…) also hides the replacement — no duplicate; an **ECLIPSE** keeps the replacement |
+| Eclipse | on a replaced body (share ≥ 0.5) the eclipse paints no sun or moon of its own: its disk crosses and obscures the replacement (radius taken from the replacement's disc), corona and diamond ring included; a lunar eclipse darkens and reddens the replacement moon. Layers anchored on a replaced body follow the replacement's direction (custom orbit, fixed spot) |
+| Backdrops | a background covers the replacement like it covers the vanilla body; with `vanillaSunMoon(true)` it redraws the vanilla share **and** the replacements on top (by its coverage at each body). The redraw never shows a vanilla body that was hidden or replaced, and the sky pass never subtracts a body that was not drawn |
+| Star fields, nebulae, images (0.14) | drawn at `AFTER_SKY`, over the bodies as before; a replacement is part of the scene they cover |
+| Atmosphere, lens distortion | apply to the replacement as to the vanilla body (it is in the scene the passes read) |
+| Blindness, darkness, lava, powder snow, fog | nothing is drawn, like vanilla |
+| Additional bodies | use `SkyImage` (0.14) or `Sky.body()`: a third sun is an image, not an override |
+
+### 6. Performance
+
+Opt-in. Without any override: one counter increment per body per frame in the stage, no list, no allocation, no
+texture lookup, no draw, no post pass. With overrides: one resolution per frame (a few small records per active
+override), one draw per drawn replacement (≤ 4 per frame), a static quad, textures from the vanilla cache, no upload
+after the first use. The celestial lane has its own cap (`MAX_DRAWN` per body) and never competes with the effect,
+pass, sky layer, light, trail or emission budgets — those budgets are unchanged. Hiding is now cheaper than before:
+the sky pass is no longer queued just to subtract a body.
+
+### 7. Safe fallbacks
+
+- **Missing texture**: the override falls back to `VANILLA` (the vanilla body stays visible), with one warning in the
+  log per texture and session (cache cleared on resource reload), never the missing-texture checkerboard.
+- **Failure in the stage** (exception): logged once; the overrides are disabled for the session; vanilla bodies drawn.
+- **Mixin not applied**: degraded path (section 2.3).
+
+### 8. Laboratory (VFX Sample 1.15.2)
+
+`/vfxsample celestial <demo>` starts one sustained effect on the player (range 1024). Starting a demo releases the
+previous one (they crossfade). `stop` releases every demo (fade back to vanilla), `reset` ends them at once.
+
+| Demo | Shows |
+|---|---|
+| `vanilla` | priority-100 `VANILLA` override: restores both bodies over a profile or other effects |
+| `hide_sun`, `hide_moon`, `hide_both` | bodies not drawn at all |
+| `replace_sun`, `replace_moon` | subtle vanilla-style pixel bodies (vanilla size, orbit and phases) |
+| `big` | enlarged bodies (70° sun, 50° moon) |
+| `phases` | crystal moon, custom 4-cell phase sheet |
+| `animated` | 8-frame plasma star, blended frames, spin |
+| `orbit` | moon on a fast inclined custom orbit |
+| `emissive` | Emission core, halo and white-hot on both bodies |
+| `transition` | vanilla → ember sun → vanilla on a loop (`Param.WEIGHT` track) |
+| `eclipse` | an eclipse crossing a replacement sun |
+| `backdrop` | opaque gradient background with `vanillaSunMoon(true)` over a replaced sun |
+| `dramatic` | fixed crimson sun and a black void moon (`Blend.ALPHA`) |
+| `example sun`, `example boss` | the compiled examples below |
+| `/vfxsample dimension`, `/vfxsample sky celestial`, `sky celestial_void` | profile states with replacements, with and without the vanilla sky |
+
+Textures are original (`scripts/make_celestial_textures.py`, byte-identical on every run).
+
+### 9. Compiled examples
+
+These files compile in `examples/vfx-sample` (recipe 30 holds the synced copies).
+
+```java
+// examples/vfx-sample/.../celestial/examples/ReplacedSun.java
+public static final Celestial EMBER_SUN = Celestial.sun()
+    .texture("vfxsample:textures/sky/celestial/ember_sun.png").smooth(true)
+    .size(40)
+    .weather(.5f)
+    .emission(Emission.builder()
+        .core(0xffffe0b0, 1.4f).coreWidth(.35f)
+        .halo(0xffff6030, 0xff801000, 1.1f, 1.6f)
+        .body(1)
+        .build())
+    .build();
+
+public static void register() {
+    Effects.register(ID, new Effects.Definition(240, 4, 0xffff6030, Effects.Shape.NONE, Effects.Material.NONE, null, null)
+        .withRange(1024));
+    Effects.timeline(ID, Timeline.builder(240).sustain(40, 160).build());
+    Effects.celestial(ID, EMBER_SUN);
+}
+```
+
+```java
+// examples/vfx-sample/.../celestial/examples/BossNight.java — a boss phase's enter effect
+Effects.celestial(ID,
+    Celestial.moon().texture("vfxsample:textures/sky/celestial/void_moon.png").smooth(true).staticPhase()
+        .size(30).blend(Celestial.Blend.ALPHA).weather(0).priority(50).weightPhase("rise").build());
+```
+
+```java
+// examples/vfx-sample/.../celestial/examples/ProfileBodies.java — dimension-specific bodies
+public static final SkyProfile.State CELESTIAL = SkyProfile.State.builder()
+    .celestial(Celestial.sun().texture("vfxsample:textures/sky/celestial/soft_sun.png").build(),
+        Celestial.moon().texture("vfxsample:textures/sky/celestial/crystal_moon_phases.png").smooth(true)
+            .phases(4, 1).size(26).build())
+    .build();
+```
+
+### 10. Diagnostics and tests
+
+- **F7**, sky page: `Sun and moon: sun vanilla 0.00 replaced 1.00 · moon vanilla (stage)` — shares and who drew.
+- `./gradlew checkBudget` includes `CelestialCheck` (validation, defaults, precedence, layered shares, smooth
+  transitions, orbits, phase and animation cells, profile rules).
+- `xvfb-run -a ./gradlew testCelestial` (requires `testGame` and the vfx-sample built): one client launch, pixel
+  probes on the real frame plus stage counters. Report `run/test-celestial/calamidade-celestial.txt`, captures
+  `celestial_*.png`. Results: [VALIDACAO.md](VALIDACAO.md).
+
+### 11. Known limitations
+
+- Shaderpacks (Iris/Oculus) are not validated; a pack that owns the sky program may change how a replacement looks.
+- Sky renderers of other mods that override `renderSky` own the sky: no replacement there (by design).
+- Stars are drawn after the moon (vanilla order), so they also show over an `ALPHA` (opaque) moon.
+- The Nether and the End have no vanilla celestial stage: overrides do nothing there; use `SkyImage` or `Sky.body()`.
+- A layer anchored on a body follows the replacement only while one replacement holds at least half of the body; in
+  a 50/50 crossfade between two custom orbits it jumps to the stronger one.
+- Selective bloom is trail-only; celestial glow is the analytic halo.
+- The degraded path (mixin removed by another mod) keeps the 0.14 subtraction artifacts for hiding.
+
+<a id="cap15"></a>
+
+## 15. Prioridade protagonista e orçamento por quadro
 
 Num servidor cheio, dezenas de efeitos disputam a mesma tela. O motor sempre limitou quanto desenha por quadro, e isso protege o FPS. Mas o limite não sabia qual efeito era o principal da cena: o golpe final de um chefe podia perder o lugar para seis faíscas mais perto da câmera. A 0.9 deixa o addon dizer **"este efeito é o protagonista"**.
 
@@ -2889,9 +3209,9 @@ O F7 ganha a linha **"Protagonistas (HERO): N desenhadas · X/Y passes"**: quant
 
 Coberto por testes puros no `checkBudget` (`PriorityCheck`: HERO nunca cortado, teto de 2, orçamento separado e seleção NORMAL idêntica à da 0.8 quando não há HERO; `BeamCheck`: pagamento dos passes compartilhados).
 
-<a id="cap15"></a>
+<a id="cap16"></a>
 
-## 15. Integração com outros mods: orientação, fontes, limites e gatilhos
+## 16. Integração com outros mods: orientação, fontes, limites e gatilhos
 
 A 0.10.0 prepara o Calamidade para ser usado por outros mods: o **RespectCraft** (Finisher Engine: finalizações entre dois participantes, com rigs GeckoLib, câmera própria e eventos por tick como `EVENT_HIT` de força 1 a 3 e `EVENT_FALL`), itens, blocos e ataques de mobs. Quatro peças novas, todas na API pública `dev.calamidade_awakening.api.v1`:
 
@@ -3158,9 +3478,9 @@ Orientação não custa nada a mais por quadro: é uma rotação por ponto no cl
 - `./gradlew build`: `OrientationCheck` (eixos, igual a `Vec3.directionFromRotation`, ortonormal, ida e volta, `Placement`, `Context`), `StageEventCheck` (o pacote `event_v2` leva orientação e fonte), `SourceCheck` (fontes, admissão, simulação aleatória, recarga), `TriggerCheck` (modos de bloco e validação dos gatilhos).
 - No jogo: receitas 14 a 17, F7 ("Fontes"), `/calamidade status`. Roteiro completo em [TESTE-REAL.md](TESTE-REAL.md), parte 5.
 
-<a id="cap16"></a>
+<a id="cap17"></a>
 
-## 16. Terrain API: destruição, crateras e objetos que viram blocos reais
+## 17. Terrain API: destruição, crateras e objetos que viram blocos reais
 
 Até a 0.10, o motor era cosmético: um meteoro do Calamidade caía, explodia em luz e deixava o chão intacto. Para cavar uma cratera, um addon teria de chamar `level.setBlock` milhares de vezes num cue (caro e sem desfazer) ou acender TNT (ainda mais caro: raios, drops, física, entidades e luz bloco a bloco, e nenhuma forma controlada). A 0.11 traz a **Terrain API**: o efeito declara uma escavação, uma borda queimada e o que fica no lugar, e o motor troca os blocos em massa, direto nas seções dos chunks, **dentro do impact frame**, como um `/fill` com ar, enquanto o clarão esconde o instante em que os blocos somem e as seções são reenviadas. Depois, um calor desenhado pelo cliente cobre a área por alguns segundos e esfria.
 
@@ -3798,9 +4118,9 @@ Dentro da área escrita nada é atualizado: tudo ali foi escrito pela edição, 
 
 Casos de uso, não configurações obrigatórias ([o papel de cada uma](#o-papel-das-receitas-18-a-21)): [18 — raio que abre uma trincheira](ai/receitas/18-raio-trincheira.md), [19 — meteoro que vira bloco real](ai/receitas/19-meteoro.md), [20 — cratera simples](ai/receitas/20-cratera-simples.md), [21 — torre que cai e fica](ai/receitas/21-torre-caindo.md). Testes: `TerrainCheck` no `checkBudget` (volumes, determinismo pela seed, vedação da casca, orientação da trincheira, ordem estável dos lotes, paleta, preenchimento, estrutura girada, registro) e os casos 63 a 74 de TESTE-REAL.md.
 
-<a id="cap17"></a>
+<a id="cap18"></a>
 
-## 17. Céu fantástico, eventos globais e céu por dimensão
+## 18. Céu fantástico, eventos globais e céu por dimensão
 
 Até a 0.11, o céu de um efeito era o gradiente da Atmosphere: cor, névoa, estrelas. Um buraco negro, um portal ou um eclipse exigiam um shader próprio de tela inteira, que gastava uma vaga do orçamento de addons, só valia para quem estava no alcance da instância e não sabia esconder o sol do jogo. A 0.12 traz três peças:
 
@@ -3946,9 +4266,9 @@ Sem o passo 3, `vanillaSun(false)` e `vanillaMoon(false)` funcionam em qualquer 
 - No Nether, o teto esconde o céu: um eclipse global aparece acima dele e, debaixo, só o escurecimento.
 - Coberto por `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck` no `checkBudget`, 34 casos no `testar_glsl.cjs`, a prévia (`node scripts/previa_passes.cjs ceu`) e os testes em jogo `testeJogo` (eventos e perfis no servidor dedicado, com reinício) e `testeCeu` (cliente). Roteiro manual: TESTE-REAL.md, parte 10.
 
-<a id="cap18"></a>
+<a id="cap19"></a>
 
-## 18. Chefes: Boss API, BossBar e Rig Anchors
+## 19. Chefes: Boss API, BossBar e Rig Anchors
 
 > **0.15 (experimental):** instâncias sustentadas com fonte `EffectSource.boss` pertencem ao controlador e são soltas quando ele acaba, mesmo sem handle; diagnóstico com `/calamidade fx list`. Veja [LUZ-0.15.md, Ciclo de vida](LUZ-0.15.md#ciclo-de-vida-fonte-âncora-e-dono-015).
 
@@ -4333,9 +4653,9 @@ providers (`api.v1.client`, nunca carregadas no servidor dedicado). Servidor e c
 | Chefe que troca de dimensão (portal, `tp` entre dimensões) | revisão estática (NeoForge 21.1.267): o estado vai com a entidade (`restoreFrom` copia o attachment); a cópia antiga sai com `CHANGED_DIMENSION`; ao entrar a nova, o controlador antigo é encerrado (sustain, evento de fase e sequência soltos, barra removida para quem via) e um novo é retomado na nova dimensão, só para jogadores dela. Sequência em andamento termina na chegada. Handle antigo deixa de valer. **Sem teste automatizado** (roteiro manual: TESTE-REAL.md, caso 109) |
 | Jogador que troca de dimensão ou renasce | a barra é revista a cada 10 ticks: no outro mundo ela pode continuar visível (e receber atualização de progresso) por até 0,5 s antes de sumir; ao renascer perto, pode faltar por até 0,5 s. Limitação conhecida, não bloqueante |
 
-<a id="cap19"></a>
+<a id="cap20"></a>
 
-## 19. Arquitetura do motor
+## 20. Arquitetura do motor
 
 ```mermaid
 flowchart TD
@@ -4435,9 +4755,9 @@ O Atlas interpola coordenadas locais na abertura e usa a mesma função de posi�
 
 PerfOverlay (tecla F7) mostra o renderizador OpenGL, FPS, mediana e percentil 95 dos últimos 240 quadros, perfil de qualidade, sequências residentes, efeitos e volumes desenhados, vértices emitidos e passes de pós-processamento. Os renderizadores escrevem os contadores durante o quadro e o painel publica os valores no início do quadro seguinte, então ele sempre mostra o último quadro completo. `/calamidade_client record <segundos>` grava os mesmos dados por quadro em `calamidade_bench/frames-*.csv` na pasta do jogo. No servidor, `/calamidade bench <n> [efeito]` cria uma carga reproduzível e `/calamidade status` informa as instâncias ativas. O roteiro de uso está em [TESTE-REAL.md](TESTE-REAL.md).
 
-<a id="cap20"></a>
+<a id="cap21"></a>
 
-## 20. Criar habilidades dentro do motor
+## 21. Criar habilidades dentro do motor
 
 Para publicar uma habilidade em um JAR separado, use o [tutorial de criação de addons 0.4](ADDONS-0.4.md).
 
@@ -4516,9 +4836,9 @@ Para consumidores da 0.3.x, comece pelo [guia da API pública](API-0.3.md) e pel
 
 Ao documentar uma nova camada, inclua o registro completo, o evento que a inicia, as unidades e os limites dos parâmetros, o comportamento para observadores e um comando para reproduzir o resultado. Para eventos luminosos, descreva também o resultado com a redução de clarões ligada. Faça o exemplo compilar contra o JAR que será distribuído.
 
-<a id="cap21"></a>
+<a id="cap22"></a>
 
-## 21. Testes em GPU real e multiplayer
+## 22. Testes em GPU real e multiplayer
 
 Até a 0.4.0, toda a validação gráfica usou Mesa llvmpipe (renderização por software) com servidor integrado. Este roteiro cobre o que faltava: desempenho em placa de vídeo física e sincronização entre dois clientes. Ele usa as ferramentas da 0.5.0 e leva cerca de 40 minutos.
 
@@ -4927,9 +5247,134 @@ Native trails (Combat VFX phase 1). Full chapter and the reasoning behind each s
 6. Record per run: p50/p95 frame time, F7 trail CPU ms, segments, draw calls, simplified/rejected, and whether any
    trail flickered, popped or changed reach between profiles (expected: LOW simpler, never empty; no oscillation).
 
-<a id="cap22"></a>
+<a id="cap23"></a>
 
-## 22. Validação, medições e limites
+## 23. Validação, medições e limites
+
+### 0.16.1 Celestial — independent sun and moon overrides, hotfix part B (English)
+
+Branch `claude/elegant-davinci-pe8a54` (from `b499446`, part A). Environment: the Calamidade Cloud container, Java 21,
+Mesa llvmpipe under Xvfb, 1280 × 720 (software rendering: correctness, never GPU performance). Chapter:
+[CELESTIAL-0.16.1.md](CELESTIAL-0.16.1.md).
+
+**Conclusions checked with javap / sources (rule 4)**
+
+- `LevelRenderer.renderSky(Matrix4f, Matrix4f, float, Camera, boolean, Runnable)` (21.1.267) calls
+  `BufferUploader.drawWithShader(MeshData)` three times in the NORMAL sky: offset 531 sunrise fan (ordinal 0), 760 sun
+  (ordinal 1), 956 moon (ordinal 2); the stars are a `VertexBuffer` drawn after the moon. `MeshData` is `AutoCloseable`
+  (a skipped draw must close it). `ShaderInstance` (1.21.1) does not apply a JSON `blend`: core shaders set their blend
+  through `RenderSystem`. MixinExtras 0.5.5 ships with NeoForge 21.1 (`@WrapOperation`); NeoForge runs Mojang names
+  in production, so the mixin needs no refmap.
+
+**Executed in this session**
+
+| Check | Result |
+|---|---|
+| `./gradlew build` (checkBudget with the new `CelestialCheck`, checkFrustum, checkShaders: 28 shaders incl. the new core `celestial` and the changed `sky.fsh`, checkApiDocs, checkApiCompat against 0.12.0 and 0.13.0, checkRecipes, checkModVersion) | green |
+| `./gradlew -p examples/vfx-sample build` (VFX Sample 1.15.2 against `dist/calamidade_awakening-0.16.1.jar`) | green |
+| `xvfb-run -a ./gradlew testCelestial` (new, one client launch) | **52 / 52** after two harness corrections (see below) |
+| `./gradlew checkSkyReference` (+ `checkBackdropComposition`, `checkObjectComposition`) — `sky.fsh` changed (eclipse) | green: the 0.12 reference scenes unchanged (the eclipse path without a replacement is the same code) |
+| `xvfb-run -a ./gradlew testBackdrop` (SkyFrame/BackdropFrame changed) | 34 / 34 |
+| `xvfb-run -a ./gradlew testSky` (sky layers, eclipse, profiles) | 20 / 20 |
+| `xvfb-run -a ./gradlew testLight` (deferred regression from part A, run once) | 17 / 17 |
+| `xvfb-run -a ./gradlew testGame` (needed for the client test worlds) | 81 / 82: the one FAIL is the timing threshold of the large-crater cost (worst tick 67.2 ms on llvmpipe, `calamidade_teste:grande`); server and terrain code are untouched by this phase |
+
+**testCelestial — what is proven**
+
+- *Suppression at the original stage, not covering:* with `hide_sun` the stage counters show the vanilla sun draw
+  reached and skipped every frame (`skipped` = `hookSun`), `celestialAtStage()` is true and **no sky pass is queued**
+  (`PerfOverlay.skyPass() == false`): no post-process exists that could subtract or cover the body. The pixel at the sun
+  equals the open sky (≤ 10/255) and no silhouette exceeds the sky brightness in a 140-px box.
+- *No vanilla remnant under a replacement:* a black-tinted additive replacement (draws, adds no light) leaves exactly the
+  open sky where the vanilla sun was, while the `replaced` counter increments.
+- *Unchanged sky:* gradients (day), stars and night sky (away from the moon), sunrise and sunset colors beside a
+  replaced sun: mean difference ≤ 2–3/255 against vanilla captures from the same camera.
+- Independent sun and moon (`hide_moon` keeps the sun pixel-identical), lunar phases (full vs new cell follows the
+  game's phase for the vanilla 4 × 2 sheet and a custom 4-cell sheet; the game's moon phase untouched), rain (weather 1
+  = identical to no sun; weather 0 shines through), fixed and custom inclined orbits, `ALPHA` void moon darker than the
+  sky, emissive halo, animated sheet.
+- Transitions: a 220-tick `transition` loop never loses the body; `stop` fades back (partial vanilla shares observed)
+  to the vanilla image (≤ 6/255 at the center, ≤ 2/255 mean). Limitation of the probe: at day the sun center saturates
+  at 255 for both bodies, so the "no gap" pixel test is weak there; the layered-share sum (= 1 at every weight) is
+  proven in `CelestialCheck`.
+- Eclipse: totality darkens the replaced sun's center to black; at night with a **fixed** replacement the eclipse
+  follows the replacement's direction and the center stays ember-red before totality (the eclipse painted no sun).
+- Backdrop: over an opaque background with `vanillaSunMoon(true)` the vanilla share redrawn is 0 and the replacement is
+  redrawn (`redrawn` counter, red-dominant center).
+- Blindness: neither the stage nor the after-sky fallback draws anything. Missing texture: one warning, vanilla sun
+  identical to the baseline. Precedence: a priority-100 `VANILLA` override restores the sun over a replacement.
+  World event (SERVER scope) replaces the sun. Resource reload: replacements draw again. Nether: nothing drawn. Test
+  dimension profile: replacement at the stage; `vanillaSky(false)`: drawn after the sky (`fallback` counter).
+  Returning to the Overworld and relogging: vanilla bodies, nothing carried over.
+
+**Harness corrections during the session (not product changes):** the client receives the time only every 20 ticks,
+so aiming now uses the server's time and waits 30 ticks; demos start from a clean state; additive bodies saturate to
+white against the day sky, so color checks run at night or on unsaturated regions; the sunrise box was moved above the
+horizon (the first capture had terrain loading in). **One product bug was found by the in-game run and fixed:** bodies
+on custom or fixed orbits were wound opposite to the vanilla quad and back-face culled; they now wind like it.
+
+**Reused / not executed:** Emission and trail results of part A (`b499446`) are reused (Light Engine, Trail API and
+Emission API untouched). Not executed: shaderpacks (Iris/Oculus), third-party sky mods, physical GPU captures, a
+dedicated server with two clients (no packet changed; overrides use the existing synchronization).
+
+### 0.16.1 Emission — emissive rendering hotfix, part A (English)
+
+Branch `claude/elegant-davinci-pe8a54` (from `ca499e3`, 0.16.0). Environment: the Calamidade Cloud container, Java 21,
+Mesa llvmpipe under Xvfb, 1280 × 720 (software rendering: correctness and trends, never GPU performance).
+
+**Executed in this session**
+
+| Check | Result |
+|---|---|
+| `./gradlew build` (checkBudget with `TrailCheck` and the new `EmissionCheck`, checkFrustum, checkShaders incl. `trail`, `emission_bloom`, `emission_bloom_down`, `beams`, `lights` with `calamidade_emission.glsl`, checkApiDocs, checkApiCompat, checkRecipes, checkModVersion) | green |
+| `./gradlew testEmission` | 11 600+ checks: falloff continuity and monotonicity (1/1000 steps), tone identity below the knee, C1 knee, hue kept from 1× to 100×, per-channel clipping shown to lose the hue, white-hot monotone and bounded, NaN and negative inputs, sRGB round trip, linear-light gradients without the 50% mid dip of display-space interpolation, profile continuity across core and halo, offset, independent core and halo, API validation and tracks, hosts' `validate`, halo geometry (same segments, widened by 1 + spread, same center line, sweep base fixed), quality scaling, identical GLSL copies |
+| `./gradlew dist`, `./gradlew -p examples/vfx-sample build` | green (engine 0.16.1, VFX Sample 1.15.1 against `[0.16.1,0.17.0)`) |
+| `xvfb-run -a ./gradlew testGame` | green (prepares the world for the client tests) |
+| `xvfb-run -a ./gradlew testTrailsGame` (all cases, final round) | **102 passed, 0 failed**: idle, demos, examples, fade, lifecycle, culling, integration, profiles, reload, dimension, relog and the new `emission` case |
+| `node scripts/emission_preview.cjs` | same-camera WebGL sheet of the real trail and bloom shaders, `docs/emission-previews/webgl-trails-0161.jpg` |
+| `node scripts/previa_passes.cjs emissao_feixes emissao_feixes_dia emissao_cookie emissao_cookie_dia feixes cookie_runas` | rendered; the 0.9 and 0.15 scenes (`feixes`, `cookie_runas`) still render through the modified passes |
+
+**The `emission` in-game case** (`run/test-trails/screenshots/emission_*`): every lab demo at night and at day from the
+same place and look; legacy and emissive trails drawn in the same frame; exactly one bloom composite per frame for every
+blooming demo and for 64 blooming trails (glow draw calls ≤ trail draw calls); no glow pass when no trail asks for
+bloom; LOW keeps the emissive composition and drops the bloom, BALANCED and ULTRA composite; drawn behind a stone wall
+(depth shared with the glow); three beams, three projectors, and trail + beam + two environmental lights in one frame;
+non-emissive trails stay on the 0.16.0 path (no row, no glow); nothing emissive and no composite after stop; and a pixel
+probe: the night sky above every blooming capture stays dark.
+
+**Measured (llvmpipe, trends only)**
+
+| Scene | Frame | CPU prepare |
+|---|---|---|
+| 64 plain trails, HIGH | 30–38 ms | 0.6–1.9 ms |
+| 64 emissive trails with bloom, HIGH | 98–164 ms | 1.2–13 ms (noisy: llvmpipe rasterizes on the same CPU) |
+
+Per-pixel work (heavier trail fragment, halo fill, the glow draw, the downsample chain and the full-screen composite)
+dominates on a software rasterizer. Caching the per-trail tables cut the emission CPU preparation from 5.7 ms to about
+1 ms in the run right after the change. Physical GPU cost is **pending** (maintainer's manual test).
+
+**Found and fixed during validation**
+
+* The first in-game run drew the block atlas over the screen wherever bloom ran: `BufferUploader.drawWithShader` calls
+  `setDefaultUniforms`, which resets `Sampler0..11` from `RenderSystem.getShaderTexture` (checked with `javap`), so a
+  texture set with `ShaderInstance.setSampler` before it is replaced. Fixed with `RenderSystem.setShaderTexture(0)` around
+  the full-screen draws and `GlStateManager._bindTexture` for every bind; the WebGL preview could not show it, the night
+  sky probe now guards it.
+* WebGL preview: the exponential tone shoulder flattened bright beams (now Reinhard); emissive lights read the light
+  color as linear and toned before attenuation (now linearized body, tone of color × attenuation, cookie coverage after
+  the tone); a box `glGenerateMipmap` bloom lumped along moving lines (now a 13-tap downsample chain); trail intensity
+  multiplied core and halo by `i^2.2` (now linear).
+* In game: a symmetric sweep halo crossed the pivot and folded quads into radial seams (now past the tip only).
+* `Light.intensity` is capped at 8: the lab's first cookie demo (×12) failed mod loading; the demo uses ×4 / ×4 / ×8.
+* Test timing: `sword` (Trail Lab, no emission, sampling untouched) waited 50 client ticks for a server-driven arm pose.
+  On the untouched 0.16.0 commit it passed 2/2 (11 samples); on 0.16.1 it passed 1/3 (2 samples when it failed, the arm
+  still at rest in the capture). It now waits on the server clock: 2/2 passes (8–10 samples), and passed in the final
+  round. Recorded as a test timing fix, not a trail change.
+
+**Reused, not executed:** `testLight` (the Light Engine benchmark) and `checkSkyReference` were not run: the lights pass
+changed only behind the new emission code bit (lights without an emission run the same instructions) and sky and
+atmosphere were not touched. **Pending:** physical GPU measurement, final artistic approval, Sodium/Iris and Fabulous
+graphics with the glow buffer.
 
 ### 0.16.0 Combat VFX phase 1 — Trail & Ribbon API (English)
 
@@ -6545,9 +6990,9 @@ As outras quatro habilidades foram acionadas pelas teclas padrão U, I, V e Y. F
 
 O cliente usou Mesa llvmpipe com OpenGL 4.5. O teste cobriu um jogador em servidor integrado. Continuam pendentes multiplayer com dois clientes e medições de desempenho em GPU física.
 
-<a id="cap23"></a>
+<a id="cap24"></a>
 
-## 23. Histórico e evolução prevista
+## 24. Histórico e evolução prevista
 
 ### Published versions
 
@@ -6682,7 +7127,8 @@ The tools from 0.5.0 exist to close these items. The procedure is in TESTE-REAL.
 - Look of the beams and the light on a physical GPU (day, night, underwater) and cost of the `beams` and `lights` passes at the HIGH cap.
 - Triggers and per-source limits with two players on a dedicated server (TESTE-REAL.md, part 5) and RespectCraft running the Finisher Engine with Calamidade effects.
 - Terrain API with real protection mods (FTB Chunks, Open Parties and Claims, GriefDefender), with real players in spawn protection and adventure mode, Distant Horizons LOD on a server without DH and the cost of the rebuild on a physical GPU (TESTE-REAL.md, parts 6 and 7).
-- **0.16.1 Emission (hotfix part A):** physical GPU cost of emissive trails and the selective bloom (llvmpipe shows ~4.5× the frame time of plain trails for 64 blooming trails), final artistic approval of the Emission Laboratory, an optional scissor of the bloom composite to the glowing region; part B (celestial body removal and replacement) is a separate hotfix.
+- **0.16.1 Emission (hotfix part A):** physical GPU cost of emissive trails and the selective bloom (llvmpipe shows ~4.5× the frame time of plain trails for 64 blooming trails), final artistic approval of the Emission Laboratory, an optional scissor of the bloom composite to the glowing region; part B (celestial body removal and replacement) is implemented, see below.
+- **0.16.1 Celestial (hotfix part B):** validation with an Iris/Oculus shaderpack and with third-party sky mods; physical GPU captures of the Celestial Laboratory; artistic approval of the demonstration textures.
 - **0.16.0 Trail & Ribbon API:** physical GPU benchmark of the trail budgets (procedure in [TRAILS-0.16.md](TRAILS-0.16.md#physical-gpu-procedure-rtx-4060)); trails with Sodium/Iris and Fabulous graphics; two clients watching the same weapon trail on a dedicated server.
 - **0.15.0 Light Engine:** formal benchmarks of the phase 5 budgets (LOW 32/24, BALANCED 80/60, HIGH 176/132, ULTRA 192/192) on physical GPUs, including integrated graphics. Manual testing on an RTX 4060 was satisfactory; no formal numbers were submitted.
 
@@ -6739,6 +7185,9 @@ template. Each phase reuses the previous ones' infrastructure instead of adding 
    Motion trails, swept weapon trails from rig sockets, procedural blades and ribbons; world-space bounded history;
    batched world geometry; Timeline emission, decay and clears; coverage-first trail budget; F7 page 4; Trail
    Laboratory (vfx-sample 1.15.0). Chapter: [TRAILS-0.16.md](TRAILS-0.16.md).
+   **0.16.1 hotfixes** (same branch): part A, the shared **Emission** composition ([EMISSION-0.16.1.md](EMISSION-0.16.1.md));
+   part B, the **Celestial** overrides of the vanilla sun and moon at their own draw ([CELESTIAL-0.16.1.md](CELESTIAL-0.16.1.md),
+   Celestial Laboratory in vfx-sample 1.15.2). Not a Combat VFX phase.
 2. **Decal & Surface FX API** — planned, not started (scorch marks, frost, slash marks projected on blocks).
 3. **Impact & Distortion API** — planned, not started (impact frames beyond `Effects.Impact`, screen and world
    distortion).

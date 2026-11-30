@@ -41,7 +41,7 @@ existing scripts and tests do not break. New documentation, examples and scripts
 
 Keys: **F7** diagnostics pages (since 0.16.0 a fourth page: trails), **F8** cycles the quality mode (AUTO, LOW, BALANCED, HIGH, ULTRA).
 
-## Example addon: `/vfxsample` (VFX Sample 1.15.1)
+## Example addon: `/vfxsample` (VFX Sample 1.15.2)
 
 | Command | What it does |
 |---|---|
@@ -78,8 +78,13 @@ Keys: **F7** diagnostics pages (since 0.16.0 a fourth page: trails), **F8** cycl
 | `/vfxsample emission beam \| cookie \| combined` | Emissive beams; neon light cookies (×4 legacy / ×4 / ×8); trail, beam and environmental light together. |
 | `/vfxsample emission example trail \| beam \| cookie` | The compiled examples of `docs/EMISSION-0.16.1.md`. |
 | `/vfxsample emission stress <4..192>` · `list` · `stop` | Emissive trails with bloom (4 per instance); list the demos; stop. |
+| `/vfxsample celestial vanilla \| hide_sun \| hide_moon \| hide_both` | (1.15.2) Celestial Laboratory: restore the vanilla bodies over everything (priority 100); hide the sun, the moon or both at their own draw. |
+| `/vfxsample celestial replace_sun \| replace_moon \| big \| phases` | Subtle vanilla-style replacements; enlarged bodies; a crystal moon with custom phases. |
+| `/vfxsample celestial animated \| orbit \| emissive \| dramatic` | Animated sheet with spin; fast inclined custom orbit; Emission core and halo; fixed crimson sun and an opaque void moon. |
+| `/vfxsample celestial transition \| eclipse \| backdrop` | Vanilla ↔ replacement crossfade loop; an eclipse over a replaced sun; an opaque background redrawing a replaced sun. |
+| `/vfxsample celestial example sun \| boss` · `list` · `stop` · `reset` | The compiled examples of `docs/CELESTIAL-0.16.1.md`; list; release every demo (fade back to vanilla); end them at once. |
 | `/vfxsample event eclipse start \| release \| stop` | Server-wide persistent eclipse (World Events). |
-| `/vfxsample sky <state>` | Changes the sky state of the test dimension (5 s transition). |
+| `/vfxsample sky <state>` | Changes the sky state of the test dimension (5 s transition); since 1.15.2 also `celestial` (replaced sun and moon) and `celestial_void` (no vanilla sky, engine-drawn replacement). |
 | `/vfxsample dimension` · `dimension back` | Goes to the test dimension; back to the Overworld. |
 | `/vfxsample boss` | Spawns the Eclipse Sentinel (Boss API demo). |
 | `/vfxsample boss crater on \| off` | The Sentinel's small crater at the start of Fury. |
@@ -166,6 +171,7 @@ English task names are canonical; the Portuguese names stay operational.
 | `testTrails` | — | (0.16.0) Pure trail checks; no game launch; also part of `checkBudget`. |
 | `testTrailsGame` | — | (0.16.0) Trail Laboratory in game (`xvfb-run -a`); run `testGame` first. `-Ptrails.cases=…`, `-Ptrails.debug=true`. Since 0.16.1 the `emission` case (Emission Laboratory captures, counters, night-sky probe). |
 | `testEmission` | — | (0.16.1) Pure Emission checks; also inside `checkBudget`. |
+| `testCelestial` | — | (0.16.1) Celestial overrides in game (`xvfb-run -a`): hide, replace, phases, sunrise/sunset, rain, orbits, emission, transitions, eclipse, backdrop, blindness, missing texture, precedence, world event, reload, Nether, profile and engine-owned sky, relog. Run `testGame` and build the vfx-sample first. |
 | `checkSkyReference` | `checkCeuReferencia` | Sky visual reference (Node, Playwright). |
 | `checkBackdropComposition` · `checkObjectComposition` | `checkFundoComposicao` · `checkObjetosComposicao` | Pixel probes. |
 

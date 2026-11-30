@@ -77,6 +77,13 @@ Start from the skeleton: `python3 scripts/novo_efeito.py <namespace> <name> --pr
 - Diffusion: the analytic halo is always available; `bloom(strength, radius)` adds the shared selective bloom (trails only; LOW drops it, BALANCED reduces it). Lights illuminate the world and are a separate, budgeted choice: an emissive trail never creates lights.
 - Ink, smoke, dark energy: keep `Trail.Blend.ALPHA` (or `PREMULTIPLIED`) — the body covers and the emission glows on top; or no emission at all.
 
+### 3c-quater. Vanilla sun and moon: Celestial (optional, 0.16.1 part B, experimental)
+
+- To hide or replace the vanilla sun or moon use `Effects.celestial(id, Celestial...)` (or `SkyProfile.StateBuilder.celestial` for a dimension). Never cover them with a backdrop, an opaque sky layer or a subtraction shader, and never replace `minecraft:textures/environment/sun.png` globally. Chapter `docs/CELESTIAL-0.16.1.md`; recipe 30; lab `/vfxsample celestial <demo>`.
+- `Celestial.hidden(Body.SUN).build()`; `Celestial.sun().texture("ns:textures/sky/x.png").size(40).build()`; moon phases: default 4 × 2 vanilla sheet, `.phases(cols, rows)` custom, `.staticPhase()`; `.orbit(period, offset).inclination(deg)` or `.fixed(az, el)`; `.weather(0..1)`; `.blend(ALPHA)` for dark/opaque bodies; `.emission(Emission...)` for core and halo (no selective bloom); `.smooth(true)` for painted textures.
+- Boss fight or global event: put the override on the phase's or event's effect with `weightPhase`/envelope; it fades back to vanilla when the effect ends. Conflicts: `.priority(0..100)`, then events > HERO > effects > profile; a priority-100 `Celestial.vanilla(...)` restores the vanilla bodies.
+- Visual only: time, moon phase, daylight, light levels, spawning and weather never change. A third sun is a `SkyImage`, not an override.
+
 ### 3d. Orientation, sources and triggers (optional, 0.10.0)
 
 - **Turning the effect:** `Effects.start(id, level, position, yaw, pitch)` or `Effects.start(id, level, Placement...)`. `Placement.at(pos).withLookOf(player)`, `.facing(target)`, `.arrivingFrom(attacker.getEyePosition())` (direction of the blow), `.shifted(right, up, forward)`, `Placement.on(mob).followingBody()` (yaw follows the body). Write points with `Point.facing(right, up, forward)`: they turn with the instance. Without orientation, everything stays as in 0.9 (forward = south).
