@@ -27,7 +27,7 @@ import java.util.UUID;
 import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
 
 /**
- * Celestial Laboratory (VFX Sample 1.15.2, engine 0.16.1): independent removal and replacement of the vanilla sun and
+ * Celestial Laboratory (VFX Sample 1.15.2, engine 0.16.1; garden and luminosity since 1.15.3, engine 0.16.2): independent removal and replacement of the vanilla sun and
  * moon through {@link Celestial}. {@code /vfxsample celestial <demo>} starts one sustained effect on the player (range
  * 1024, so the whole area sees it); {@code stop} releases every demo (the bodies fade back to vanilla with the
  * envelope), {@code reset} ends them at once. Demos replace each other: starting one releases the previous.
@@ -46,6 +46,8 @@ import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
  * <li>{@code backdrop}: an opaque gradient background that redraws the bodies, with a replaced sun;</li>
  * <li>{@code dramatic}: a fixed crimson sun and a black void moon that covers the sky behind it;</li>
  * <li>{@code example sun|boss}: the compiled examples of the chapter;</li>
+ * <li>{@code garden} (1.15.3): the Celestial Garden, one cohesive Vanilla++ sky ({@link CelestialGarden});</li>
+ * <li>{@code luminosity} (1.15.3): one moon six ways — surface, rim, core, halo, white-hot ({@link CelestialLuminosity});</li>
  * <li>{@code stop}, {@code reset}, {@code list}.</li>
  * </ul>
  */
@@ -117,6 +119,9 @@ public final class CelestialLab {
                 .blend(Celestial.Blend.ALPHA).weather(0).build());
         ReplacedSun.register();
         BossNight.register();
+        // 0.16.2 (VFX Sample 1.15.3): the Celestial Garden and the luminosity comparison.
+        CelestialGarden.register();
+        CelestialLuminosity.register();
     }
 
     /** {@code /vfxsample celestial ...} */
@@ -124,12 +129,15 @@ public final class CelestialLab {
         var root = Commands.literal("celestial");
         for (String demo : DEMOS.keySet())
             root.then(Commands.literal(demo).executes(ctx -> start(ctx.getSource(), DEMOS.get(demo), demo)));
+        root.then(Commands.literal("garden").executes(ctx ->
+            start(ctx.getSource(), "garden", CelestialGarden.ID, CelestialGarden.STARS_ID)));
+        root.then(Commands.literal("luminosity").executes(ctx -> start(ctx.getSource(), "luminosity", CelestialLuminosity.ID)));
         root.then(Commands.literal("example")
             .then(Commands.literal("sun").executes(ctx -> start(ctx.getSource(), ReplacedSun.ID, "example_sun")))
             .then(Commands.literal("boss").executes(ctx -> start(ctx.getSource(), BossNight.ID, "example_boss"))));
         root.then(Commands.literal("list").executes(ctx -> {
             ctx.getSource().sendSuccess(() -> Component.translatableWithFallback("command.vfxsample.celestial.list",
-                "celestial demos: %s; example sun|boss; stop; reset", String.join(", ", DEMOS.keySet())), false);
+                "celestial demos: %s; garden; luminosity; example sun|boss; stop; reset", String.join(", ", DEMOS.keySet())), false);
             return DEMOS.size();
         }));
         root.then(Commands.literal("stop").executes(ctx -> {
@@ -148,14 +156,25 @@ public final class CelestialLab {
     }
 
     private static int start(CommandSourceStack source, ResourceLocation id, String name) throws CommandSyntaxException {
+        return start(source, name, id);
+    }
+
+    /** Starts one demo made of one or more effects (released together). */
+    private static int start(CommandSourceStack source, String name, ResourceLocation... ids) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         release(player.getUUID());
-        var h = Effects.start(id, player.serverLevel(), Placement.at(player.position(), 0, 0)
-            .withCaster(player).withSource(EffectSource.script()));
-        h.ifPresent(handle -> LIVE.computeIfAbsent(player.getUUID(), k -> new ArrayList<>()).add(handle));
+        int started = 0;
+        for (ResourceLocation id : ids) {
+            var h = Effects.start(id, player.serverLevel(), Placement.at(player.position(), 0, 0)
+                .withCaster(player).withSource(EffectSource.script()));
+            if (h.isPresent()) {
+                LIVE.computeIfAbsent(player.getUUID(), k -> new ArrayList<>()).add(h.get());
+                started++;
+            }
+        }
         source.sendSuccess(() -> Component.translatableWithFallback("command.vfxsample.celestial.started",
             "celestial %s", name), false);
-        return h.isPresent() ? 1 : 0;
+        return started;
     }
 
     /** Releases the player's demos: each plays its exit, so the vanilla bodies fade back in. */
