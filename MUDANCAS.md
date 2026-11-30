@@ -1,6 +1,38 @@
 # Mudanças
 
-**Status (English): last published release 0.14.0 (v0.14.0); 0.16.1 experimental (emissive rendering hotfix part A, celestial overrides part B) on top of 0.16.0 experimental (Combat VFX phase 1, trails) and the unpublished 0.15.0 stabilization, see the first entries. Estado: 0.15.0 experimental (Light Engine) no branch `claude/great-pascal-pq0xtj`, não publicada; 0.14.0 candidata ao release, não publicada (seção abaixo). Último release publicado: 0.13.0 (release v0.13.0, tag no commit `2c90f60`). Release anterior: 0.12.0 compilada (motor; vfx-sample 1.9.0), coberta pelos testes de build (`checkBudget` com `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck`; 173 casos GLSL), pela prévia fora do jogo (`node scripts/previa_passes.cjs ceu`) e pelos testes em jogo `./gradlew testeJogo` (eventos globais e céu por dimensão no servidor dedicado, com reinício) e `xvfb-run ./gradlew testeCeu` (cliente). Pendentes: GPU física, dois jogadores em dimensões diferentes vendo o mesmo eclipse.** Veja docs/VALIDACAO.md e o roteiro em docs/TESTE-REAL.md (parte 10).
+**Status (English): last published release 0.14.0 (v0.14.0); 0.16.2 experimental (Sky Engine visual refinement, see the first entry) on top of 0.16.1 experimental (emissive rendering hotfix part A, celestial overrides part B) on top of 0.16.0 experimental (Combat VFX phase 1, trails) and the unpublished 0.15.0 stabilization, see the first entries. Estado: 0.15.0 experimental (Light Engine) no branch `claude/great-pascal-pq0xtj`, não publicada; 0.14.0 candidata ao release, não publicada (seção abaixo). Último release publicado: 0.13.0 (release v0.13.0, tag no commit `2c90f60`). Release anterior: 0.12.0 compilada (motor; vfx-sample 1.9.0), coberta pelos testes de build (`checkBudget` com `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck`; 173 casos GLSL), pela prévia fora do jogo (`node scripts/previa_passes.cjs ceu`) e pelos testes em jogo `./gradlew testeJogo` (eventos globais e céu por dimensão no servidor dedicado, com reinício) e `xvfb-run ./gradlew testeCeu` (cliente). Pendentes: GPU física, dois jogadores em dimensões diferentes vendo o mesmo eclipse.** Veja docs/VALIDACAO.md e o roteiro em docs/TESTE-REAL.md (parte 10).
+
+# 0.16.2 — Sky Engine visual refinement (experimental, not published)
+
+Branch `claude/elegant-davinci-pe8a54`, on top of 0.16.1 part B (`508f068`); engine **0.16.2**, VFX Sample **1.15.3**.
+**No network channel added or changed** (still run the same engine version on the server and every client). Public
+API: additive only (`checkApiCompat` green). Chapter: `docs/SKY-0.16.2.md`.
+
+- **Causes found and fixed:** painted (non pixel-art) round textures were drawn nearest with hard alpha edges
+  (staircase silhouettes when enlarged); replacements were drawn at the vanilla stage,
+  under the vanilla stars and the engine's star fields (stars through bodies, even with `Blend.ALPHA`); the default
+  additive blend made bright bodies read as glowing overlays.
+- **Celestial:** explicit `filter(SkyImage.Filter)` (PIXEL, the vanilla nearest look, stays the default; SMOOTH for
+  painted textures); `surface(0..1)`
+  (coverage independent from light; ALPHA = 1) with `Param.SURFACE`; bodies with a surface are drawn **among the sky
+  objects** at `order(int)` (default `DEFAULT_SOLID_ORDER` 250), so they hide the vanilla stars and the star fields;
+  `stage()` keeps the 0.16.1 stage; `silhouette(SkySilhouette.DISC)`; `State.surface()` with the 0.16.1 constructor kept.
+- **New `SkySilhouette`** (TEXTURE, DISC): analytic outline antialiased to one screen pixel at any size.
+- **SkyImage bodies:** `emission(Emission)` (core, halo, rim, gradient, mask, backdrop, tracks), `disc`, `silhouette`,
+  `surface`, `spin` and `drift` on the image clock, `extent()`. The sprite data row grows to 16 texels.
+- **Square stars:** `StarField.Builder.square(true)`, flat squares like the vanilla stars.
+- **Nebula arcs:** `Nebula.arc(az, el, radius, halfWidth)`, `Shape.ARC`, `spectrum(int...)`, `wisps(float)`: rainbow-like
+  arcs, planetary halos, luminous ribbons, on the existing band mesh and shader.
+- **Visual change to note:** a `Blend.ALPHA` replacement is now drawn after the vanilla stars and star fields (it hides
+  them); `stage()` keeps the 0.16.1 look. Filtering defaults are unchanged.
+- **VFX Sample 1.15.3:** `/vfxsample celestial garden` (Celestial Garden: a Vanilla++ sky — square pixel sun, moon,
+  planets and stars with Botania-inspired halos, colors, arcs and motion; original textures from
+  `scripts/make_garden_textures.py`) and `/vfxsample celestial luminosity` (a round painted moon six ways). A
+  demonstration, not a required style.
+- **Tests:** `CelestialCheck` covers the new API (defaults, ranges, order, SURFACE track, image extent, arcs);
+  `testCelestial` gains the garden scenario (ordered draw counter, solid vs additive star occlusion, captures). Harness
+  fix: the celestial test's common effects moved to `CelestialCommon`, because `CelestialScript`'s client types made
+  the dedicated server of `testGame` fail to load the test mod since 0.16.1 part B.
 
 # 0.16.1 — celestial overrides, hotfix part B (experimental, not published)
 

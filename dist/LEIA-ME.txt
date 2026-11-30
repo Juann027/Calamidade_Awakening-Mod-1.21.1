@@ -1,3 +1,8 @@
+Experimental JARs of Calamidade_Awakening 0.16.2 (Sky Engine visual refinement: smooth and solid celestial bodies
+that hide the stars, analytic round outlines, surface opacity independent of light, Emission on sky images, Nebula arcs)
+and VFX Sample 1.15.3 (/vfxsample celestial garden, /vfxsample celestial luminosity). Not a release.
+VFX Sample 1.15.3 needs engine [0.16.2,0.17.0). Chapter: docs/SKY-0.16.2.md.
+
 Experimental JARs of Calamidade_Awakening 0.16.1 (hotfix part A: the shared Emission composition for trails, beams
 and lights, with opt-in selective bloom for trails; hotfix part B: Celestial overrides, the vanilla sun and moon hidden
 or replaced independently at their own draw) and VFX Sample 1.15.2 (Emission Laboratory, /vfxsample emission ...;

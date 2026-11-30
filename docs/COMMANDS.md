@@ -82,6 +82,8 @@ Keys: **F7** diagnostics pages (since 0.16.0 a fourth page: trails), **F8** cycl
 | `/vfxsample celestial replace_sun \| replace_moon \| big \| phases` | Subtle vanilla-style replacements; enlarged bodies; a crystal moon with custom phases. |
 | `/vfxsample celestial animated \| orbit \| emissive \| dramatic` | Animated sheet with spin; fast inclined custom orbit; Emission core and halo; fixed crimson sun and an opaque void moon. |
 | `/vfxsample celestial transition \| eclipse \| backdrop` | Vanilla ↔ replacement crossfade loop; an eclipse over a replaced sun; an opaque background redrawing a replaced sun. |
+| `/vfxsample celestial garden` | (1.15.3) Celestial Garden: one cohesive magical sky — ringed giant, rim-lit dark world, pastel moons, neon stars, tinted star layers, rainbow arc, ribbons, aurora, solid lavender moon and rose-gold sun. See `docs/SKY-0.16.2.md`. |
+| `/vfxsample celestial luminosity` | (1.15.3) The same moon six ways over a dense star field (face south): solid, translucent, dark with rim, core and halo, white-hot, additive. |
 | `/vfxsample celestial example sun \| boss` · `list` · `stop` · `reset` | The compiled examples of `docs/CELESTIAL-0.16.1.md`; list; release every demo (fade back to vanilla); end them at once. |
 | `/vfxsample event eclipse start \| release \| stop` | Server-wide persistent eclipse (World Events). |
 | `/vfxsample sky <state>` | Changes the sky state of the test dimension (5 s transition); since 1.15.2 also `celestial` (replaced sun and moon) and `celestial_void` (no vanilla sky, engine-drawn replacement). |

@@ -1,5 +1,8 @@
 # Celestial 0.16.1 — independent sun and moon overrides (experimental)
 
+> 0.16.2 refines this API (smooth filtering by default, `surface`, `order`, `SkySilhouette.DISC`): see
+> [SKY-0.16.2.md](SKY-0.16.2.md).
+
 Engine **0.16.1 Experimental**, hotfix part B; VFX Sample **1.15.2**. Branch `claude/elegant-davinci-pe8a54`.
 
 The `Celestial` API lets an addon keep, hide or replace the vanilla sun and moon **independently**, at the stage where
@@ -308,7 +311,8 @@ public static final SkyProfile.State CELESTIAL = SkyProfile.State.builder()
 
 - Shaderpacks (Iris/Oculus) are not validated; a pack that owns the sky program may change how a replacement looks.
 - Sky renderers of other mods that override `renderSky` own the sky: no replacement there (by design).
-- Stars are drawn after the moon (vanilla order), so they also show over an `ALPHA` (opaque) moon.
+- Stars are drawn after the moon (vanilla order), so they also show over an `ALPHA` (opaque) moon. **Fixed in 0.16.2**: a
+  replacement with a surface (ALPHA included) is drawn among the sky objects and hides them; see [SKY-0.16.2.md](SKY-0.16.2.md).
 - The Nether and the End have no vanilla celestial stage: overrides do nothing there; use `SkyImage` or `Sky.body()`.
 - A layer anchored on a body follows the replacement only while one replacement holds at least half of the body; in
   a 50/50 crossfade between two custom orbits it jumps to the stronger one.
