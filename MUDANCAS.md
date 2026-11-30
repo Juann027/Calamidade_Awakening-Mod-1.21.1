@@ -2,6 +2,24 @@
 
 **Status (English): last published release 0.14.0 (v0.14.0); 0.16.2 experimental (Sky Engine visual refinement, see the first entry) on top of 0.16.1 experimental (emissive rendering hotfix part A, celestial overrides part B) on top of 0.16.0 experimental (Combat VFX phase 1, trails) and the unpublished 0.15.0 stabilization, see the first entries. Estado: 0.15.0 experimental (Light Engine) no branch `claude/great-pascal-pq0xtj`, não publicada; 0.14.0 candidata ao release, não publicada (seção abaixo). Último release publicado: 0.13.0 (release v0.13.0, tag no commit `2c90f60`). Release anterior: 0.12.0 compilada (motor; vfx-sample 1.9.0), coberta pelos testes de build (`checkBudget` com `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck`; 173 casos GLSL), pela prévia fora do jogo (`node scripts/previa_passes.cjs ceu`) e pelos testes em jogo `./gradlew testeJogo` (eventos globais e céu por dimensão no servidor dedicado, com reinício) e `xvfb-run ./gradlew testeCeu` (cliente). Pendentes: GPU física, dois jogadores em dimensões diferentes vendo o mesmo eclipse.** Veja docs/VALIDACAO.md e o roteiro em docs/TESTE-REAL.md (parte 10).
 
+# 0.16.2 hotfix B — unified celestial motion and anchoring (experimental, not published)
+
+Same engine version (0.16.2), VFX Sample **1.15.4**, on top of `e143887`. **No network channel added or changed.** Public
+API: additive only (`checkApiCompat` green). Chapter: `docs/SKY-0.16.2.md`, section 9.
+
+- **`SkyMotion`** (FIXED, CELESTIAL, ORBIT, FOLLOW, SATELLITE) and **`SkyAnchor`** (sun, moon, object id). Shared by
+  `SkyImage`, `SkyImpostor`, `StarField` (constellations included) and `Nebula` through `id(String)` and
+  `motion(SkyMotion)`; `effectiveMotion()` reports the legacy FIXED/CELESTIAL behavior of objects without one.
+- One orbit formula: `SkyMotionMath.orbitPoint`, also used by the `Celestial` custom orbits (`CelestialMath.onOrbit`).
+- The hierarchy is resolved once per frame, only when a motion is active: parents before children, memoized (rings
+  share the planet's calculation), same source first, at most 4 links, cycles and missing parents falling back to
+  HIDE or FIXED, order-independent. Inherited position always, rotation by default, visibility on request. Satellites
+  pass behind an object parent on the far half of an inclined circle.
+- The sun and moon as parents are the bodies as drawn (the dominant replacement's own orbit or fixed spot, or vanilla).
+- VFX Sample 1.15.4: `/vfxsample celestial orbits [normal|fast|faster]` (1×, 20×, 200×); test dimension state
+  `/vfxsample sky orbits` (compiled example `OrbitalProfile`); recipe 26 synced. The Celestial Garden is unchanged.
+- Tests: `SkyMotionCheck` in `checkBudget`; `testCelestial` gains the orbit scenario and the profile check.
+
 # 0.16.2 — Sky Engine visual refinement (experimental, not published)
 
 Branch `claude/elegant-davinci-pe8a54`, on top of 0.16.1 part B (`508f068`); engine **0.16.2**, VFX Sample **1.15.3**.

@@ -143,3 +143,153 @@ unchanged; `dramatic`'s void moon (`Blend.ALPHA`) now hides the stars.
   the selective bloom (trails only): the analytic halo is the diffusion. The halo is full under the core width
   (Emission's definition): use `across` to keep it on the limb.
 - Shaderpacks are still not validated for the sky objects or the celestial stage.
+
+## 9. Hotfix B — celestial motion and anchoring
+
+Engine 0.16.2 (same version), VFX Sample **1.15.4**. One shared motion descriptor, `SkyMotion`, for every sky object.
+It generalizes the orbit math the `Celestial` custom orbits already used: there is one formula
+(`SkyMotionMath.orbitPoint`), and `CelestialMath.onOrbit` now calls it. No new pass, packet, buffer or budget, and no
+change to appearance, emission, filtering or budgets. Objects without a motion behave exactly as before.
+
+### 9.1 The model
+
+A motion is a rotation of the object's own frame (object to world), resolved once per frame on the client from the
+clock:
+
+| Mode | Factory | Directions of the object are… |
+|---|---|---|
+| `FIXED` | `SkyMotion.fixed()` | world directions (default of images and impostors) |
+| `CELESTIAL` | `SkyMotion.celestial()` | the directions seen at midnight, turning with the vanilla stars (default of star fields and nebulae; `celestial(true)`) |
+| `ORBIT` | `SkyMotion.orbit(periodTicks)` | relative to a point on its own great-circle orbit |
+| `FOLLOW` | `SkyMotion.follow(SkyAnchor)` | relative to a parent's point (sun, moon, another object) |
+| `SATELLITE` | `SkyMotion.satellite(SkyAnchor, radiusDegrees, periodTicks)` | relative to a point circling the parent |
+
+For the relative modes, azimuth 0 and elevation 0 is the moving point. Azimuth goes to its right (on an orbit, the
+direction of travel) and elevation goes up. A `SkyImage`/`SkyImpostor` whose builder never set a direction sits on the
+point. A star field, a constellation or a nebula authored around (0, 0) moves as one group: one rotation per frame, not
+one orbit per star. Timeline tracks (azimuth, elevation, roll, size, rotation), spin and drift still work inside the
+moving frame.
+
+`orbit(24000)` on the world clock moves exactly like the vanilla sun: zenith at day time 6000, setting in the west.
+`inclination` tilts the plane about the east-west axis (like `Celestial.Builder.inclination`). `node` turns it about
+the vertical. `phase` shifts it along the path.
+
+### 9.2 API (actual signatures)
+
+```java
+// dev.calamidade_awakening.api.v1
+public final class SkyMotion {
+    public static final int MAX_DEPTH = 4;
+    public static final float MAX_SPEED = 1000, MIN_PERIOD = 20, MAX_PERIOD = 24_000_000, MAX_RADIUS = 90;
+    public enum Mode { FIXED, CELESTIAL, ORBIT, FOLLOW, SATELLITE }
+    public enum Fallback { HIDE, FIXED }
+    public static SkyMotion fixed();
+    public static SkyMotion celestial();
+    public static Builder orbit(float periodTicks);
+    public static Builder follow(SkyAnchor parent);
+    public static Builder satellite(SkyAnchor parent, float radiusDegrees, float periodTicks);
+    // accessors: mode(), parent(), period(), inclination(), node(), phase(), orientation(), radius(), speed(),
+    // retrograde(), clock(), inheritRotation(), inheritVisibility(), fallback(), relative()
+    public static final class Builder {
+        Builder inclination(float degrees);   // -90..90
+        Builder node(float degrees);          // orbit: azimuth of the node
+        Builder phase(float degrees);         // along the orbit or the satellite circle at time 0
+        Builder orientation(float degrees);   // roll of the moving frame
+        Builder retrograde();
+        Builder speed(float multiplier);      // (0, 1000]: accelerated motion for inspection
+        Builder clock(SkyImage.Clock value);  // WORLD (day clock, default) or INSTANCE (effect/event age)
+        Builder inheritRotation(boolean value);   // default true
+        Builder inheritVisibility(boolean value); // default false
+        Builder whenMissing(Fallback value);      // default HIDE
+        SkyMotion build();
+    }
+}
+public final class SkyAnchor {
+    public enum Kind { SUN, MOON, OBJECT }
+    public static SkyAnchor sun();
+    public static SkyAnchor moon();
+    public static SkyAnchor object(String id);   // [a-z0-9_], up to 64
+    public Kind kind();
+    public String id();
+}
+// SkyImage, SkyImpostor, StarField, Nebula (builders and accessors):
+Builder id(String value);         Builder motion(SkyMotion value);
+String id();                      SkyMotion motion();       SkyMotion effectiveMotion();
+```
+
+### 9.3 Hierarchy rules
+
+- **Parents:** `SkyAnchor.sun()` / `moon()` are the bodies the player sees. That is the dominant `Celestial` replacement
+  when one holds at least half of the body, on its own custom orbit, vanilla orbit (with its `ORBIT` offset) or fixed
+  spot; otherwise the vanilla body. `SkyAnchor.object(id)` is another sky object with that `id`. It is looked up in the
+  same effect instance, global event or profile state first, then across every active source (the most important
+  first).
+- **Attachment point:** a child attaches to the parent's own point: a picture's direction (tracks and drift included),
+  a cloud nebula's center, or a star field's (0, 0).
+- **Resolution:** parents are resolved before children, once per frame, and shared. A planet and its rings use one
+  orbital calculation; the rings `FOLLOW` the planet.
+- **Limits:** chains are at most `MAX_DEPTH` = 4 links. Chains are checked before resolution, so the result never depends
+  on order. A cycle, a deeper chain, a missing parent, or the sun/moon in a dimension without them uses `Fallback.HIDE`
+  (not drawn) or `Fallback.FIXED` (directions read as world directions).
+- **Inheritance:** a child always takes the parent's position. It takes the parent's orientation unless
+  `inheritRotation(false)`, in which case it stays upright. It takes the parent's visibility only with
+  `inheritVisibility(true)`: the object's weight times the parent's, or times the share of the sun/moon that is not
+  hidden. The object's own daylight, horizon and opacity reactions always apply, so a constellation can follow the moon
+  and still show only at night.
+- **Satellites:** a satellite of an object parent is drawn just above the parent's draw order, or just below it on the far
+  half of an inclined circle (it passes behind the planet).
+- **Clocks:** `WORLD` is the client's day clock (the same on every client, in step with `/time` and the celestial
+  orbits). `INSTANCE` is the effect's or global event's age; a profile has no instance and uses the world clock.
+- **Motion effects off:** orbits and satellites keep moving, because they are sky positions like the sun's. Only spin and
+  drift stop, as before.
+
+### 9.4 Compiled examples
+
+```java
+// examples/vfx-sample/.../celestial/CelestialOrbits.java (abridged; /vfxsample celestial orbits [normal|fast|faster])
+SkyImage amber = SkyImage.of(TEX + "px_amber_moon.png").size(7).id("amber")
+    .motion(SkyMotion.orbit(48000).inclination(35).node(40).phase(-20).speed(speed).build()).build();
+SkyImage giant = SkyImage.of(TEX + "px_giant.png").size(18).id("giant").order(300)
+    .motion(SkyMotion.orbit(72000).inclination(-22).node(-35).phase(15).speed(speed).build()).build();
+SkyMotion onGiant = SkyMotion.follow(SkyAnchor.object("giant")).build();
+SkyImage ringBack = SkyImage.of(TEX + "px_giant_ring_back.png").size(36).order(298).motion(onGiant).build();
+SkyImage ringFront = SkyImage.of(TEX + "px_giant_ring_front.png").size(36).order(302).motion(onGiant).build();
+SkyImage moonlet = SkyImage.of(TEX + "px_rose_moon.png").size(3.2f)
+    .motion(SkyMotion.satellite(SkyAnchor.object("giant"), 16, 2400).inclination(70).speed(speed).build()).build();
+StarField lyre = StarField.catalog()                       // authored around (0, 0) = the moon
+    .star("a", 10, 6, -1.2f, 0xffd8f4ff).star("b", 14, 10, .4f, 0xffbfe8ff) /* ... */
+    .constellation(0x7090c0ff, "a", "b", "c", "d", "a")
+    .motion(SkyMotion.follow(SkyAnchor.moon()).build()).build();   // daylight 1: night only
+Nebula path = Nebula.arc(40, -35, 90, .25f) /* the amber orbit's path: pole at (node, -inclination) */ .build();
+```
+
+```java
+// examples/vfx-sample/.../celestial/examples/OrbitalProfile.java — dimension profile (/vfxsample sky orbits)
+public static final SkyProfile.State ORBITS = SkyProfile.State.builder()
+    .images(
+        SkyImage.of(TEX + "px_giant.png").id("world").size(16).filter(SkyImage.Filter.PIXEL)
+            .motion(SkyMotion.orbit(120000).inclination(30).node(-20).phase(40).build()).build(),
+        SkyImage.of(TEX + "px_giant_ring_back.png").size(32).filter(SkyImage.Filter.PIXEL).order(298)
+            .motion(SkyMotion.follow(SkyAnchor.object("world")).build()).build(),
+        SkyImage.of(TEX + "px_giant_ring_front.png").size(32).filter(SkyImage.Filter.PIXEL).order(302)
+            .motion(SkyMotion.follow(SkyAnchor.object("world")).build()).build(),
+        SkyImage.of(TEX + "px_rose_moon.png").size(3).filter(SkyImage.Filter.PIXEL)
+            .motion(SkyMotion.satellite(SkyAnchor.object("world"), 14, 6000).inclination(60).build()).build())
+    .stars(StarField.random(4242, 60).region(0, 0, 12).square(true)
+        .motion(SkyMotion.follow(SkyAnchor.moon()).build()).build())
+    .build();
+```
+
+### 9.5 Performance
+
+The resolver runs only when some active sky object has a motion; otherwise nothing is computed. It does one pass over
+the frame's sky objects (a few small 3 × 3 rotations each) with memoized parents. Star fields and nebulae move with the
+one object frame they already had. There is no per-star work and no new GPU resource.
+
+### 9.6 Limitations
+
+- `Celestial` replacements cannot themselves follow another object: they keep their vanilla, custom or fixed orbits,
+  and other objects can follow them.
+- Sky layers (`Sky.*`) keep their own anchors (`onSun()`, `onMoon()`, directions); they are not part of the motion
+  hierarchy.
+- An object follows at most one parent; there is no gravity or orbital physics.

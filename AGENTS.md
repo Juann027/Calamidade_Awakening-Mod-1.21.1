@@ -26,6 +26,8 @@ Since 0.13.0 (branch `claude/bosses-0.13`, release v0.13.0 published), **Boss AP
 
 **0.16.2 Experimental — Sky Engine visual refinement** (same branch, VFX Sample 1.15.3): celestial replacements keep the vanilla pixel look by default (`filter(SMOOTH)` for painted textures), have a `surface` opacity independent of their light and, when solid, are drawn among the sky objects so they hide the stars; `SkySilhouette.DISC` outlines; `SkyImage` bodies with `emission`, `disc`, `surface`, `spin`, `drift`; `Nebula.arc` with a `spectrum`; square stars (`StarField...square(true)`). Direction: Vanilla++ (square pixel art plus Botania-like luminosity); demo `/vfxsample celestial garden` and `luminosity`. Chapter: [docs/SKY-0.16.2.md](docs/SKY-0.16.2.md).
 
+**0.16.2 hotfix B — celestial motion and anchoring** (VFX Sample 1.15.4): `SkyMotion` (FIXED, CELESTIAL, ORBIT, FOLLOW, SATELLITE) and `SkyAnchor` (sun, moon, object id) on `SkyImage`, `SkyImpostor`, `StarField` and `Nebula` via `id(...)` and `motion(...)`; one shared orbit formula with the celestial custom orbits; hierarchy resolved once per frame (depth 4, cycles and missing parents fall back). Demo `/vfxsample celestial orbits [normal|fast|faster]`. Chapter: [docs/SKY-0.16.2.md](docs/SKY-0.16.2.md#9-hotfix-b--celestial-motion-and-anchoring).
+
 Current version: last published release **0.14.0** (v0.14.0, with vfx-sample 1.11.0); in the build, engine **0.16.1** (experimental, not published; 0.16.0 Combat VFX phase 1 plus the emissive rendering hotfix part A and the celestial overrides part B); example `examples/vfx-sample` **1.15.2** (depends on `[0.16.1,0.17.0)`). NeoForge 21.1.267 in the build; checked with 21.1.265 (`-Pneoforge.version=21.1.265`).
 
 ## Repository map
