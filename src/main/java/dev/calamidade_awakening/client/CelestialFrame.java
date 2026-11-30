@@ -76,7 +76,7 @@ final class CelestialFrame {
     /** Directions (world axes) of the drawn replacements: [body][slot] = x, y, z. */
     private final double[][] directions = new double[2][3 * Celestial.MAX_DRAWN];
     private final float[] cell = new float[9];
-    private final float[] linear = new float[3];
+    private final float[] linear = new float[3], across = new float[8];
     private final Matrix4f view = new Matrix4f(), projection = new Matrix4f(), model = new Matrix4f();
     private ShaderInstance shader;
     private VertexBuffer quad;
@@ -357,6 +357,9 @@ final class CelestialFrame {
                 shader.safeGetUniform("CaCelGradA").set(linear[0], linear[1], linear[2], 0);
                 Emission.linear(stops[stops.length - 1], linear);
                 shader.safeGetUniform("CaCelGradB").set(linear[0], linear[1], linear[2], 0);
+                SkySprites.radial(emission, across, 0);
+                shader.safeGetUniform("CaCelAcrA").set(across[0], across[1], across[2], across[3]);
+                shader.safeGetUniform("CaCelAcrB").set(across[4], across[5], across[6], across[7]);
             } else {
                 shader.safeGetUniform("CaCelB").set(cell[8], 0, 0, 0);
                 shader.safeGetUniform("CaCelC").set(2f, 3f, 1f, c.silhouette() == dev.calamidade_awakening.api.v1.SkySilhouette.DISC ? 1f : 0f);

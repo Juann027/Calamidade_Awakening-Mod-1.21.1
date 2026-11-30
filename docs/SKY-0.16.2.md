@@ -61,8 +61,9 @@ moons, luminous stars, ring halves, symbols. New in 0.16.2:
 |---|---|
 | `disc(0.05..1)` | Radius of the round body, fraction of half the picture's smaller side (default 1) |
 | `silhouette(SkySilhouette.DISC)` | Analytic antialiased outline of that disc |
-| `emission(Emission)` | Core, inner/outer halo, body, white-hot, radial gradient, mask, backdrop and `Emission.Param` tracks — the same composition as trails, beams, lights and celestial overrides, measured radially from the disc. The quad grows to hold the halo (`extent()`) |
+| `emission(Emission)` | Core, inner/outer halo, body, white-hot, radial gradient, mask, backdrop, `across` as a radial profile (rims) and `Emission.Param` tracks — the same composition as trails, beams, lights and celestial overrides, measured radially from the disc. The quad grows to hold the halo (`extent()`) |
 | `surface(0..1)` | How much the picture hides what is behind it, independent of its light (default 1; 0 = light only) |
+| `brightness` (existing) | With an emission it scales the picture's own light only, not the core, halo or rim |
 | `spin(°/s)`, `drift(°/s)` | Turn in the plane of the sky and slow azimuth drift on the image clock (instance age, or world time in profiles — which have no tracks); stop with "motion effects" off |
 
 Luminosity recipes (all with the same texture):
@@ -71,8 +72,8 @@ Luminosity recipes (all with the same texture):
 |---|---|
 | Solid planet | defaults (`surface(1)`), `silhouette(DISC)` |
 | Translucent body | `surface(.35f)` — colors kept, what is behind shows through |
-| Dark planet with a glowing atmospheric rim | `brightness(.25f)` or a dark texture; `emission(Emission.builder().coreWidth(.9f).halo(0xff9ff8ff, 0xff4a50ff, 1.8f, .3f).body(1).build())` |
-| Soft pastel moon | pastel texture, a faint halo `halo(0xffffc8dc, 0xffb070c0, .35f, .45f)` |
+| Dark planet with a glowing atmospheric rim | `brightness(.22f)` (scales the body only) or a dark texture; `emission(Emission.builder().coreWidth(.95f).halo(0xff9ff8ff, 0xff4a50ff, 1.8f, .3f).across(Trail.Curve.points(1, .2f, 0, 0, 0, .2f, 1)).body(1).build())` — `across` is read as a radial profile (center = curve at 0.5, edge = 1) |
+| Soft pastel moon | pastel texture, a faint halo `coreWidth(.95f).halo(0xffffc8dc, 0xffb070c0, .45f, .45f)` with a soft rim curve so the middle keeps its colors |
 | Intense neon star | `surface(0)`, `core(0xffff4fc8, 3).coreWidth(.6f)`, `halo(..., 1.3f, 2.6f)`, `whiteHot(0)` (stays saturated) |
 | White-hot sun | `core(0xffffffff, 4)`, `whiteHot(.9f)`, a warm halo |
 | Old additive glow | `surface(0).brightness(1.4f)` |
@@ -138,6 +139,7 @@ unchanged; `dramatic`'s void moon (`Blend.ALPHA`) now hides the stars.
 - An ordered replacement is drawn after the vanilla stars and the star fields; a star field given an order above 250
   is drawn over it (by design: order decides).
 - `DISC` assumes a round body centered in the picture (or the celestial cell); irregular bodies keep `TEXTURE`.
-- Emission on images and replacements ignores `along`, `across`, `offset` and the selective bloom (trails only): the
-  analytic halo is the diffusion.
+- Emission on images and replacements reads `across` as a radial profile (8 samples) and ignores `along`, `offset` and
+  the selective bloom (trails only): the analytic halo is the diffusion. The halo is full under the core width
+  (Emission's definition): use `across` to keep it on the limb.
 - Shaderpacks are still not validated for the sky objects or the celestial stage.

@@ -21,6 +21,8 @@ uniform vec4 CaCelOuter; // outer halo: linear rgb × intensity, w body intensit
 uniform vec4 CaCelC;     // x core falloff, y halo falloff (Emission.Falloff ordinals), z gain, w 1 = DISC silhouette
 uniform vec4 CaCelGradA; // radial gradient: tint at the center (linear rgb)
 uniform vec4 CaCelGradB; // radial gradient: tint at the end of the halo (linear rgb)
+uniform vec4 CaCelAcrA;  // 0.16.2: Emission.across as a radial profile, samples 0..3 (center .. edge)
+uniform vec4 CaCelAcrB;  // samples 4..7
 
 in vec2 vLocal;
 
@@ -57,6 +59,12 @@ void main() {
         int(CaCelC.y + 0.5), coreAmount, haloAmount);
     vec3 core = CaCelCore.rgb * coreAmount;
     vec3 halo = profile - core;
+    float ax = clamp(d, 0.0, 1.0) * 7.0;
+    int ai = int(floor(ax));
+    int aj = min(ai + 1, 7);
+    float acr = mix(ai < 4 ? CaCelAcrA[ai] : CaCelAcrB[ai - 4], aj < 4 ? CaCelAcrA[aj] : CaCelAcrB[aj - 4], ax - float(ai));
+    core *= acr;
+    halo *= acr;
     int mask = int(CaCelB.y + 0.5);
     float lum = dot(tex.rgb, vec3(0.2126, 0.7152, 0.0722));
     float bodyMask = 1.0;

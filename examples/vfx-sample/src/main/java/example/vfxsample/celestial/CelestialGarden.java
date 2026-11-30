@@ -10,6 +10,7 @@ import dev.calamidade_awakening.api.v1.SkyBlend;
 import dev.calamidade_awakening.api.v1.SkyImage;
 import dev.calamidade_awakening.api.v1.StarField;
 import dev.calamidade_awakening.api.v1.Timeline;
+import dev.calamidade_awakening.api.v1.Trail;
 import net.minecraft.resources.ResourceLocation;
 import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
 
@@ -79,6 +80,10 @@ public final class CelestialGarden {
 
     // ------------------------------------------------------------------ pixel planets (images: solid, crisp pixels)
 
+    /** Radial profiles (Emission.across on a round body): light on the limb only, the middle keeps its own colors. */
+    static final Trail.Curve RIM = Trail.Curve.points(1, .2f, 0, 0, 0, .2f, 1);
+    static final Trail.Curve SOFT_RIM = Trail.Curve.points(1, .45f, .1f, 0, .1f, .45f, 1);
+
     static SkyImage.Builder pixel(String texture, double azimuth, double elevation, float size) {
         return SkyImage.of(TEX + texture).direction(azimuth, elevation).size(size).filter(SkyImage.Filter.PIXEL)
             .disc(.97f).daylight(.55f);
@@ -89,16 +94,16 @@ public final class CelestialGarden {
         .filter(SkyImage.Filter.PIXEL).roll(RING_ROLL).drift(DRIFT).daylight(.55f).order(298).build();
     static final SkyImage GIANT = pixel("px_giant.png", 135, 36, GIANT_SIZE).roll(RING_ROLL).drift(DRIFT).order(300)
         // A thin teal atmosphere: no core, a halo hugging the limb.
-        .emission(Emission.builder().coreWidth(.93f).halo(0xffa8fff0, 0xff5070d0, .55f, .16f).body(1).build())
+        .emission(Emission.builder().coreWidth(.95f).halo(0xffa8fff0, 0xff5070d0, .7f, .16f).across(SOFT_RIM).body(1).build())
         .build();
     static final SkyImage RING_FRONT = SkyImage.of(TEX + "px_giant_ring_front.png").direction(135, 36).size(GIANT_SIZE * 2)
         .filter(SkyImage.Filter.PIXEL).roll(RING_ROLL).drift(DRIFT).daylight(.55f).order(302).build();
     /** A dark world with a bright cyan atmospheric rim: the body stays dark and solid, the rim glows. */
     static final SkyImage DARK_WORLD = pixel("px_dark_planet.png", -62, 52, 13).spin(.4f)
-        .emission(Emission.builder().coreWidth(.9f).halo(0xff8ff6ff, 0xff4a50ff, 1.7f, .3f).whiteHot(.15f).body(1).build())
+        .emission(Emission.builder().coreWidth(.95f).halo(0xff8ff6ff, 0xff4a50ff, 1.8f, .3f).across(RIM).whiteHot(.15f).body(1).build())
         .build();
     static final SkyImage ROSE_MOON = pixel("px_rose_moon.png", -18, 21, 8.5f).drift(-.02f)
-        .emission(Emission.builder().coreWidth(.95f).halo(0xffffc8dc, 0xffb070c0, .35f, .45f).body(1).build())
+        .emission(Emission.builder().coreWidth(.95f).halo(0xffffc8dc, 0xffb070c0, .45f, .45f).across(SOFT_RIM).body(1).build())
         .build();
     static final SkyImage AMBER_MOON = pixel("px_amber_moon.png", 55, 63, 5.5f).drift(.05f).build();
     static final SkyImage FROST_MOON = pixel("px_frost_moon.png", 205, 24, 3.6f).daylight(.7f).build();
@@ -127,7 +132,7 @@ public final class CelestialGarden {
         .build();
     /** A square lavender pixel moon with vanilla phases (4 × 2 sheet), solid, with a soft violet glow around it. */
     static final Celestial MOON = Celestial.moon().texture(TEX + "px_moon_phases.png").size(30).disc(.5f).surface(1)
-        .emission(Emission.builder().coreWidth(.95f).halo(0xffd8c8ff, 0xff7a5ad0, .5f, .8f).body(1).build())
+        .emission(Emission.builder().coreWidth(.95f).halo(0xffd8c8ff, 0xff7a5ad0, .6f, .8f).across(SOFT_RIM).body(1).build())
         .build();
 
     // ------------------------------------------------------------------ aurora and a subtle tint

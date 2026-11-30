@@ -42,10 +42,10 @@ final class SkySprites {
     static final VertexFormat FORMAT = VertexFormat.builder()
         .add("Position", VertexFormatElement.POSITION).add("UV0", VertexFormatElement.UV0).add("UV2", VertexFormatElement.UV2).build();
     /**
-     * Texels per object row of the data texture: 8 for the picture (0.14.0) and 8 for the body (0.16.2: extent, disc,
-     * surface, outline and the {@link dev.calamidade_awakening.api.v1.Emission} terms of an image).
+     * Texels per object row of the data texture: 8 for the picture (0.14.0) and 10 for the body (0.16.2: extent, disc,
+     * surface, outline, the {@link dev.calamidade_awakening.api.v1.Emission} terms of an image and its radial profile).
      */
-    static final int TEXELS = 16;
+    static final int TEXELS = 18;
     /** Most sprites drawn in one frame (ULTRA caps: 96 images and 16 impostors). */
     static final int MAX = 128;
     private static final int KEEP_FRAMES = 1200;
@@ -316,7 +316,8 @@ final class SkySprites {
     /** Second half of a row without a body: extent 1, full surface, no emission, picture outline. */
     private void plain(int index) {
         int k = index * TEXELS * 4 + 32;
-        java.util.Arrays.fill(rows, k, k + 32, 0);
+        java.util.Arrays.fill(rows, k, k + 40, 0);
+        java.util.Arrays.fill(rows, k + 32, k + 40, 1);
         rows[k] = 1; rows[k + 1] = 1; rows[k + 3] = 1; rows[k + 4] = 1; rows[k + 5] = 1;
     }
 
@@ -324,6 +325,7 @@ final class SkySprites {
         int k = index * TEXELS * 4 + 32;
         float[] r = rows;
         java.util.Arrays.fill(r, k, k + 32, 0);
+        java.util.Arrays.fill(r, k + 32, k + 40, 1);
         Emission em = img.emission();
         boolean on = em != null && e != null;
         r[k] = extent; r[k + 1] = img.disc(); r[k + 2] = on ? 1 : 0; r[k + 3] = img.surface();
@@ -347,6 +349,17 @@ final class SkySprites {
         r[k + 24] = lin[0]; r[k + 25] = lin[1]; r[k + 26] = lin[2]; r[k + 27] = e.backdrop();
         Emission.linear(stops[stops.length - 1], lin);
         r[k + 28] = lin[0]; r[k + 29] = lin[1]; r[k + 30] = lin[2];
+        radial(em, r, k + 32);
+    }
+
+    /**
+     * The emission's {@link Emission#across() across} curve as a radial profile of a round body (0.16.2): 8 samples from
+     * the disc center (curve at 0.5) to its edge (curve at 1), so the documented "luminous rims" curve
+     * {@code across(Curve.points(1, .25f, 0, 0, 0, .25f, 1))} lights the limb and leaves the middle of the body dark.
+     */
+    static void radial(Emission em, float[] out, int at) {
+        var curve = em.across();
+        for (int i = 0; i < 8; i++) out[at + i] = curve == null ? 1 : Math.max(0, curve.at(.5f + .5f * i / 7f));
     }
 
     private static void emit(BufferBuilder b, float[] world, int index) {

@@ -498,8 +498,10 @@ public final class SkyImage {
          * and the hue-preserving tone; the gradient tints from the center outward; the mask lets the texture shape the
          * core ({@code ALPHA}, {@code LUMINANCE}) or paint the core, halo and body regions ({@code CHANNELS}: red, green,
          * blue); {@code backdrop} darkens what is behind the disc. The light is added on top of the surface and is not
-         * scaled by {@link #surface}. A glowing atmospheric rim: no core, {@code coreWidth(.9f)} and a halo with a small
-         * spread. Not used: {@code along}, {@code across}, {@code offset} and the selective bloom (trails only).
+         * scaled by {@link #surface} nor by {@link #brightness} (which scales the picture's own light only).
+         * {@code across} is read as a radial profile from the disc center (curve at 0.5) to its edge (curve at 1): a
+         * glowing atmospheric rim on a dark body is {@code halo(...).across(Trail.Curve.points(1, .2f, 0, 0, 0, .2f, 1))}.
+         * Not used: {@code along}, {@code offset} and the selective bloom (trails only).
          */
         public Builder emission(Emission value) { emission = Objects.requireNonNull(value, "emission"); return this; }
 

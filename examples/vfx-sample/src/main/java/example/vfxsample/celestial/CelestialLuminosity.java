@@ -36,8 +36,8 @@ public final class CelestialLuminosity {
         Effects.images(ID,
             body(0).build(),
             body(1).surface(.35f).build(),
-            body(2).brightness(.22f).emission(Emission.builder().coreWidth(.9f).halo(0xff9ff8ff, 0xff4a50ff, 1.8f, .3f)
-                .whiteHot(.1f).body(1).build()).build(),
+            body(2).brightness(.22f).emission(Emission.builder().coreWidth(.95f).halo(0xff9ff8ff, 0xff4a50ff, 1.8f, .3f)
+                .across(CelestialGarden.RIM).whiteHot(.1f).body(1).build()).build(),
             body(3).emission(Emission.builder().core(0xffff5aa8, 2.6f).coreWidth(.55f).halo(0xffff70c0, 0xff8030d0, 1.2f, .9f)
                 .whiteHot(0).body(1).mask(Emission.Mask.NONE).build()).build(),
             body(4).emission(Emission.builder().core(0xffffffff, 4).coreWidth(.6f).halo(0xffffe0a0, 0xffff7040, 1.2f, 1.2f)

@@ -522,8 +522,9 @@ public final class Celestial {
          * Emissive appearance through the {@link Emission} API, measured radially from the center of the disc: the core
          * (width = fraction of the disc radius), the inner/outer halo past the disc edge ({@code spread} in disc radii),
          * the body (the texture), white-hot and the hue-preserving tone; the gradient tints from the center outward and
-         * {@code backdrop} darkens the sky behind the disc. Not used here: {@code along}, {@code across},
-         * {@code offset} and the selective bloom (trails only).
+         * {@code backdrop} darkens the sky behind the disc. Since 0.16.2 {@code across} is a radial profile from the disc
+         * center (curve at 0.5) to its edge (curve at 1): {@code across(Trail.Curve.points(1, .2f, 0, 0, 0, .2f, 1))}
+         * lights only the limb (a glowing rim). Not used here: {@code along}, {@code offset} and the selective bloom.
          */
         public Builder emission(Emission value) { emission = Objects.requireNonNull(value, "emission"); return this; }
 

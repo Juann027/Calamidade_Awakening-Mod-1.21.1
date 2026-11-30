@@ -84,13 +84,24 @@ void main() {
         coreAmount, haloAmount);
     vec3 core = eCore.rgb * coreAmount;
     vec3 halo = profile - core;
+    // Radial profile from Emission.across (center 0 .. edge 7), applied to core and halo; past the edge its last value.
+    vec4 acA = caSpriteRow(16), acB = caSpriteRow(17);
+    float ax = clamp(d, 0.0, 1.0) * 7.0;
+    int ai = int(floor(ax));
+    float acr0 = ai < 4 ? acA[ai] : acB[ai - 4];
+    int aj = min(ai + 1, 7);
+    float acr1 = aj < 4 ? acA[aj] : acB[aj - 4];
+    float acr = mix(acr0, acr1, ax - float(ai));
+    core *= acr;
+    halo *= acr;
     int mask = int(bodyB.w + 0.5);
     float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
     float bodyMask = 1.0;
     if (mask == 1) core *= alpha;
     else if (mask == 2) core *= lum * alpha;
     else if (mask == 3) { core *= color.r * alpha; bodyMask = color.b; if (alpha > 0.0) halo *= mix(1.0, color.g, alpha); }
-    vec3 body = caeToLinear(color * vTint.rgb) * alpha * eOuter.w * bodyMask;
+    // The image brightness scales the body's own light only: a dark body keeps a bright rim or halo.
+    vec3 body = caeToLinear(color * vTint.rgb) * alpha * eOuter.w * bodyMask * vObjA.z;
     float rad = clamp(rr / (disc * (1.0 + spread)), 0.0, 1.0);
     vec3 light = (core + halo + body) * mix(gA.rgb, gB.rgb, rad) * eC.z;
     vec3 display = caeToDisplay(caeTone(light, eC.w));
@@ -104,7 +115,7 @@ void main() {
     a = max(a, gA.w * op * (1.0 - smoothstep(0.97, 1.0, d)));
     vec3 grad = mix(CaVeilHorizon, CaVeilTop, smoothstep(0.0, 0.6, world.y));
     vec3 veiled = mix(mix(vec3(0.0), grad, veil), CaVeilFog, fogv) * a;
-    vec3 rgb = veiled + display * (op * react.y * vObjA.z * (1.0 - veil) * (1.0 - fogv));
+    vec3 rgb = veiled + display * (op * react.y * (1.0 - veil) * (1.0 - fogv));
     if (rgb.r + rgb.g + rgb.b + a < 1.0 / 1024.0) discard;
     fragColor = vec4(rgb, clamp(a, 0.0, 1.0));
 }

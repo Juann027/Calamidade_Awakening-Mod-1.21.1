@@ -627,18 +627,23 @@ final class CelestialScript implements Runnable {
         ticks(60);
         look(0, 28);
         int[] row = photo("celestial_luminosity");
-        // Body 1 (solid) at azimuth -60 and body 6 (surface 0) at +60; the dense star field is behind both. A solid disc
-        // is smooth: its brightest pixel stays near its mean; the additive one shows the stars through it.
+        // Occlusion probe: the dense star field behind the row twinkles, so open sky changes between two frames; a solid
+        // body in front of it (body 1, azimuth -60, no drift or spin) must stay identical. Negative control: the same
+        // probe on open sky above the row must see the twinkle.
         look(-60, 28);
-        int[] solid = photo(null);
-        look(60, 28);
-        int[] additive = photo(null);
-        int solidSpread = boxMaxBrightness(solid, 640, 360, 30) - brightness(center(solid));
-        int additiveSpread = boxMaxBrightness(additive, 640, 360, 30) - brightness(center(additive));
-        write("INFO luminosity: star sparkle inside the solid body " + solidSpread + ", inside the additive body "
-            + additiveSpread + " (row capture celestial_luminosity.png, center " + hex(center(row)) + ")", true);
-        check("luminosity: the solid body hides the stars behind it (less sparkle than the additive body)",
-            solidSpread < additiveSpread, solidSpread + " vs " + additiveSpread);
+        int[] solidA = photo(null);
+        ticks(15);
+        int[] solidB = photo(null);
+        look(-60, 62);
+        int[] skyA = photo(null);
+        ticks(15);
+        int[] skyB = photo(null);
+        int solidChange = boxMaxDiff(solidA, solidB, 640, 360, 30), skyChange = boxMaxDiff(skyA, skyB, 640, 360, 120);
+        write("INFO luminosity: largest change inside the solid body " + solidChange + "/255, on open starry sky "
+            + skyChange + "/255 (row capture celestial_luminosity.png, center " + hex(center(row)) + ")", true);
+        check("luminosity control: the probe sees the stars twinkle on open sky", skyChange > 8, skyChange + "/255");
+        check("luminosity: the solid body hides the twinkling stars behind it (unchanged between frames)",
+            solidChange <= 3, solidChange + "/255");
         reset();
     }
 
@@ -738,6 +743,14 @@ final class CelestialScript implements Runnable {
     }
 
     /** Mean absolute channel difference over a box. */
+    /** Largest channel difference between two frames inside a box. */
+    private static int boxMaxDiff(int[] a, int[] b, int cx, int cy, int half) {
+        int worst = 0;
+        for (int y = cy - half; y <= cy + half; y++) for (int x = cx - half; x <= cx + half; x++)
+            worst = Math.max(worst, difMax(pixel(a, x, y), pixel(b, x, y)));
+        return worst;
+    }
+
     private static float boxDiff(int[] a, int[] b, int cx, int cy, int half) {
         long sum = 0, n = 0;
         for (int y = cy - half; y <= cy + half; y++) for (int x = cx - half; x <= cx + half; x++) {
