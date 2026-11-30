@@ -1,5 +1,40 @@
 # Validação, medições e limites
 
+## 0.16.2 hotfix B — celestial motion and anchoring (English)
+
+Branch `claude/elegant-davinci-pe8a54` (from `e143887`). Environment: the Calamidade Cloud container, Java 21, Mesa
+llvmpipe under Xvfb, 1280 × 720. Chapter: [SKY-0.16.2.md](SKY-0.16.2.md), section 9.
+
+**Executed in this session (final state of the code)**
+
+| Check | Result |
+|---|---|
+| `./gradlew build dist` (checkBudget with the new `SkyMotionCheck`, checkApiDocs, checkApiCompat, checkRecipes after `syncRecipes`, checkModVersion) | green |
+| `./gradlew -p examples/vfx-sample build` (VFX Sample 1.15.4) | green |
+| `xvfb-run -a ./gradlew testCelestial` | **60 / 60** (56 of 0.16.2 plus the orbit and profile-orbit checks) |
+| `xvfb-run -a ./gradlew testStars` / `testImages` (SkyObjectsFrame and SkySprites changed on the motion path) | **20 / 20** / **25 / 25** |
+
+**SkyMotionCheck (pure) proves:** the orbit point equals the celestial custom-orbit formula (and `CelestialMath.onOrbit`
+now returns it); `orbit(24000)` is the vanilla sun path; period, speed, phase, retrograde and node; orthonormal
+right-handed frames; "right" is the direction of travel; relative offsets keep their angle; satellites stay on their
+ellipse, with the upper half behind for a positive inclination; a ringed planet's follower reuses the planet's frame
+object (one calculation); a field follows the moon's resolved direction; visibility and rotation inheritance; same-group
+lookup first; missing parents, cycles (two-node and self) and chains past `MAX_DEPTH` fall back, identically for six
+shuffled visiting orders; builders keep the legacy behavior without a motion.
+
+**testCelestial orbit scenario proves:** 8 sky objects resolved by the hierarchy with 0 fallbacks; the ringed giant is
+drawn exactly where `SkyMotionMath` puts it (center pixel differs from the sky beside it) at two moments 300 ticks apart
+(the giant moved 30.0 degrees at 20×: render and math in step); the profile state `orbits` of the test dimension draws
+its planet where the world-clock orbit math says. Captures: `celestial_orbits_giant_0/1` (rings attached, moonlet,
+orbit path), `celestial_orbits_moon_constellation_night`, `celestial_orbits_wide`, `celestial_orbits_profile`.
+
+**Found and fixed during the phase:** the test world's day cycle is frozen, so the first run proved position but not
+motion (0 degrees between shots); the scenario now advances `/time` between them. The constellation's stars were too
+faint next to its lines (demo magnitudes raised).
+
+**Not executed:** `testGame` (no server, network or common-registration change), `testSky`, `testBackdrop`, `testLight`,
+`testBoss`; no physical-GPU capture.
+
 ## 0.16.2 Sky Engine visual refinement (English)
 
 Branch `claude/elegant-davinci-pe8a54` (from `508f068`). Environment: the Calamidade Cloud container, Java 21, Mesa
