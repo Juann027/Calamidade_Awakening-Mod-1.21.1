@@ -203,6 +203,27 @@ public final class VisualKind {
         kind.trails = list;
     }
 
+    // 0.16.4: optional world-space primitives, drawn by the client's trail lane (shared batches, rows and bloom).
+    private volatile java.util.List<dev.calamidade_awakening.api.v1.Primitive> primitives = java.util.List.of();
+
+    /** Registered primitives, in registration order (empty when none). */
+    public java.util.List<dev.calamidade_awakening.api.v1.Primitive> primitives() { return primitives; }
+
+    /** Binds 1..16 primitives once; tracks and phases they read must exist in the timeline registered before. */
+    public static synchronized void setPrimitives(net.minecraft.resources.ResourceLocation id,
+            java.util.List<dev.calamidade_awakening.api.v1.Primitive> value) {
+        VisualKind kind = BY_NAME.get(id.toString());
+        if (kind == null || kind.externalKey == null)
+            throw new IllegalArgumentException("Register the external effect before its primitives: " + id);
+        if (!kind.primitives.isEmpty()) throw new IllegalArgumentException("Duplicate primitives: " + id);
+        var list = java.util.List.copyOf(value);
+        if (list.isEmpty() || list.size() > dev.calamidade_awakening.api.v1.Primitive.MAX_PER_EFFECT)
+            throw new IllegalArgumentException("Expected 1.." + dev.calamidade_awakening.api.v1.Primitive.MAX_PER_EFFECT
+                + " primitives per effect: " + id);
+        for (var primitive : list) primitive.validate(kind.timeline);
+        kind.primitives = list;
+    }
+
     // 0.16.1: optional overrides of the vanilla sun and moon (Celestial), applied at the vanilla celestial draws.
     private volatile java.util.List<dev.calamidade_awakening.api.v1.Celestial> celestial = java.util.List.of();
 

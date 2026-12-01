@@ -43,6 +43,14 @@ import java.util.regex.Pattern;
  * and weight) multiplies the core and the halo linearly; the trail body keeps the 0.16.0 meaning of the trail
  * intensity (a display-space brightness, applied as {@code intensity^2.2} in linear light).
  *
+ * <p><b>0.16.4 refinements.</b> A <b>rim</b> ({@link Builder#rim}) lights the edge of the body independently of the
+ * core and the halo (luminous outlines, dark energy with glowing borders); <b>heat</b> ({@link Builder#heat}) turns the
+ * center of the core white-hot while its edge keeps the chosen color, a smooth colored-to-white transition that does not
+ * depend on overexposure; <b>texture detail</b> ({@link Builder#textureDetail}) applies the host texture's mask after the
+ * tone so its detail survives any luminosity; a procedural {@link EnergyMaterial} ({@link Builder#material}) animates
+ * where the emission glows. Visible radiance (this class), surface opacity (the host's blend and backdrop), surface
+ * illumination ({@link Light}) and optical glow (the analytic halo and the opt-in bloom) stay independent controls.
+ *
  * <p><b>Opt-in and compatibility.</b> A trail, beam or light without an emission draws exactly as in 0.16.0, through
  * the same path. With {@link #none()} (or {@code body(1)} and nothing else) a trail keeps its look but gains the
  * linear-light gradient and the hue-preserving tone.
@@ -123,7 +131,11 @@ public final class Emission {
         /** Multiplier of the whole emission (core, halo and body), 0..4. */
         GAIN(0, 4),
         /** Backdrop darkening behind the body, 0..1. */
-        BACKDROP(0, 1);
+        BACKDROP(0, 1),
+        /** (0.16.4) Rim intensity, 0..{@value #MAX_INTENSITY}. */
+        RIM_INTENSITY(0, MAX_INTENSITY),
+        /** (0.16.4) Core heat (white-hot center), 0..1. */
+        HEAT(0, 1);
 
         /** Range of the parameter. */
         public final float min, max;
@@ -147,9 +159,17 @@ public final class Emission {
      * @param offset        core offset, -1..1
      * @param gain          multiplier of the whole emission
      * @param backdrop      darkening of what lies behind the body, 0..1
+     * @param rim           (0.16.4) rim intensity, linear light
+     * @param heat          (0.16.4) core heat, 0..1
      */
     public record State(float coreIntensity, float coreWidth, float haloIntensity, float haloSpread, float body,
-                        float whiteHot, float bloom, float offset, float gain, float backdrop) {}
+                        float whiteHot, float bloom, float offset, float gain, float backdrop, float rim, float heat) {
+        /** 0.16.1 constructor, kept for compatibility: no rim, no heat. */
+        public State(float coreIntensity, float coreWidth, float haloIntensity, float haloSpread, float body,
+                     float whiteHot, float bloom, float offset, float gain, float backdrop) {
+            this(coreIntensity, coreWidth, haloIntensity, haloSpread, body, whiteHot, bloom, offset, gain, backdrop, 0, 0);
+        }
+    }
 
     private final int core, haloInner, haloOuter;
     private final float coreIntensity, coreWidth, haloIntensity, haloSpread, body, whiteHot, bloom, bloomRadius, offset,
@@ -159,8 +179,13 @@ public final class Emission {
     private final int[] gradient;
     private final Mask mask;
     private final Map<Param, String> tracks;
+    private final int rimColor;
+    private final float rimIntensity, rimWidth, heat, detail;
+    private final EnergyMaterial material;
 
     private Emission(Builder b) {
+        rimColor = b.rimColor; rimIntensity = b.rimIntensity; rimWidth = b.rimWidth; heat = b.heat; detail = b.detail;
+        material = b.material;
         core = b.core; haloInner = b.haloInner; haloOuter = b.haloOuter;
         coreIntensity = b.coreIntensity; coreWidth = b.coreWidth; haloIntensity = b.haloIntensity; haloSpread = b.haloSpread;
         body = b.body; whiteHot = b.whiteHot; bloom = b.bloom; bloomRadius = b.bloomRadius; offset = b.offset;
@@ -249,11 +274,33 @@ public final class Emission {
     public Map<Param, String> tracks() { return tracks; }
     /** True when the outer halo can reach past the shape's edge (largest spread, tracks included). */
     public float maxSpread() { return tracks.containsKey(Param.HALO_SPREAD) ? MAX_SPREAD : haloSpread; }
+    /** (0.16.4) Rim color, ARGB (alpha ignored). */
+    public int rimColor() { return rimColor; }
+    /** (0.16.4) Rim intensity, linear light (0 = no rim). */
+    public float rimIntensity() { return rimIntensity; }
+    /** (0.16.4) Rim width, fraction of the half-width measured inward from the edge. */
+    public float rimWidth() { return rimWidth; }
+    /** (0.16.4) Core heat, 0 (the core color) .. 1 (a white-hot center). */
+    public float heat() { return heat; }
+    /** (0.16.4) Texture detail kept after the tone, 0..1. */
+    public float textureDetail() { return detail; }
+    /** (0.16.4) Procedural material, or null. */
+    public EnergyMaterial material() { return material; }
+    /**
+     * (0.16.4) True when this emission uses a 0.16.4 control (rim, heat, texture detail or a material): hosts then
+     * read the extended data; otherwise they draw exactly the 0.16.1 composition.
+     */
+    public boolean extended() {
+        return rimIntensity > 0 || heat > 0 || detail > 0 || material != null || tracks.containsKey(Param.RIM_INTENSITY)
+            || tracks.containsKey(Param.HEAT);
+    }
+
     /** True when this emission may contribute to the selective bloom (a strength or a bound track). */
     public boolean blooms() { return bloom > 0 || tracks.containsKey(Param.BLOOM); }
 
     /** Checks the tracks against the host effect's timeline (called through the host's validate). */
     public void validate(Timeline timeline) {
+        if (material != null) material.validate(timeline);
         if (tracks.isEmpty()) return;
         if (timeline == null)
             throw new IllegalArgumentException("Emission reads tracks: register the effect's timeline first");
@@ -267,7 +314,8 @@ public final class Emission {
         return new State(value(Param.CORE_INTENSITY, coreIntensity, timeline), value(Param.CORE_WIDTH, coreWidth, timeline),
             value(Param.HALO_INTENSITY, haloIntensity, timeline), value(Param.HALO_SPREAD, haloSpread, timeline),
             value(Param.BODY, body, timeline), value(Param.WHITE_HOT, whiteHot, timeline), value(Param.BLOOM, bloom, timeline),
-            value(Param.OFFSET, offset, timeline), value(Param.GAIN, 1, timeline), value(Param.BACKDROP, backdrop, timeline));
+            value(Param.OFFSET, offset, timeline), value(Param.GAIN, 1, timeline), value(Param.BACKDROP, backdrop, timeline),
+            value(Param.RIM_INTENSITY, rimIntensity, timeline), value(Param.HEAT, heat, timeline));
     }
 
     private float value(Param param, float constant, Timeline.Sampler timeline) {
@@ -325,8 +373,38 @@ public final class Emission {
         private int[] gradient = {0xffffffff};
         private Mask mask = Mask.ALPHA;
         private final Map<Param, String> tracks = new EnumMap<>(Param.class);
+        private int rimColor = 0xffffffff;
+        private float rimIntensity, rimWidth = .2f, heat, detail;
+        private EnergyMaterial material;
 
         private Builder() {}
+
+        /**
+         * (0.16.4) Rim: light along the visible edge of the body, independent of the core and the halo. Color ARGB
+         * (alpha ignored), intensity 0..{@value #MAX_INTENSITY} (linear light, 0 = no rim) and width 0.01..1, the
+         * fraction of the half-width it covers inward from the edge (it fades just outside the edge too). A luminous
+         * outline for a dark covering body, a bright border on a disc, the limb of a star.
+         */
+        public Builder rim(int argb, float intensity, float width) {
+            rimColor = argb;
+            rimIntensity = range("rim intensity", intensity, 0, MAX_INTENSITY);
+            rimWidth = range("rim width", width, .01f, 1);
+            return this;
+        }
+        /**
+         * (0.16.4) Core heat 0..1 (default 0): the center of the core turns white (at the core's own peak energy) while
+         * its edge keeps the core color, following the core falloff; a smooth colored-to-white transition that, unlike
+         * {@link #whiteHot}, does not depend on overexposure and does not whiten the halo.
+         */
+        public Builder heat(float amount) { heat = range("heat", amount, 0, 1); return this; }
+        /**
+         * (0.16.4) Texture detail 0..1 (default 0): how much of the host texture's mask (ALPHA, LUMINANCE or CHANNELS)
+         * is applied after the tone instead of before it. At 0 a very bright textured emission saturates evenly (the
+         * 0.16.1 look); at 1 the texture's detail stays visible at any intensity.
+         */
+        public Builder textureDetail(float amount) { detail = range("texture detail", amount, 0, 1); return this; }
+        /** (0.16.4) Procedural material that animates where this emission glows (trails, primitives, beams). */
+        public Builder material(EnergyMaterial value) { material = Objects.requireNonNull(value, "material"); return this; }
 
         /** Core color (ARGB, alpha ignored) and intensity 0..{@value #MAX_INTENSITY} (linear light; 0 = no core). */
         public Builder core(int argb, float intensity) {

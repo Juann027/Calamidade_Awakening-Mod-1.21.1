@@ -130,7 +130,10 @@ final class EmissionGlow {
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
             GL11.glViewport(viewportX, viewportY, viewportW, viewportH);
             RenderSystem.enableBlend();
-            RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ZERO, GL11.GL_ONE);
+            // 0.16.4: screen composition (1 - (1 - scene)(1 - glow)) instead of an add: the glow brightens dark and
+            // mid tones fully but can never push an already bright emissive pixel past white, so overlapping glows and
+            // bright cores keep their hue instead of washing out (the shader's blend state says the same).
+            RenderSystem.blendFuncSeparate(GL11.GL_ONE_MINUS_DST_COLOR, GL11.GL_ONE, GL11.GL_ZERO, GL11.GL_ONE);
             composite.safeGetUniform("CaBloom").set(strength, (float) top, 0f, 0f);
             fullscreen(composite, texture);
         } finally {

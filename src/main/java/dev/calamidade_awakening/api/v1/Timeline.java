@@ -83,11 +83,88 @@ public final class Timeline {
     /** Keyframe reached linearly. */
     public static Keyframe keyframe(int tick, float value) { return new Keyframe(tick, value, Easing.LINEAR); }
 
+    /**
+     * (0.16.4) Shape of an {@link Builder#oscillator oscillator track}: a periodic or noisy value computed from the
+     * local age, identical on the server and on every client, so one oscillator can drive a material, an emission, a
+     * light, a beam, a distortion and an impact grade in exact synchrony.
+     */
+    public enum Wave {
+        /** {@code sin(2π·x)}, -1..1. */
+        SINE,
+        /** Triangle, -1..1 (linear up and down). */
+        TRIANGLE,
+        /** Sawtooth, -1 at the start of each period rising to 1. */
+        SAW,
+        /** Square, 1 for the first half of each period and -1 for the second. */
+        SQUARE,
+        /** Short smooth spike at the start of each period over a -1 floor (a heartbeat, a recurring discharge). */
+        PULSE,
+        /** Smooth deterministic value noise, about -1..1, one new value per period (unstable energy, breathing). */
+        NOISE,
+        /** Stepped deterministic noise, -1..1, one random level per period (electric flicker, strobing). */
+        FLICKER;
+
+        /**
+         * Value of this wave at {@code x} periods (any real), -1..1. Pure and deterministic: the same on every side and
+         * in the GLSL mirror {@code caeWave}.
+         */
+        public float at(double x) {
+            double f = x - Math.floor(x);
+            return switch (this) {
+                case SINE -> (float) Math.sin(Math.TAU * x);
+                case TRIANGLE -> (float) (f < .5 ? 4 * f - 1 : 3 - 4 * f);
+                case SAW -> (float) (2 * f - 1);
+                case SQUARE -> f < .5 ? 1 : -1;
+                case PULSE -> { double t = Math.min(f / .18, 1); yield (float) (2 * Math.pow(Math.sin(Math.PI * t), 2) - 1); }
+                case NOISE -> {
+                    long i = (long) Math.floor(x);
+                    double a = hash(i), b = hash(i + 1), k = f * f * (3 - 2 * f);
+                    yield (float) (2 * (a + (b - a) * k) - 1);
+                }
+                case FLICKER -> (float) (2 * hash((long) Math.floor(x)) - 1);
+            };
+        }
+
+        /** Integer hash to 0..1 (lowbias32), the same bits as the GLSL {@code caeHash1}. */
+        static double hash(long n) {
+            int x = (int) n;
+            x ^= x >>> 16; x *= 0x7feb352d; x ^= x >>> 15; x *= 0x846ca68b; x ^= x >>> 16;
+            return (x & 0xffffffffL) / 4294967295.0;
+        }
+    }
+
+    /**
+     * (0.16.4) An oscillator track: {@code (base + amplitude × wave((age + phase × period) / period)) × scale}, where
+     * {@code scale} is the value of another (keyframe) track or 1.
+     *
+     * @param wave      shape
+     * @param base      center value
+     * @param amplitude half the peak-to-peak range
+     * @param period    ticks per cycle, 0.5..12000
+     * @param phase     offset in cycles, 0..1
+     * @param scale     keyframe track multiplying the result, or null
+     */
+    public record Oscillator(Wave wave, float base, float amplitude, float period, float phase, String scale) {
+        public Oscillator {
+            Objects.requireNonNull(wave, "wave");
+            if (!Float.isFinite(base) || !Float.isFinite(amplitude) || !(period >= .5f && period <= Effects.MAX_TICKS)
+                || !(phase >= 0 && phase <= 1))
+                throw new IllegalArgumentException("Oscillator needs finite base and amplitude, period 0.5.."
+                    + Effects.MAX_TICKS + " ticks and phase 0..1");
+        }
+        /** Unscaled value at a local age (ticks). */
+        public float at(double age) {
+            return base + amplitude * wave.at(age / period + phase);
+        }
+    }
+
     private record Phase(int start, int end, int rise, int fall) {}
 
     private final int duration;
     private final Map<String, Phase> phases;
     private final Map<String, Keyframe[]> tracks;
+    private final Map<String, Oscillator> oscillators;
+    private final Set<String> trackNames;
     private final Map<String, Integer> markers;
     private final int sustainStart, sustainEnd, releaseStart;
 
@@ -97,6 +174,10 @@ public final class Timeline {
         var copied = new LinkedHashMap<String, Keyframe[]>();
         builder.tracks.forEach((name, keys) -> copied.put(name, keys.clone()));
         this.tracks = Collections.unmodifiableMap(copied);
+        this.oscillators = Collections.unmodifiableMap(new LinkedHashMap<>(builder.oscillators));
+        var names = new java.util.LinkedHashSet<String>(copied.keySet());
+        names.addAll(builder.oscillators.keySet());
+        this.trackNames = Collections.unmodifiableSet(names);
         this.markers = Collections.unmodifiableMap(new LinkedHashMap<>(builder.markers));
         this.sustainStart = builder.sustainStart;
         this.sustainEnd = builder.sustainEnd;
@@ -146,11 +227,17 @@ public final class Timeline {
 
     /**
      * Interpolated value of a track. Before the first keyframe and after the last one it holds the value of that
-     * keyframe. Between two keyframes it follows the easing of the later one.
+     * keyframe. Between two keyframes it follows the easing of the later one. (0.16.4) An {@link Builder#oscillator
+     * oscillator} track is computed from the age by its wave, times its scale track.
      */
     public float value(String track, double age) {
         Keyframe[] keys = tracks.get(track);
-        if (keys == null) throw new IllegalArgumentException("Unknown track: " + track);
+        if (keys == null) {
+            Oscillator o = oscillators.get(track);
+            if (o == null) throw new IllegalArgumentException("Unknown track: " + track);
+            float v = o.at(age);
+            return o.scale() == null ? v : v * value(o.scale(), age);
+        }
         if (!(age > keys[0].tick())) return keys[0].value();
         Keyframe last = keys[keys.length - 1];
         if (age >= last.tick()) return last.value();
@@ -161,16 +248,22 @@ public final class Timeline {
         return (float) (a.value() + (b.value() - a.value()) * b.easing().apply(t));
     }
 
-    /** True when a track with this name exists. */
-    public boolean hasTrack(String name) { return tracks.containsKey(name); }
-    /** Track names in declaration order. */
-    public Set<String> tracks() { return tracks.keySet(); }
-    /** Copy of the keyframes of a track. */
+    /** True when a track with this name exists (keyframe or, since 0.16.4, oscillator). */
+    public boolean hasTrack(String name) { return trackNames.contains(name); }
+    /** Track names in declaration order (keyframe tracks first, then oscillators since 0.16.4). */
+    public Set<String> tracks() { return trackNames; }
+    /** Copy of the keyframes of a track (empty for an oscillator track, 0.16.4). */
     public java.util.List<Keyframe> keyframes(String track) {
         Keyframe[] keys = tracks.get(track);
-        if (keys == null) throw new IllegalArgumentException("Unknown track: " + track);
+        if (keys == null) {
+            if (oscillators.containsKey(track)) return java.util.List.of();
+            throw new IllegalArgumentException("Unknown track: " + track);
+        }
         return java.util.List.of(keys);
     }
+
+    /** (0.16.4) The oscillator behind a track, or null for a keyframe track (or an unknown name). */
+    public Oscillator oscillator(String track) { return oscillators.get(track); }
 
     // ---------------------------------------------------------------- markers
 
@@ -262,6 +355,7 @@ public final class Timeline {
         private final int duration;
         private final Map<String, Phase> phases = new LinkedHashMap<>();
         private final Map<String, Keyframe[]> tracks = new LinkedHashMap<>();
+        private final Map<String, Oscillator> oscillators = new LinkedHashMap<>();
         private final Map<String, Integer> markers = new LinkedHashMap<>();
         private int sustainStart = -1, sustainEnd = -1, releaseStart = -1;
 
@@ -287,6 +381,7 @@ public final class Timeline {
         /** Value track. Keyframe ticks must be strictly increasing and within [0, duration]. */
         public Builder track(String name, Keyframe... keyframes) {
             checkName(name, tracks, "track");
+            if (oscillators.containsKey(name)) throw new IllegalArgumentException("Duplicate track: " + name);
             Objects.requireNonNull(keyframes, "keyframes");
             if (keyframes.length == 0) throw new IllegalArgumentException("Track " + name + " needs keyframes");
             Keyframe[] keys = Arrays.copyOf(keyframes, keyframes.length);
@@ -297,6 +392,42 @@ public final class Timeline {
                         + ": keyframe ticks must increase strictly and stay within 0.." + duration);
             }
             tracks.put(name, keys);
+            return this;
+        }
+
+        /**
+         * (0.16.4) Oscillator track: {@code base + amplitude × wave(age / period)}, a periodic or noisy value computed
+         * from the local age (deterministic, the same on every client), read like any track by name. Bind the same
+         * oscillator to an {@link Emission} or {@link EnergyMaterial} parameter, a {@link Light} intensity, a
+         * {@link Beam} or a {@link Distortion} to keep a pulsing beam, its glowing material and the terrain it lights in
+         * exact synchrony.
+         *
+         * <pre>{@code
+         * .track("charge", keyframe(0, 0), keyframe(40, 1, Easing.EASE_IN))
+         * .oscillator("throb", Timeline.Wave.SINE, 1, .35f, 12)        // 1 ± 0.35 every 12 ticks
+         * }</pre>
+         *
+         * @param name      track name, unique among tracks
+         * @param wave      shape
+         * @param base      center value
+         * @param amplitude half the peak-to-peak range
+         * @param period    ticks per cycle, 0.5..{@link Effects#MAX_TICKS}
+         */
+        public Builder oscillator(String name, Wave wave, float base, float amplitude, float period) {
+            return oscillator(name, wave, base, amplitude, period, 0, null);
+        }
+
+        /**
+         * (0.16.4) Oscillator track with a phase offset (cycles, 0..1) and an optional keyframe track {@code scale}
+         * (declared before) multiplying the result: a pulse that grows with a charge track,
+         * {@code oscillator("beat", Wave.PULSE, .5f, .5f, 8, 0, "charge")}.
+         */
+        public Builder oscillator(String name, Wave wave, float base, float amplitude, float period, float phase, String scale) {
+            checkName(name, oscillators, "track");
+            if (tracks.containsKey(name)) throw new IllegalArgumentException("Duplicate track: " + name);
+            if (scale != null && !tracks.containsKey(scale))
+                throw new IllegalArgumentException("Oscillator " + name + " scales by an unknown keyframe track: " + scale);
+            oscillators.put(name, new Oscillator(wave, base, amplitude, period, phase, scale));
             return this;
         }
 

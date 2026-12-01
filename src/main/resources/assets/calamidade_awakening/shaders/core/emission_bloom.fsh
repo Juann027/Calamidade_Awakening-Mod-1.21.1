@@ -5,7 +5,7 @@
 // linear energy of the trails that asked for bloom, alpha = luminance × radius) with its mipmap chain; each level is a
 // box blur twice as wide as the one before. Levels 1..N are reconstructed with a cubic B-spline (4 bilinear taps per
 // level, no blocks), weighted around a center level chosen by the energy-weighted radius of the neighbourhood, and
-// added once to the scene (blend ONE, ONE).
+// added once to the scene (0.16.4: screen blend ONE_MINUS_DST_COLOR, ONE; 0.16.1 added it with ONE, ONE).
 uniform sampler2D Sampler0;
 // x: strength (quality × screen-effects intensity), y: levels (2..6)
 uniform vec4 CaBloom;

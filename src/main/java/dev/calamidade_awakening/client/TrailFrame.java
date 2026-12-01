@@ -9,6 +9,8 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import dev.calamidade_awakening.api.Basis;
 import dev.calamidade_awakening.api.EmissionMath;
+import dev.calamidade_awakening.api.EmissionRows;
+import dev.calamidade_awakening.api.PrimitiveMesher;
 import dev.calamidade_awakening.api.QualityProfile;
 import dev.calamidade_awakening.api.TrailBudget;
 import dev.calamidade_awakening.api.TrailHistory;
@@ -16,6 +18,7 @@ import dev.calamidade_awakening.api.TrailMesher;
 import dev.calamidade_awakening.api.VisualKind;
 import dev.calamidade_awakening.api.v1.Emission;
 import dev.calamidade_awakening.api.v1.Point;
+import dev.calamidade_awakening.api.v1.Primitive;
 import dev.calamidade_awakening.api.v1.Timeline;
 import dev.calamidade_awakening.api.v1.Trail;
 import dev.calamidade_awakening.config.ClientConfig;
@@ -58,6 +61,8 @@ final class TrailFrame {
         .add("UV0", VertexFormatElement.UV0).add("Color", VertexFormatElement.COLOR)
         .add("Normal", VertexFormatElement.NORMAL).padding(1).add("UV2", VertexFormatElement.UV2).build();
     static final String DEFAULT_TEXTURE = "calamidade_awakening:textures/trail/soft.png";
+    /** 0.16.4: texture of primitives without one (plain white). */
+    static final String WHITE_TEXTURE = "calamidade_awakening:textures/trail/white.png";
     /** Most motion-function sub-steps per frame (exact procedural motion at low frame rates). */
     static final int MAX_SUBSTEPS = 8;
     /** Ended instances whose histories still fade (orphans) are bounded. */
@@ -97,6 +102,8 @@ final class TrailFrame {
             orphans, uploads, cut, cleared;
         /** 0.16.1: emissive trails drawn, of them blooming, glow draw calls, composites (0 or 1). */
         int emissive, blooming, glowDraws, composites;
+        /** 0.16.4: primitives resident (resolved), drawn, culled, rejected by the cap, and their quads. */
+        int primitives, primitivesDrawn, primitivesCulled, primitivesRejected, primitiveQuads;
         long glowBytes;
         long bufferBytes;
         double prepareMs;
@@ -142,6 +149,10 @@ final class TrailFrame {
         boolean pendingEnd;
         /** The (sustained) instance was released. */
         boolean released;
+        /** 0.16.4: real age in seconds, seed and timeline sampler of the last sample (emission rows, materials). */
+        double seconds;
+        float seed;
+        Timeline.Sampler sampler;
         Instance(long order, VisualKind kind) {
             this.order = order;
             this.kind = kind;
@@ -264,15 +275,16 @@ final class TrailFrame {
         now = current.getGameTime() + partial;
         classify(current, event.getCamera().getPosition());
         update(current, partial);
-        if (live.isEmpty()) {
+        var limits = limits(frameLimits);
+        profile = limits.name();
+        Vec3 cam = event.getCamera().getPosition();
+        primitives(event, cam, partial);
+        if (live.isEmpty() && prims.isEmpty()) {
             stats.prepareMs = 0;
             glow.idleFrame();
             return;
         }
-        Vec3 cam = event.getCamera().getPosition();
         collect(event.getFrustum(), cam);
-        var limits = limits(frameLimits);
-        profile = limits.name();
         // A profile change is deliberate: levels and the CPU governor start again from that profile.
         if (!limits.name().equals(lastProfile)) { budget.reset(); lastProfile = limits.name(); }
         stats.limits = limits.name() + " " + limits.trails() + "/" + limits.segments() + "/" + limits.draws();
@@ -288,6 +300,7 @@ final class TrailFrame {
         s.resident = s.rendered = s.culled = s.simplified = s.rejected = s.ended = s.samples = s.segments = s.vertices
             = s.draws = s.textures = s.orphans = s.uploads = 0;
         s.emissive = s.blooming = s.glowDraws = s.composites = 0;
+        s.primitives = s.primitivesDrawn = s.primitivesCulled = s.primitivesRejected = s.primitiveQuads = 0;
     }
 
     /** Trail limits of the profile in use, scaled by the client option. */
@@ -349,6 +362,9 @@ final class TrailFrame {
         inst.entityId = event.entityId();
         inst.lastLocal = local;
         inst.released = scene.released(event.order());
+        inst.seconds = realAge / 20.0;
+        inst.seed = (event.seed() & 0xFFFFL) / 65535f;
+        inst.sampler = sampler;
         if (center != null) inst.lastCenter = center;
         for (Emitter e : inst.emitters) {
             Trail tr = e.trail;
@@ -560,29 +576,41 @@ final class TrailFrame {
     private final net.minecraft.client.renderer.texture.AbstractTexture[] runTex =
         new net.minecraft.client.renderer.texture.AbstractTexture[TrailBudget.MAX_DRAWS];
 
-    /** Budget, ordering, geometry and upload. Returns the trails drawn. */
+    /** Budget, ordering, geometry and upload. Returns the trails and primitives drawn. */
     private int build(Vec3 cam, TrailBudget.Limits limits) {
         runs = 0;
-        if (drawables.isEmpty() || shader == null) return 0;
-        var plan = budget.allocate(requests, limits);
-        stats.simplified = plan.simplified();
-        stats.rejected = plan.rejected();
-        stats.rejectedTotal += plan.rejected();
-        record Item(Drawable d, int level, String texture, int order) {}
+        if ((drawables.isEmpty() && prims.isEmpty()) || shader == null) return 0;
+        record Item(Drawable d, Prim p, int level, String texture, int order, boolean through, Trail.Blend gl,
+                    boolean pixel, double distance) {}
         List<Item> items = new ArrayList<>();
-        for (int i = 0; i < drawables.size(); i++) {
-            if (plan.levels()[i] < 0) continue;
-            Drawable d = drawables.get(i);
-            String tex = d.emitter().trail.texture() == null ? DEFAULT_TEXTURE : d.emitter().trail.texture();
-            items.add(new Item(d, plan.levels()[i], tex, glBlend(d.emitter().trail) == Trail.Blend.ADDITIVE ? 1 : 0));
+        if (!drawables.isEmpty()) {
+            var plan = budget.allocate(requests, limits);
+            stats.simplified = plan.simplified();
+            stats.rejected = plan.rejected();
+            stats.rejectedTotal += plan.rejected();
+            for (int i = 0; i < drawables.size(); i++) {
+                if (plan.levels()[i] < 0) continue;
+                Drawable d = drawables.get(i);
+                Trail t = d.emitter().trail;
+                String tex = t.texture() == null ? DEFAULT_TEXTURE : t.texture();
+                Trail.Blend gl = glBlend(t);
+                items.add(new Item(d, null, plan.levels()[i], tex, gl == Trail.Blend.ADDITIVE ? 1 : 0, t.throughWalls(), gl,
+                    t.pixelated(), d.distance()));
+            }
+        }
+        // 0.16.4: primitives, already culled and capped by priority; they always compose like emissive trails.
+        for (Prim pr : prims) {
+            Primitive pm = pr.primitive();
+            String tex = pm.texture() == null ? WHITE_TEXTURE : pm.texture();
+            items.add(new Item(null, pr, 0, tex, 0, pm.overlay(), Trail.Blend.PREMULTIPLIED, pm.pixelated(), pr.distance()));
         }
         // Covering blends first, then additive; grouped by state to share draw calls; far to near inside a group.
         items.sort(java.util.Comparator.<Item>comparingInt(Item::order)
-            .thenComparing(it -> it.d().emitter().trail.throughWalls())
-            .thenComparing(it -> glBlend(it.d().emitter().trail))
+            .thenComparing(Item::through)
+            .thenComparing(Item::gl)
             .thenComparing(Item::texture)
-            .thenComparing(it -> it.d().emitter().trail.pixelated())
-            .thenComparing(java.util.Comparator.comparingDouble((Item it) -> it.d().distance()).reversed()));
+            .thenComparing(Item::pixel)
+            .thenComparing(java.util.Comparator.comparingDouble(Item::distance).reversed()));
         // Draw-call cap: trails of states beyond it are rejected (counted), lowest groups last.
         if (bytes == null) bytes = new ByteBufferBuilder(Math.max(64 * 1024, (int) Math.min(limits.bufferBytes(), 8L << 20)));
         BufferBuilder builder = new BufferBuilder(bytes, VertexFormat.Mode.QUADS, FORMAT);
@@ -593,13 +621,53 @@ final class TrailFrame {
         int bloomLevels = glow.ready() ? EmissionMath.bloomLevels(limits.name()) : 0;
         java.util.Set<String> used = new java.util.HashSet<>();
         for (Item it : items) {
-            Trail tr = it.d().emitter().trail;
-            Trail.Blend gl = glBlend(tr);
-            boolean depth = !tr.throughWalls();
+            Trail.Blend gl = it.gl();
+            boolean depth = !it.through();
             boolean newRun = runs == 0 || runBlend[runs - 1] != gl || runDepth[runs - 1] != depth
-                || runPixel[runs - 1] != tr.pixelated() || !it.texture().equals(textures.name(runTexture[runs - 1]));
-            if (newRun && runs >= limits.draws()) { stats.rejected++; stats.rejectedTotal++; continue; }
-            if (remaining <= 0) { stats.rejected++; stats.rejectedTotal++; continue; }
+                || runPixel[runs - 1] != it.pixel() || !it.texture().equals(textures.name(runTexture[runs - 1]));
+            if (newRun && runs >= limits.draws()) {
+                if (it.p() != null) stats.primitivesRejected++; else { stats.rejected++; stats.rejectedTotal++; }
+                continue;
+            }
+            if (remaining <= 0) {
+                if (it.p() != null) stats.primitivesRejected++; else { stats.rejected++; stats.rejectedTotal++; }
+                continue;
+            }
+            float bloom = 0;
+            int segs;
+            if (it.p() != null) {
+                // 0.16.4: one primitive: its own row (always), its quads, the shared run bookkeeping below.
+                Prim pr = it.p();
+                int row = emission.reserve();
+                if (row <= 0) { stats.primitivesRejected++; continue; }
+                Emission pe = pr.primitive().emission() != null ? pr.primitive().emission() : NO_EMISSION;
+                float spread = pr.primitive().profile() == Primitive.Profile.FLAT ? 0
+                    : Math.min(pr.emission().haloSpread(), EmissionMath.maxSpread(limits.name()));
+                sink.row = row;
+                segs = primMesher.mesh(pr.primitive(), pr.state(), pr.frame(), spread, limits.name(), remaining, sink);
+                if (segs <= 0) continue;
+                bloom = bloomLevels > 0 ? pr.emission().bloom() : 0;
+                int frames = pr.primitive().frames();
+                float v0 = 0, v1 = 1;
+                if (frames > 1) {
+                    int f = Math.floorMod((int) Math.floor(pr.state().frame()), frames);
+                    v0 = f / (float) frames; v1 = (f + 1) / (float) frames;
+                }
+                emission.write(pr.primitive(), pr.state(), pe, pr.emission(), spread, bloom, v0, v1,
+                    new EmissionRows.Context(primMesher.mode, primMesher.inner, primMesher.band, 0, primMesher.arc,
+                        pr.state().uOffset(), pr.seconds(), pr.seed(), limits.name(), pr.sampler()));
+                stats.primitivesDrawn++;
+                stats.primitiveQuads += segs;
+                if (bloom > 0) stats.blooming++;
+                if (newRun) startRun(quads, gl, depth, it.pixel(), it.texture());
+                runQuads[runs - 1] += segs;
+                if (bloom > 0) runBloom[runs - 1] = true;
+                quads += segs;
+                remaining -= segs;
+                used.add(it.texture());
+                continue;
+            }
+            Trail tr = it.d().emitter().trail;
             Emitter em = it.d().emitter();
             int row = 0;
             float spread = 0;
@@ -609,26 +677,18 @@ final class TrailFrame {
             }
             sink.row = row;
             style.halo = 1 + spread;
-            int segs = mesh(it.d(), it.level(), cam, limits, remaining, sink);
+            segs = mesh(it.d(), it.level(), cam, limits, remaining, sink);
             style.halo = 1;
             if (segs <= 0) continue;
-            float bloom = 0;
             if (row > 0) {
                 bloom = bloomLevels > 0 ? em.emission.bloom() : 0;
-                emission.write(tr, em.state, tr.emission(), em.emission, spread, bloom, mesher.lastV0(), mesher.lastV1());
+                Instance owner = it.d().instance();
+                emission.write(tr, em.state, tr.emission(), em.emission, spread, bloom, mesher.lastV0(), mesher.lastV1(),
+                    EmissionRows.Context.trail(owner.seconds, owner.seed, limits.name(), owner.sampler));
                 stats.emissive++;
                 if (bloom > 0) stats.blooming++;
             }
-            if (newRun) {
-                runFirst[runs] = quads;
-                runQuads[runs] = 0;
-                runBloom[runs] = false;
-                runBlend[runs] = gl;
-                runDepth[runs] = depth;
-                runPixel[runs] = tr.pixelated();
-                runTexture[runs] = textures.index(it.texture());
-                runs++;
-            }
+            if (newRun) startRun(quads, gl, depth, tr.pixelated(), it.texture());
             runQuads[runs - 1] += segs;
             if (bloom > 0) runBloom[runs - 1] = true;
             quads += segs;
@@ -656,7 +716,90 @@ final class TrailFrame {
         stats.vertices = quads * 4;
         stats.textures = used.size();
         stats.bufferBytes = bufferBytes;
-        return drawn;
+        return drawn + stats.primitivesDrawn;
+    }
+
+    /** Opens a draw run at quad {@code first}. */
+    private void startRun(int first, Trail.Blend gl, boolean depth, boolean pixel, String texture) {
+        runFirst[runs] = first;
+        runQuads[runs] = 0;
+        runBloom[runs] = false;
+        runBlend[runs] = gl;
+        runDepth[runs] = depth;
+        runPixel[runs] = pixel;
+        runTexture[runs] = textures.index(texture);
+        runs++;
+    }
+
+    // ------------------------------------------------------------------------------------------- 0.16.4 primitives
+
+    /** A primitive competing for this frame: resolved placement, sampled state, emission state and instance clock. */
+    private record Prim(Primitive primitive, Primitive.State state, Emission.State emission, PrimitiveMesher.Frame frame,
+                        double distance, int priority, double seconds, float seed, Timeline.Sampler sampler) {}
+
+    /** Body-only emission of primitives without one (linear light, hue-preserving tone). */
+    private static final Emission NO_EMISSION = Emission.none();
+    private final PrimitiveMesher primMesher = new PrimitiveMesher();
+    private final List<Prim> prims = new ArrayList<>();
+    private final double[] primCenter = new double[3];
+
+    /**
+     * Resolves, culls and caps the primitives of every resident instance (own lane: not cut by the effect cap). Points
+     * are resolved every frame (moving anchors and sockets follow); bounds include the halo; HERO effects and higher
+     * priorities first, then the nearest, up to the profile's cap.
+     */
+    private void primitives(RenderLevelStageEvent event, Vec3 cam, float partial) {
+        prims.clear();
+        double now = this.now;
+        Frustum frustum = event.getFrustum();
+        org.joml.Vector3f left = event.getCamera().getLeftVector(), up = event.getCamera().getUpVector();
+        String name = profile;
+        for (StageEvent ev : scene.events()) {
+            VisualKind kind = VisualKind.byId(ev.visual());
+            if (kind == null) continue;
+            var list = kind.primitives();
+            if (list.isEmpty()) continue;
+            double realAge = now - ev.tick();
+            Timeline.Sampler sampler = kind.clock().at(scene.localAge(ev, realAge));
+            Vec3 center = scene.origin(ev, partial);
+            if (center == null) continue;
+            Basis basis = scene.basis(ev, partial);
+            Vec3 l = StageScene.turn(basis, 1, 0, 0), u = StageScene.turn(basis, 0, 1, 0), f = StageScene.turn(basis, 0, 0, 1);
+            float seed = (ev.seed() & 0xFFFFL) / 65535f;
+            for (Primitive pm : list) {
+                Primitive.State st = pm.sample(sampler);
+                if (!st.visible()) continue;
+                stats.primitives++;
+                Vec3 off = StageScene.turn(basis, st.x(), st.y(), st.z());
+                Vec3 a = scene.point(ev, center, basis, pm.from(), partial);
+                Vec3 b = pm.to() == null ? null : scene.point(ev, center, basis, pm.to(), partial);
+                if (a == null || (pm.to() != null && b == null)) continue;
+                var fr = new PrimitiveMesher.Frame();
+                fr.ax = a.x + off.x - cam.x; fr.ay = a.y + off.y - cam.y; fr.az = a.z + off.z - cam.z;
+                if (b != null) { fr.bx = b.x + off.x - cam.x; fr.by = b.y + off.y - cam.y; fr.bz = b.z + off.z - cam.z; }
+                fr.lx = l.x; fr.ly = l.y; fr.lz = l.z; fr.ux = u.x; fr.uy = u.y; fr.uz = u.z; fr.fx = f.x; fr.fy = f.y; fr.fz = f.z;
+                fr.rightX = -left.x(); fr.rightY = -left.y(); fr.rightZ = -left.z();
+                fr.upX = up.x(); fr.upY = up.y(); fr.upZ = up.z();
+                Emission em = pm.emission() != null ? pm.emission() : NO_EMISSION;
+                Emission.State es = em.sample(sampler);
+                float spread = pm.profile() == Primitive.Profile.FLAT ? 0 : Math.min(es.haloSpread(), EmissionMath.maxSpread(name));
+                double radius = PrimitiveMesher.boundingRadius(pm, st, fr, spread);
+                PrimitiveMesher.center(pm, st, fr, primCenter);
+                double distance = Math.max(0, Math.sqrt(primCenter[0] * primCenter[0] + primCenter[1] * primCenter[1]
+                    + primCenter[2] * primCenter[2]) - radius);
+                double cx = primCenter[0] + cam.x, cy = primCenter[1] + cam.y, cz = primCenter[2] + cam.z;
+                AABB bounds = new AABB(cx - radius, cy - radius, cz - radius, cx + radius, cy + radius, cz + radius);
+                if (distance > kind.range || (frustum != null && !frustum.isVisible(bounds))) { stats.primitivesCulled++; continue; }
+                int priority = TrailBudget.priority(pm.priority().ordinal(), kind.hero());
+                prims.add(new Prim(pm, st, es, fr, distance, priority, realAge / 20.0, seed, sampler));
+            }
+        }
+        int cap = PrimitiveMesher.cap(name);
+        if (prims.size() > cap) {
+            prims.sort(java.util.Comparator.comparingInt(Prim::priority).reversed().thenComparingDouble(Prim::distance));
+            stats.primitivesRejected += prims.size() - cap;
+            prims.subList(cap, prims.size()).clear();
+        }
     }
 
     /** Geometry of one trail at its budget level. */

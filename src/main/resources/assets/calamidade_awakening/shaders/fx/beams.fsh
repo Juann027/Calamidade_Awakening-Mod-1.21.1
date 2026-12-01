@@ -16,6 +16,8 @@
 //   7: core color × intensity, core fraction     8: inner halo × intensity, spread past the halo width
 //   9: outer halo × intensity, white-hot         10: body (halo color × body), -, -, codes (falloffs)
 //   11-18: longitudinal tint (rgb) × intensity (w), start to end
+// 0.16.4 (only when 6.w = 1): 19 rim × intensity, rim width; 20 heat, material present, flicker; 21-26 the
+//   EnergyMaterial (planar coordinates: blocks along the beam, distance across it in halo widths).
 // Emissive beams add into a separate linear sum composed over the scene with the hue-preserving tone; the 0.9
 // path is unchanged.
 uniform sampler2D CaBeamData;
@@ -122,8 +124,35 @@ void main() {
             float sPos = clamp(hit.y * reveal, 0.0, 1.0) * 7.0;
             int li = min(int(sPos), 6);
             vec4 al = mix(beamTexel(11 + li, i), beamTexel(12 + li, i), sPos - float(li));
-            vec3 eL = (e7.rgb * ca + (mix(e8.rgb, e9.rgb, hk) * ha + e10.rgb * bodyV) * thin) * al.rgb * al.w
-                * vis * (1.0 + 1.5 * pulse);
+            vec3 eL;
+            if (t6.w > 0.5) {
+                // 0.16.4: heat, rim and the procedural material (planar: blocks along, halo widths across).
+                vec4 e19 = beamTexel(19, i), e20 = beamTexel(20, i);
+                vec2 planar = vec2(hit.y * len, d / shape);
+                vec4 m = vec4(1.0);
+                float hot = 0.0;
+                vec4 e25 = vec4(0.0), e26 = vec4(0.0);
+                if (e20.y > 0.5) {
+                    e25 = beamTexel(25, i);
+                    e26 = beamTexel(26, i);
+                    float dd = d + caeDistortion(planar, e25.x, e25.z, e25.w) * shape;
+                    planar.y = dd / shape;
+                    ca = core > 0.0 ? caeFalloff(max(dd, 0.0) / coreW, coreMode) * (core / coreW) : 0.0;
+                    hk = clamp((dd - coreW) / max(shape * (1.0 + spread) - coreW, 1e-4), 0.0, 1.0);
+                    ha = dd <= coreW ? 1.0 : caeFalloff(hk, haloMode);
+                    bodyV = caeFalloff(max(dd, 0.0) / shape, 2);
+                    m = caeMaterial(beamTexel(21, i), beamTexel(22, i), beamTexel(23, i), beamTexel(24, i), e25, e26.w,
+                        planar, planar, false, hot);
+                }
+                vec3 coreC = caeHeat(e7.rgb, ca, e20.x);
+                vec3 rimL = e19.rgb * caeRim(planar.y, e19.w) * m.w;
+                vec3 hotL = e26.rgb * hot * hot * (ca + 0.5 * ha);
+                eL = (coreC * ca * m.x + (mix(e8.rgb, e9.rgb, hk) * ha * m.y + e10.rgb * bodyV * m.z + rimL) * thin + hotL)
+                    * al.rgb * al.w * vis * (1.0 + 1.5 * pulse) * e20.z;
+            } else {
+                eL = (e7.rgb * ca + (mix(e8.rgb, e9.rgb, hk) * ha + e10.rgb * bodyV) * thin) * al.rgb * al.w
+                    * vis * (1.0 + 1.5 * pulse);
+            }
             if (tipD < reach) {
                 float tipPix = max(gPix * tipT, 1e-5);
                 float tip = caBeamHalo(tipD, max(halo, core * 3.0) * 0.8, tipPix) * caDepthFade(tipT, sceneDist, 0.3);

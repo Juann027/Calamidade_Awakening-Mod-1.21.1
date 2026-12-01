@@ -62,6 +62,10 @@ public final class Light {
     public static final float MAX_INTENSITY = 8f;
     /** Largest track offset, blocks per axis. */
     public static final float MAX_TRACK_OFFSET = 256f;
+    /** (0.16.4) Largest radius of the emitting body, blocks. */
+    public static final float MAX_SOURCE_RADIUS = 64f;
+    /** (0.16.4) Largest highlight strength. */
+    public static final float MAX_HIGHLIGHT = 4f;
     /** Weight below which a light is not drawn. */
     public static final float ACTIVE_WEIGHT = 1e-3f;
 
@@ -231,7 +235,11 @@ public final class Light {
          * (0.15.0) Contrast of the cookie mask around half coverage, 0.1..8 (1 = the image as is, 4 = crisp, nearly
          * binary edges, below 1 = washed out).
          */
-        CONTRAST(.1f, 8);
+        CONTRAST(.1f, 8),
+        /** (0.16.4) Radius of the emitting body, blocks, 0..{@value #MAX_SOURCE_RADIUS} (see {@link Builder#sourceRadius}). */
+        SOURCE_RADIUS(0, MAX_SOURCE_RADIUS),
+        /** (0.16.4) Highlight strength, 0..{@value #MAX_HIGHLIGHT} (see {@link Builder#highlight}). */
+        HIGHLIGHT(0, MAX_HIGHLIGHT);
 
         /** Smallest and largest value of the parameter; track values are clamped to this range. */
         public final float min, max;
@@ -291,6 +299,18 @@ public final class Light {
     public record Projection(float yaw, float pitch, float roll, float angle, float softness, float sizeX, float sizeY,
                              float scale, float rotation, float u, float v, float frame, float ramp, float strength,
                              float detail, float contrast) {}
+
+    /**
+     * (0.16.4) Surface response of a light at one moment: base values plus tracks, clamped. Pure.
+     *
+     * @param sourceRadius radius of the emitting body, blocks (0 = a point)
+     * @param highlight    highlight strength, 0..{@value #MAX_HIGHLIGHT}
+     * @param sharpness    highlight sharpness, 1..256 (Blinn-Phong exponent)
+     */
+    public record Surface(float sourceRadius, float highlight, float sharpness) {
+        /** True when the light uses the 0.16.4 surface response (otherwise its exact earlier path). */
+        public boolean active() { return sourceRadius > 0 || highlight > 0; }
+    }
 
     /**
      * (0.15.0) Light cookie: an image (PNG from any resource pack, path {@code ns:textures/...png}) that shapes the
@@ -645,8 +665,10 @@ public final class Light {
     private final int[] ramp, gradient;
     private final Priority priority;
     private final Emission emission;
+    private final float sourceRadius, highlight, highlightSharpness;
 
     private Light(Builder b) {
+        sourceRadius = b.sourceRadius; highlight = b.highlight; highlightSharpness = b.highlightSharpness;
         shape = b.shape; from = b.from; to = b.to; beam = b.beam; color = b.color; colorSet = b.colorSet;
         intensity = b.intensity; radius = b.radius; falloff = b.falloff; width = b.width; height = b.height;
         flicker = b.flicker; flickerSpeed = b.flickerSpeed;
@@ -837,6 +859,24 @@ public final class Light {
         return 0xff000000 | r << 16 | g << 8 | bl;
     }
 
+    /** (0.16.4) Radius of the emitting body, blocks (0 = a point source). */
+    public float sourceRadius() { return sourceRadius; }
+    /** (0.16.4) Highlight strength (0 = none). */
+    public float highlight() { return highlight; }
+    /** (0.16.4) Highlight sharpness (Blinn-Phong exponent). */
+    public float highlightSharpness() { return highlightSharpness; }
+    /** (0.16.4) True when this light uses (or may use, through a track) the 0.16.4 surface response. */
+    public boolean surfaceResponse() {
+        return sourceRadius > 0 || highlight > 0 || tracks.containsKey(Param.SOURCE_RADIUS) || tracks.containsKey(Param.HIGHLIGHT);
+    }
+
+    /** (0.16.4) Surface response at one moment (base values plus tracks). */
+    public Surface surface(Timeline.Sampler timeline) {
+        Objects.requireNonNull(timeline, "timeline");
+        return new Surface(value(Param.SOURCE_RADIUS, sourceRadius, timeline), value(Param.HIGHLIGHT, highlight, timeline),
+            highlightSharpness);
+    }
+
     /** True when some parameter, the weight or the phase depends on the timeline. */
     public boolean animated() { return !tracks.isEmpty() || weightPhase != null; }
 
@@ -924,6 +964,7 @@ public final class Light {
         private int[] ramp = new int[0], gradient = new int[0];
         private Priority priority = Priority.NORMAL;
         private Emission emission;
+        private float sourceRadius, highlight, highlightSharpness = 24;
 
         private Builder(Shape shape, Point from, Point to, Beam beam, float radius, float width) {
             this.shape = shape; this.from = from; this.to = to; this.beam = beam; this.radius = radius; this.width = width;
@@ -1148,6 +1189,34 @@ public final class Light {
          * with an emission never creates lights. Null (default) keeps the 0.15 look and path.
          */
         public Builder emission(Emission value) { emission = Objects.requireNonNull(value, "emission"); return this; }
+
+        /**
+         * (0.16.4) Radius of the emitting body in blocks, 0..{@value Light#MAX_SOURCE_RADIUS} (default 0, a point).
+         * A large glowing object (a plasma orb, a star core, a reactor) does not light the world like a point: surfaces
+         * next to it receive light from a wide solid angle, so the attenuation is measured from the body's surface
+         * instead of its center (no hot spot, a stronger near field) and faces turned partly away from its center
+         * still catch light from its sides (the normal wrap widens as the body fills the view of the surface). Far
+         * away it behaves like the point light it was. Point, segment and spot lights (the segment's radius is its
+         * thickness); ground discs and rings ignore it.
+         */
+        public Builder sourceRadius(float blocks) {
+            sourceRadius = range("source radius", blocks, 0, MAX_SOURCE_RADIUS);
+            return this;
+        }
+
+        /**
+         * (0.16.4) Specular highlight on lit surfaces: {@code strength} 0..{@value Light#MAX_HIGHLIGHT} (default 0) and
+         * {@code sharpness} 1..256 (a Blinn-Phong exponent: 8 broad sheen, 64 tight glint). The highlight is the light's
+         * color added on top of the lit surface (independent of the surface albedo, so dark wet stone and metal-like
+         * blocks catch a bright reflection of an energy source), with the same attenuation, mask, cookie and weight as the
+         * diffuse light. Visual only: the surface normal comes from the depth buffer, so highlights follow block faces,
+         * not texture detail.
+         */
+        public Builder highlight(float strength, float sharpness) {
+            highlight = range("highlight", strength, 0, MAX_HIGHLIGHT);
+            highlightSharpness = range("highlight sharpness", sharpness, 1, 256);
+            return this;
+        }
 
         static float range(String what, float value, float min, float max) {
             if (!(value >= min && value <= max))

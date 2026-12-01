@@ -22,6 +22,10 @@
 //   white-hot; 16 body, -, codes (falloffs), -. The profile runs across the light (spot or projector image center to
 //   edge, otherwise the distance gradient position). EMISSIVE tones profile × attenuation per light BEFORE the cookie
 //   coverage multiplies it (OVERRIDE tones its target), so hue and cookie detail survive any intensity.
+// 0.16.4 surface response (code bit 19): 17 source radius (blocks), highlight strength, highlight sharpness. The
+//   attenuation of points, segments and spots is measured from the emitting body's surface and the normal wrap widens
+//   as the body fills the view of the surface (large emitters light around corners); the highlight (Blinn-Phong on the
+//   depth normal) is added after the lit color, independent of the surface albedo.
 // Código < 4 (formas da 0.9 com curva e composição padrão): o mesmo caminho da 0.14, sem textura nem texels extras.
 // Ordem da composição de um pixel, fixa e independente da ordem das luzes: cena iluminada por ADD, SOFT e a parte não
 // emissiva de EMISSIVE; escurecida por SUBTRACT; substituída por OVERRIDE (cobertura 1 - prod(1 - w), alvo = média
@@ -69,6 +73,12 @@ float attenuate(float x, float falloff, int curve) {
 // Envolvimento de 0,3 do caPointLight: faces de lado ~23%, de costas nada.
 float wrapNdl(vec3 n, vec3 toLight) {
     return max((dot(n, toLight) + 0.3) / 1.3, 0.0);
+}
+
+// 0.16.4: wrap of a spherical emitter of radius sr seen from distance len (0.3 for a point, up to 1 when it fills the view).
+float wrapNdlSized(vec3 n, vec3 toLight, float sr, float len) {
+    float w = mix(0.3, 1.0, clamp(sr / max(len, 1e-4), 0.0, 1.0));
+    return max((dot(n, toLight) + w) / (1.0 + w), 0.0);
 }
 
 // Borda suave de uma coordenada centrada (|s| <= 0,5 dentro); soft 0..1 da meia largura.
@@ -173,6 +183,8 @@ void main() {
     int count = int(CaLightInfo.x + 0.5);
     vec3 light = vec3(0.0), soft = vec3(0.0), dark = vec3(0.0), emit = vec3(0.0), overSum = vec3(0.0);
     vec3 eLin = vec3(0.0);
+    vec3 spec = vec3(0.0);
+    vec3 viewV = normalize(-p);
     float eWhite = 0.0;
     float overW = 0.0, overKeep = 1.0;
     bool extended = false;
@@ -241,6 +253,10 @@ void main() {
         bool square = ((code >> 11) & 1) == 1;
         int filtering = (code >> 13) & 3;
         int stops = (code >> 15) & 7;
+        bool surf = ((code >> 19) & 1) == 1;
+        vec4 t17 = surf ? lightTexel(17, i) : vec4(0.0);
+        float sr = t17.x;
+        vec3 toL = vec3(0.0, 1.0, 0.0);
         vec4 t3 = lightTexel(3, i);
         float radius = t0.w;
         float k = 0.0;
@@ -257,8 +273,9 @@ void main() {
             }
             vec3 d = l - p;
             float len = length(d);
-            x = radius > 0.0 ? len / radius : 1.0;
-            k = attenuate(x, t1.w, curve) * (len > 1e-4 ? wrapNdl(n, d / len) : 1.0);
+            if (len > 1e-4) toL = d / len;
+            x = radius > 0.0 ? max(len - sr, 0.0) / radius : 1.0;
+            k = attenuate(x, t1.w, curve) * (len > 1e-4 ? (surf ? wrapNdlSized(n, toL, sr, len) : wrapNdl(n, toL)) : 1.0);
         } else if (shape <= 3) {
             k = caGroundLight(p, n, t0.xyz, radius, t3.x, t3.y, shape == 3 ? 1.0 : 0.0);
             vec3 q = p - t0.xyz;
@@ -280,7 +297,8 @@ void main() {
             if (shape == 4) {
                 // Holofote: cone (redondo) ou pirâmide de base quadrada (com cookie).
                 float len = length(q);
-                x = radius > 0.0 ? len / radius : 1.0;
+                x = radius > 0.0 ? max(len - sr, 0.0) / radius : 1.0;
+                toL = -q / max(len, 1e-4);
                 float tanHalf = max(t3.z, 1e-3);
                 vec2 tq = vec2(dot(q, t4.xyz), dot(q, t5.xyz)) / (z * 2.0 * tanHalf);
                 float mask;
@@ -298,7 +316,7 @@ void main() {
                     tc = rr;
                     mask = 1.0 - smoothstep(1.0 - max(t3.w, 1e-3), 1.0, rr);
                 }
-                k = attenuate(x, t1.w, curve) * mask * wrapNdl(n, -q / max(len, 1e-4));
+                k = attenuate(x, t1.w, curve) * mask * (surf ? wrapNdlSized(n, toL, sr, len) : wrapNdl(n, toL));
             } else {
                 // Projetor planar: caixa de raios paralelos.
                 x = radius > 0.0 ? z / radius : 1.0;
@@ -310,6 +328,7 @@ void main() {
                 gx = vec2(dot(ddx, t4.xyz), dot(ddx, t5.xyz)) / (2.0 * half_);
                 gy = vec2(dot(ddy, t4.xyz), dot(ddy, t5.xyz)) / (2.0 * half_);
                 projected = square;
+                toL = -dir;
                 k = attenuate(x, t1.w, curve) * mask * wrapNdl(n, -dir);
             }
         }
@@ -332,6 +351,11 @@ void main() {
             // COLOR: a cor da imagem (despré-multiplicada) vezes a cobertura; MASK: só a cobertura.
             tint = colored ? cs.rgb / max(cs.a, 1e-4) : vec3(1.0);
             f = tint * cover;
+        }
+        if (surf && t17.y > 0.0 && blend != 2 && blend != 4) {
+            // 0.16.4 highlight: Blinn-Phong on the depth normal, the light's color × coverage × attenuation.
+            vec3 h = normalize(toL + viewV);
+            spec += c * f * k * t17.y * pow(max(dot(n, h), 0.0), max(t17.z, 1.0));
         }
         bool emissive = ((code >> 18) & 1) == 1;
         float eWh = 0.0;
@@ -393,6 +417,7 @@ void main() {
         float over = max(max(lit.r, max(lit.g, lit.b)) - 1.0, 0.0);
         lit += vec3(over * 0.5);
     }
+    lit += spec * (1.0 - fog);
     float eL = dot(eLin, vec3(0.2126, 0.7152, 0.0722));
     if (eL > 1e-6) {
         // 0.16.1: emissive lights composed in linear light over the lit scene, hue preserving; only brightens.

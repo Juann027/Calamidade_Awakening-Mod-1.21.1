@@ -1,5 +1,5 @@
 {
-  "blend": {"func": "add", "srcrgb": "1", "dstrgb": "1"},
+  "blend": {"func": "add", "srcrgb": "1-dstcolor", "dstrgb": "1"},
   "vertex": "calamidade_awakening:emission_bloom",
   "fragment": "calamidade_awakening:emission_bloom",
   "attributes": ["Position"],

@@ -392,6 +392,26 @@ public final class Effects {
     }
 
     /**
+     * (0.16.4) Attaches 1..{@value Primitive#MAX_PER_EFFECT} world-space {@link Primitive primitives} (billboards,
+     * streaks, planes, discs, rings, tapered columns, layered flares) to a registered external effect. Call once per
+     * effect during mod construction (common side), after {@link #register} and after {@link #timeline} when a
+     * primitive reads tracks or a phase. Only effects of your namespace. No packet carries them: each client resolves
+     * their points from the synchronized instance every frame (moving anchors and rig sockets follow) and draws them in
+     * the native trail lane, batched with the trails, with their own per-frame cap (not cut by the drawn-effects cap).
+     * Visual only.
+     *
+     * <pre>{@code
+     * Effects.primitives(ID,
+     *     Primitive.column(Point.center(0, 0, 0), Point.center(0, 12, 0), .6f).taper(1, .2f).color(0xff40c0ff)
+     *         .emission(Emission.neon(0xff40c0ff).material(EnergyMaterial.plasma().build()).build()).build(),
+     *     Primitive.ring(Point.center(0, .1, 0), 4, .5f).color(0xff40c0ff).spin(40).weightPhase("charge").build());
+     * }</pre>
+     */
+    public static void primitives(ResourceLocation id, Primitive... primitives) {
+        VisualKind.setPrimitives(Objects.requireNonNull(id), List.of(Objects.requireNonNull(primitives)));
+    }
+
+    /**
      * Attaches 1..{@value TerrainEdit#MAX_PER_EFFECT} {@link TerrainEdit terrain edits} to a registered external effect
      * (0.11.0): excavation, burnt shell, real blocks or a structure placed at a marker of the effect's timeline, with
      * the heat and the falling stand-in drawn by the client. Call once per effect during mod construction on both sides

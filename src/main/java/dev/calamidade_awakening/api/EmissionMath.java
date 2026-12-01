@@ -98,8 +98,8 @@ public final class EmissionMath {
         return e.coreFalloff().ordinal() + 8 * e.haloFalloff().ordinal() + 64 * e.mask().ordinal() + 256 * flags;
     }
 
-    /** Texels per trail emission row (TrailEmission, {@code trail.fsh}). */
-    public static final int TRAIL_TEXELS = 41;
+    /** Texels per trail emission row (TrailEmission, {@code trail.fsh}); 41 in 0.16.1, 50 since 0.16.4 ({@link EmissionRows}). */
+    public static final int TRAIL_TEXELS = EmissionRows.TEXELS;
     /** First texel of the longitudinal (tint × intensity) table and of the body color table, 16 entries each. */
     public static final int ALONG_LUT = 9, BODY_LUT = 25, LUT = 16;
 

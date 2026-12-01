@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.calamidade_awakening'
-version = '0.16.3'
+version = '0.16.4'
 base { archivesName = 'calamidade_awakening' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -282,6 +282,26 @@ tasks.register('testEmission', JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'dev.calamidade_awakening.EmissionCheck'
+}
+
+// 0.16.4: Material & Emission pure tests (oscillator tracks, EnergyMaterial and its GLSL mirror, emission rows,
+// primitives and their geometry, light surface response). Also part of checkBudget.
+tasks.register('testMaterials', JavaExec) {
+    group = 'verification'
+    description = 'Material, primitive, row packing and oscillator tests (pure, no game launch).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.calamidade_awakening.MaterialCheck'
+}
+
+// 0.16.4: WebGL preview data of primitives and materials (real PrimitiveMesher geometry and EmissionRows packing),
+// printed as JSON for scripts/material_preview.cjs: ./gradlew -q materialPreviewData > build/material-preview.json
+tasks.register('materialPreviewData', JavaExec) {
+    group = 'verification'
+    description = 'Prints the scenes and GLSL probes of scripts/material_preview.cjs.'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.calamidade_awakening.MaterialPreviewData'
 }
 
 tasks.register('checkFrustum', JavaExec) {

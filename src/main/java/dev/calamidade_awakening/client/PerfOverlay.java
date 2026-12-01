@@ -503,6 +503,10 @@ public final class PerfOverlay {
         lines.add(Component.translatableWithFallback(PREFIX + "trails.emission",
             "  emissive %s · blooming %s · glow draw calls %s · bloom composites %s · glow buffer %s KiB",
             t.emissive, t.blooming, t.glowDraws, t.composites, t.glowBytes >> 10));
+        // 0.16.4: world-space primitives drawn by the same lane (shared buffer, rows and draw runs).
+        lines.add(Component.translatableWithFallback(PREFIX + "trails.primitives",
+            "  primitives %s resolved · %s drawn · %s culled · %s over the cap · %s quads",
+            t.primitives, t.primitivesDrawn, t.primitivesCulled, t.primitivesRejected, t.primitiveQuads));
     }
 
     /** Switches the section the next lines belong to (the anonymous list of {@link #sections}). */

@@ -17,7 +17,7 @@ import java.util.List;
  */
 final class BeamFrame {
     static final String PROGRAM = "calamidade_awakening:beams";
-    static final int TEXELS = 19, ROWS = 128;
+    static final int TEXELS = 27, ROWS = 128;
     /** 0.16.1: entries of the longitudinal emission table (texels 11..18). */
     static final int ALONG = 8;
     /** An end closer than this to the camera (blocks) marks a beam attached to the viewer (its own laser). */
@@ -36,12 +36,15 @@ final class BeamFrame {
     private final float[] data = new float[TEXELS * 4 * ROWS];
     private List<Resolved> beams = List.of();
     private boolean heroNeeds, normalNeeds;
+    /** 0.16.4: quality profile of the frame (material octaves and layers). */
+    private String profile = "BALANCED";
 
     BeamFrame(StageScene scene) { this.scene = scene; }
 
     /** Resolves the visible beams of the plan, in priority order, capped by the quality. */
     void collect(StageScene.Plan plan, Vec3 camera, float partial) {
         heroNeeds = normalNeeds = false;
+        profile = plan.limits().name();
         scene.newFrame();
         List<List<Resolved>> perEffect = new ArrayList<>();
         for (StageScene.Sample sample : plan.effects()) {
@@ -104,8 +107,9 @@ final class BeamFrame {
             boolean attached = r.from().length() < ATTACHED || r.revealedEnd().length() < ATTACHED;
             Emission em = r.beam().emission();
             Emission.State es = em == null ? null : em.sample(r.sample().time().timeline());
-            // 6: attached, emissive (0.16.1), backdrop darkening (0.16.1)
-            k = put(k, attached ? 1 : 0, em != null ? 1 : 0, es == null ? 0 : es.backdrop() * s.weight(), 0);
+            // 6: attached, emissive (0.16.1), backdrop darkening (0.16.1), extended emission texels 19..26 (0.16.4)
+            boolean ext = em != null && em.extended();
+            k = put(k, attached ? 1 : 0, em != null ? 1 : 0, es == null ? 0 : es.backdrop() * s.weight(), ext ? 1 : 0);
             k = em == null ? k + (TEXELS - 7) * 4 : emission(k, r, em, es, gain, access);
         }
         int id = texture.upload(data, count);
@@ -116,7 +120,7 @@ final class BeamFrame {
     }
 
     /**
-     * 0.16.1: emission texels 7..18 of a beam: 7 core × intensity, core fraction; 8 inner halo, spread; 9 outer
+     * 0.16.1 (extended in 0.16.4): emission texels 7..26 of a beam: 7 core × intensity, core fraction; 8 inner halo, spread; 9 outer
      * halo, white-hot; 10 body, -, codes, -; 11..18 longitudinal tint × intensity (start to end).
      */
     private int emission(int k, Resolved r, Emission em, Emission.State es, float gain, float access) {
@@ -139,7 +143,26 @@ final class BeamFrame {
             em.gradientLinear(t, c);
             k = put(k, c[0], c[1], c[2], along == null ? 1 : Math.max(0, along.at(t)));
         }
-        return k;
+        if (!em.extended()) return k + 8 * 4;
+        // 0.16.4: 19 rim × intensity, rim width; 20 heat, material flag, flicker (multiplies the whole emission); 21..26 the material (EnergyMaterialMath.pack).
+        var material = em.material();
+        var timeline = r.sample().time().timeline();
+        double seconds = r.sample().age() / 20.0;
+        float seed = r.sample().seed() + r.index() * .137f;
+        float flicker = 1;
+        dev.calamidade_awakening.api.v1.EnergyMaterial.State ms = null;
+        if (material != null) {
+            ms = material.sample(timeline);
+            flicker = material.flickerAt(ms.flicker(), seconds, seed);
+        }
+        Emission.linear(em.rimColor(), c);
+        float rim = es.rim() * g;
+        k = put(k, c[0] * rim, c[1] * rim, c[2] * rim, em.rimWidth());
+        k = put(k, es.heat(), material != null ? 1 : 0, flicker, 0);
+        if (material == null) return k + dev.calamidade_awakening.api.EnergyMaterialMath.TEXELS * 4;
+        return dev.calamidade_awakening.api.EnergyMaterialMath.pack(material, ms, seconds, seed, g,
+            dev.calamidade_awakening.api.EnergyMaterialMath.layers(profile),
+            dev.calamidade_awakening.api.EnergyMaterialMath.octaves(profile), data, k);
     }
 
     private final float[] c = new float[3];

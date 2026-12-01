@@ -44,24 +44,32 @@ import java.util.List;
  */
 final class LightFrame {
     static final String PROGRAM = "calamidade_awakening:lights";
-    static final int TEXELS = 17, ROWS = FrameLimits.MAX_LIGHTS;
+    static final int TEXELS = 18, ROWS = FrameLimits.MAX_LIGHTS;
 
     /**
      * One resolved light: positions relative to the camera and its state (weight already includes a linked beam's).
      * Oriented lights (0.15.0) also carry their projection and world axes: forward {@code dir}, image right and up.
      */
     record Resolved(Light light, Vec3 a, Vec3 b, Light.State state, float weight, Light.Projection projection,
-                    Vec3 dir, Vec3 right, Vec3 up, Emission.State emission) {
+                    Vec3 dir, Vec3 right, Vec3 up, Emission.State emission, Light.Surface surface) {
+        Resolved(Light light, Vec3 a, Vec3 b, Light.State state, float weight, Light.Projection projection,
+                 Vec3 dir, Vec3 right, Vec3 up, Emission.State emission) {
+            this(light, a, b, state, weight, projection, dir, right, up, emission, null);
+        }
         Resolved(Light light, Vec3 a, Vec3 b, Light.State state, float weight, Light.Projection projection,
                  Vec3 dir, Vec3 right, Vec3 up) {
-            this(light, a, b, state, weight, projection, dir, right, up, null);
+            this(light, a, b, state, weight, projection, dir, right, up, null, null);
         }
         Resolved(Light light, Vec3 a, Vec3 b, Light.State state, float weight) {
-            this(light, a, b, state, weight, null, null, null, null, null);
+            this(light, a, b, state, weight, null, null, null, null, null, null);
         }
         /** 0.16.1: the same light with its animated emission values. */
         Resolved withEmission(Emission.State value) {
-            return new Resolved(light, a, b, state, weight, projection, dir, right, up, value);
+            return new Resolved(light, a, b, state, weight, projection, dir, right, up, value, surface);
+        }
+        /** 0.16.4: the same light with its surface response (source radius, highlight). */
+        Resolved withSurface(Light.Surface value) {
+            return new Resolved(light, a, b, state, weight, projection, dir, right, up, emission, value);
         }
     }
 
@@ -243,6 +251,10 @@ final class LightFrame {
                     r = new Resolved(light, a.subtract(camera), b.subtract(camera), state, weight);
                 }
                 if (light.emission() != null) r = r.withEmission(light.emission().sample(sampler));
+                if (light.surfaceResponse()) {
+                    Light.Surface surface = light.surface(sampler);
+                    if (surface.active()) r = r.withSurface(surface);
+                }
                 Pick pick = pick(r, base | index, LightBudget.tier(light.priority(), hero), camera, frustum);
                 if (pick != null) all.add(pick);
             }
@@ -557,7 +569,7 @@ final class LightFrame {
             Emission em = light.emission();
             // 0.16.1: bit 18 = emission (texels 13..16).
             int code = shape | light.attenuation().ordinal() << 3 | light.blend().ordinal() << 5 | flags << 8 | stops << 15
-                | (em != null ? 1 << 18 : 0);
+                | (em != null ? 1 << 18 : 0) | (r.surface() != null ? 1 << 19 : 0);
             // t0, t1, t2: same layout as 0.9 for the conventional shapes.
             k = put(k, (float) r.a().x, (float) r.a().y, (float) r.a().z, s.radius());
             Vec3 second = r.dir() != null && light.shape() != Light.Shape.DISC ? r.dir() : r.b();
@@ -569,7 +581,7 @@ final class LightFrame {
             Light.Projection p = r.projection();
             float tanHalf = p == null ? 0 : (float) Math.tan(Math.toRadians(Math.clamp(p.angle(), 1, 170) * .5));
             k = put(k, s.width(), s.height(), tanHalf, p == null ? 0 : p.softness());
-            if (p == null && stops == 0 && em == null) {
+            if (p == null && stops == 0 && em == null && r.surface() == null) {
                 // Conventional light: the shader reads only t0..t3; the rest of the row stays as it was.
                 k += (TEXELS - 4) * 4;
                 continue;
@@ -613,7 +625,13 @@ final class LightFrame {
             float strength = p == null ? 1 : p.strength();
             k = put(k, override ? strength * r.weight() : strength, p == null ? 0 : p.detail(), p == null ? 1 : p.contrast(),
                 cookie == null ? 0 : cookie.lodBias());
-            if (em == null) { k += 4 * 4; continue; }
+            // 0.16.4 t17: source radius, highlight, highlight sharpness (only read with code bit 19).
+            Light.Surface sf = r.surface();
+            if (em == null) {
+                k += 4 * 4;
+                k = sf == null ? k + 4 : put(k, sf.sourceRadius(), sf.highlight(), sf.sharpness(), 0);
+                continue;
+            }
             // 0.16.1 t13..t16: core × intensity, core width; inner halo, spread; outer halo, white-hot; body, codes.
             Emission.State es = r.emission() != null ? r.emission() : em.sample(null);
             float eg = gain * es.gain();
@@ -624,6 +642,7 @@ final class LightFrame {
             Emission.linear(em.haloOuter(), lin);
             k = put(k, lin[0] * es.haloIntensity() * eg, lin[1] * es.haloIntensity() * eg, lin[2] * es.haloIntensity() * eg, es.whiteHot());
             k = put(k, es.body() * es.gain(), 0, EmissionMath.codes(em, 0), 0);
+            k = sf == null ? k + 4 : put(k, sf.sourceRadius(), sf.highlight(), sf.sharpness(), 0);
         }
         int id = texture.upload(data, count);
         int tileId = tileTexture.upload(masks, tiles ? LightBudget.TILES : 0);
