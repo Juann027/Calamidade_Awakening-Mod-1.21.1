@@ -1,5 +1,47 @@
 # Validação, medições e limites
 
+## 0.16.4 Material & Emission (English)
+
+Session of 2026-11-30, base `ea1344f`. **0.16.3 Impact & Distortion: manually tested and approved by the maintainer
+(performance satisfactory on an RTX 4060).**
+
+**Environment.** Java 21; Gradle distributions, Maven Central, the NeoForge maven, CurseForge (RimuLib) and Mojang were
+unreachable (proxy policy), so neither Gradle nor Minecraft could run. Git reads of the public repository worked; pushing
+was not available, so the delivery is an integration ZIP (patch against `ea1344f`, JARs, docs, checksums).
+
+**Alternative compilation (executed).** `javac` on the changed and new sources against the Gradle-built
+`dist/calamidade_awakening-0.16.3.jar` (unchanged classes) plus compile-only stubs generated from the member references
+the Gradle-built engine and sample JARs already make (JDK-internal ASM scan), a few hand-written generic stubs
+(brigadier, event bus, RimuLib film types) and OpenGL/GLFW constants. Method checks:
+
+* 80 unchanged engine classes and 4 unchanged sample classes recompiled this way are bytecode-identical (javap -c -p,
+  constant-pool indices ignored) to the Gradle output.
+* Reference closure: the new engine classes make 173 external references and the new sample classes 70; all already
+  exist among the Gradle-built JARs' references (0 new). Invoke kinds (interface or class) come from those JARs.
+* Internal links: 26 372 internal references of the 0.16.4 JAR (519 classes) and 31 728 of sample 1.16.1 + engine
+  resolve; resources of both JARs are the repository resources (the 0.16.3 JAR's resources equal its source tree).
+* JARs packed reproducibly (sorted, Gradle-like order, 1980-02-01 timestamps); content identical in layout to Gradle's,
+  hashes differ from a Gradle build.
+
+**Executed checks.** `ApiCompat` (0.16.4 vs 0.16.3 base: 202 classes, 2 561 members kept; vs 0.13.0 base: pass; self
+test 7 cases); `ApiReferencia` regenerated without missing Javadoc (the generator reproduces the committed 0.16.3 file
+byte for byte from the 0.16.3 JAR); `MaterialCheck` 8 827 checks; `EmissionCheck` 11 660; `ImpactDistortionCheck` pass;
+`node scripts/material_preview.cjs`: trail, emission_bloom and emission_bloom_down compile and link as GLSL ES 3.00,
+beams and lights compile against a stand-in for RimuLib's common.glsl, 54 GLSL/Java material probes within 2.6 × 10⁻⁶,
+9 synthetic scenes and 9 lab frames drawn with the real trail shader from real Java geometry and rows (previews in
+`docs/material-previews/`); full common registration of the Material Lab (46 primitives, beams, lights, trails,
+atmosphere, distortions, impact frames) against the real 0.16.4 validation (caught and fixed a negative helix turn).
+
+**Performance (trend only, no GPU).** CPU preparation of the 128-primitive stress (16 stellar bodies; sampling, meshing,
+row packing): 0.23 ms per frame. SwiftShader WebGL2 at 1280 × 720, identical 64 plain emissive quads (rows without
+0.16.4 flags): 0.16.3 trail shader 9.4–10.2 ms per draw, 0.16.4 shader 10.9 ms (within run-to-run noise to about +10 %);
+128-primitive stress 180 ms per draw (fill-bound software rasterizer; heavy wide halos). Idle: no primitive and no trail
+returns before any build, upload or draw.
+
+**Not executed.** Gradle build and checks (`build`, `checkShaders` with glslangValidator, `checkBudget` as a whole —
+several of its groups need real Minecraft classes, `TrailCheck` registration, `LightCheck`), any Minecraft client or
+server run, in-game tests, physical GPU measurements, shaderpacks, two clients. No visual approval is claimed.
+
 ## 0.16.2 hotfix B — celestial motion and anchoring (English)
 
 Branch `claude/elegant-davinci-pe8a54` (from `e143887`). Environment: the Calamidade Cloud container, Java 21, Mesa

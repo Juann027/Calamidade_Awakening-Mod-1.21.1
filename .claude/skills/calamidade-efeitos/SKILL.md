@@ -1,6 +1,6 @@
 ---
 name: calamidade-efeitos
-description: Creates or changes visual effects of Calamidade_Awakening (a VFX engine for Minecraft 1.21.1, NeoForge, RimuLib) and its addons — definition, HERO priority, Timeline, Atmosphere (sky, fog, exposure), Beam, Light (light on the world, cookies, spotlights, projectors), Trails and ribbons (0.16: projectile, sword and weapon trails, swept arcs, procedural ribbons), Emission (0.16.1: neon, plasma, glow, halo, bloom, luminous gradients on trails, beams and lights), Terrain API (craters, trenches, burnt edge, a meteor that becomes a block, a falling structure), Sky API, bosses, post-processing passes with GLSL shaders, world meshes, camera, server gameplay cues and tests with F7 and bench. Use it when asked for an effect, ability, attack, shader, beam, trail, ribbon, slash, sword trail, ring, bubble, impact frame, sky, fog, crater or terrain destruction for Calamidade, or for an addon that uses the dev.calamidade_awakening.api.v1 API.
+description: Creates or changes visual effects of Calamidade_Awakening (a VFX engine for Minecraft 1.21.1, NeoForge, RimuLib) and its addons — definition, HERO priority, Timeline, Atmosphere (sky, fog, exposure), Beam, Light (light on the world, cookies, spotlights, projectors), Trails and ribbons (0.16: projectile, sword and weapon trails, swept arcs, procedural ribbons), Emission (0.16.1: neon, plasma, glow, halo, bloom, luminous gradients on trails, beams and lights; 0.16.4: rim, heat, texture detail), EnergyMaterial (0.16.4: procedural plasma, electric filaments, coronas, cells, runes, streaks), Primitive (0.16.4: billboards, flares, discs, rings, planes, energy columns), Terrain API (craters, trenches, burnt edge, a meteor that becomes a block, a falling structure), Sky API, bosses, post-processing passes with GLSL shaders, world meshes, camera, server gameplay cues and tests with F7 and bench. Use it when asked for an effect, ability, attack, shader, beam, trail, ribbon, slash, sword trail, ring, bubble, impact frame, sky, fog, crater or terrain destruction for Calamidade, or for an addon that uses the dev.calamidade_awakening.api.v1 API.
 ---
 
 # Creating effects in Calamidade_Awakening
@@ -20,6 +20,18 @@ Do not use it to change the engine itself (internal rendering, network, registry
 ## Native impact and distortion (0.16.3)
 
 Read docs/IMPACT-0.16.3.md and the generated signatures before writing a new post shader. Use Effects.impactFrames(id, ImpactFrame...) for palettes, posterization, inversion, contour, patterns, exposure, flash and timed cuts. Use Effects.distortions(id, Distortion...) with ScreenRegion and Point for shockwaves, heat haze, gravity, ripple, vortex and directional displacement. Use Timeline tracks for radius and strength. AddonLayers.Post also accepts these immutable styles; reuse them instead of allocating a style each frame. Combine Beam, Light, Emission, Trail and Atmosphere via the same effect id. Keep accessibility and existing budgets intact. See compiled examples/vfx-sample/.../impact/ImpactLab.java; use the focused /vfxsample impact commands.
+
+## Materials, primitives and synchronized light (0.16.4)
+
+Read docs/MATERIAL-0.16.4.md before writing an energy shader or a custom glow mesh. For flowing plasma, electric
+filaments, coronas, rings, runes or streaks use `EnergyMaterial` (`plasma()`, `electric()`, `corona()`, `runic()` or
+your own layers) through `Emission.Builder.material`, on trails, beams and primitives. For star cores, flares, discs,
+ground rings, sigil planes, energy bars and tapered columns use `Effects.primitives(id, Primitive...)` (after register
+and timeline); they share the trail lane's batches, rows and bloom. Give the white-hot center with `Emission.heat`, the
+outline with `rim`, keep textures readable at high intensity with `textureDetail`. For large emitters use
+`Light.sourceRadius` (and `highlight` for wet or metallic sheen). Drive emission GAIN, material amounts, light intensity,
+beam and distortion from the same `Timeline.Builder.oscillator` track to keep them in step. Reference composition:
+examples/vfx-sample/.../material/MaterialLab.java (`/vfxsample material hero`).
 
 ## Workflow
 

@@ -2,7 +2,25 @@
 
 ## Current experimental priority
 
-**0.16.3 Impact & Distortion / VFX Sample 1.16.0.** Reach Shooting Star-class expressive capability through additive native APIs, coherent composition and opt-in costs. Repair existing screen effects first, then expose configurable impact grades and depth-aware distortion. See [IMPACT-0.16.3.md](IMPACT-0.16.3.md). Integrated and rebuilt with Gradle on top of the 0.16.2 celestial motion hotfix; shader probes and the in-game Impact Laboratory test (`testImpactGame`) pass under software rendering. Physical GPU artistic acceptance and performance capture remain pending. Subsequent work should prioritize reusable advanced beams, materials and particles according to visual capability gaps, with selective quality scaling and backwards compatibility. The existing 0.16.2 celestial motion hotfix remains part of this branch.
+**0.16.4 Material & Emission / VFX Sample 1.16.1.** Shooting Star-oriented direction (Hyperion, Quasar, SA Series,
+Solar Flare): expressive capability through additive native APIs, coherent composition and opt-in costs, without
+imposing a style. 0.16.4 adds procedural energy materials (`EnergyMaterial`), emission rim, heat and texture detail,
+screen composition of the selective bloom, world-space primitives in the trail lane (`Primitive`), light source radius
+and highlights, and Timeline oscillator tracks for synchronized emission, light, beams and distortion. See
+[MATERIAL-0.16.4.md](MATERIAL-0.16.4.md). Built offline with a verified alternative compilation (Gradle unreachable in
+that environment); in-game, physical-GPU and artistic validation are pending the maintainer's manual test.
+
+**Completed in this line:**
+
+- **0.16.2 hotfix B, celestial orbital motion and anchoring** — done (`SkyMotion`, `SkyAnchor`, one orbit formula).
+- **0.16.3 Impact & Distortion** — done and **manually approved by the maintainer** (performance satisfactory on an
+  RTX 4060). See [IMPACT-0.16.3.md](IMPACT-0.16.3.md).
+- **0.16.4 Material & Emission** — implemented (this version), awaiting manual approval.
+
+**Next, in Shooting Star-oriented order (not started):** Advanced Beam & Trail (textured, segmented and branching beams,
+beam paths), Terrain optimization, Decal API, Particle Engine, Sky Objects & Cinematics. Each reuses the shared
+infrastructure (trail lane batches and rows, materials, primitives, budgets with HERO priority) instead of parallel
+systems, with selective quality scaling and backwards compatibility.
 
 ## Published versions
 
@@ -131,6 +149,11 @@
 
 The tools from 0.5.0 exist to close these items. The procedure is in TESTE-REAL.md.
 
+- **0.16.4 Material & Emission:** in-game run of `/vfxsample material` (all demos, day and night, LOW/BALANCED/AUTO),
+  physical GPU cost of materials and of the `stress 16` scene, artistic approval of the hero, bloom screen composition
+  over bright scenes, shaderpacks; the build was compiled offline (bytecode-verified method, see the chapter), so a
+  Gradle rebuild with `./gradlew build testMaterials` is the first step on a networked machine.
+
 - Absolute cost per effect and per pass on the RTX 4060 with VSync off (the 0.11.2 measurement was capped at 144 Hz) and on integrated graphics (LOW profile); AUTO going up on a physical GPU.
 - Synchronization between two clients on a dedicated server: observer, late join, leaving and returning to range, dimension change.
 - The pipeline in Fast, Fancy, Fabulous and with rendering mods (Sodium/Embeddium, Iris/Oculus).
@@ -201,7 +224,10 @@ template. Each phase reuses the previous ones' infrastructure instead of adding 
    part B, the **Celestial** overrides of the vanilla sun and moon at their own draw ([CELESTIAL-0.16.1.md](CELESTIAL-0.16.1.md),
    Celestial Laboratory in vfx-sample 1.15.2). Not a Combat VFX phase.
 2. **Decal & Surface FX API** — planned, not started (scorch marks, frost, slash marks projected on blocks).
-3. **Impact & Distortion API - 0.16.3 experimental, implemented** (completed ahead of decals). Original compositor, additive ImpactFrame, Distortion and ScreenRegion; shared bounded post pass; lab and limitations in [IMPACT-0.16.3.md](IMPACT-0.16.3.md).
+3. **Impact & Distortion API - 0.16.3 experimental, implemented and manually approved** (completed ahead of decals). Original compositor, additive ImpactFrame, Distortion and ScreenRegion; shared bounded post pass; lab and limitations in [IMPACT-0.16.3.md](IMPACT-0.16.3.md).
+   **0.16.4 Material & Emission** (not a numbered phase): procedural energy materials, emission rim/heat/detail,
+   world-space primitives in the trail lane, light source radius and highlights, oscillator tracks
+   ([MATERIAL-0.16.4.md](MATERIAL-0.16.4.md)). It also delivers the "material hook" deferred from phase 1.
 4. **Particle Engine** — planned, not started.
 5. **Advanced Beam API** — planned, not started (textured and segmented beams, possibly the material hook deferred
    from phase 1).

@@ -4,6 +4,8 @@
 
  /vfxsample impact compositor|anime|neon|shockwave|heat|vortex|hero; /vfxsample impact stress <1..8>; /vfxsample impact stop. See [IMPACT-0.16.3.md](IMPACT-0.16.3.md) for practical setup and expected visuals.
 
+/vfxsample material materials|plasma|electric|corona|geometry|lighting|hero; /vfxsample material stress <1..16>; /vfxsample material stop (VFX Sample 1.16.1, engine 0.16.4). See [MATERIAL-0.16.4.md](MATERIAL-0.16.4.md#8-laboratory-vfx-sample-1161).
+
 English is the canonical language of every command. All commands need permission level 2 (operator), except
 `/calamidade_client`, which runs on the client.
 
@@ -180,6 +182,8 @@ English task names are canonical; the Portuguese names stay operational.
 | `testEmission` | — | (0.16.1) Pure Emission checks; also inside `checkBudget`. |
 | `testCelestial` | — | (0.16.1) Celestial overrides in game (`xvfb-run -a`): hide, replace, phases, sunrise/sunset, rain, orbits, emission, transitions, eclipse, backdrop, blindness, missing texture, precedence, world event, reload, Nether, profile and engine-owned sky, relog. Run `testGame` and build the vfx-sample first. |
 | `testImpactShaders` | — | (0.16.3) Impact & Distortion shader probes in a hidden OpenGL context (`xvfb-run -a` without a display): fallback copy, compositor intervals, history, depth occlusion, overlapping palettes and distortions. |
+| `testMaterials` | — | (0.16.4) Material & Emission pure tests: oscillator tracks, EnergyMaterial and its GLSL mirror, emission rows, primitives and their geometry, light surface response. Also in `checkBudget`. |
+| `materialPreviewData` | — | (0.16.4) Prints the scenes and GLSL probes of `node scripts/material_preview.cjs` (`./gradlew -q materialPreviewData > build/material-preview.json`). |
 | `testImpactGame` | — | (0.16.3) Impact Laboratory in game (`xvfb-run -a`): idle cost, compositor intervals, anime cut, shockwave on a wall, occlusion behind a wall, HERO sequence, stress and LOW cap, motion-off. `-Pimpact.cases=anime,hero,…` runs a subset. Run `testGame` and build the vfx-sample first. Report in `run/test-impact/`. |
 | `checkSkyReference` | `checkCeuReferencia` | Sky visual reference (Node, Playwright). |
 | `checkBackdropComposition` · `checkObjectComposition` | `checkFundoComposicao` · `checkObjetosComposicao` | Pixel probes. |

@@ -1,3 +1,31 @@
+# 0.16.4 - Material & Emission (experimental)
+
+Engine **0.16.4**, VFX Sample **1.16.1**, on top of `ea1344f` (0.16.3, manually approved by the maintainer). **No network
+channel added or changed** (run the same engine version on the server and every client; effect definitions must match).
+Public API: additive only (`ApiCompat` against 0.16.3 green). Chapter: [docs/MATERIAL-0.16.4.md](docs/MATERIAL-0.16.4.md).
+
+- **`EnergyMaterial`**: procedural energy materials attached with `Emission.Builder.material` — up to two layers of
+  NOISE, PLASMA, FILAMENTS, STREAKS, CELLS, RAYS, RINGS, PULSE, RUNES or TEXTURE (the host's own texture), each scaled,
+  scrolled, evolving and applied to the core, halo, body, rim or glow by MULTIPLY or ADD; warp, profile distortion, hot
+  color, flicker; Timeline tracks for every amount. Trails, primitives (planar and polar) and beams. Starting points
+  `plasma()`, `electric()`, `corona()`, `runic()`. Pure mirror `EnergyMaterialMath`.
+- **Emission**: `rim`, `heat` (white-hot core center, colored edge), `textureDetail` (mask after the tone); Params
+  `RIM_INTENSITY`, `HEAT`. The selective bloom is composed with the screen function instead of an add (no clipping of
+  bright cores).
+- **`Primitive`** + `Effects.primitives`: billboards, streaks, planes, discs, rings, tapered columns and a layered flare
+  helper, anchored to Points, textured, animated, emissive, with materials and bloom, drawn by the trail lane in the same
+  batches and rows (own cap 48/128/256/384, culling, HERO first). F7 page 4 counters.
+- **Light**: `sourceRadius` (near-field response of large emitters) and `highlight` (Blinn-Phong on depth normals);
+  Params `SOURCE_RADIUS`, `HIGHLIGHT`. Lights without them keep their exact path.
+- **Timeline**: `oscillator(...)` tracks (SINE, TRIANGLE, SAW, SQUARE, PULSE, NOISE, FLICKER, optional scale track) to
+  drive emission, materials, lights, beams, distortion and impact grades in exact step.
+- **VFX Sample 1.16.1**: Material & Emission Laboratory, `/vfxsample material materials|plasma|electric|corona|geometry|
+  lighting|hero|stress <n>|stop`.
+- **Tests and tools**: `testMaterials` (`MaterialCheck`, in `checkBudget`), `materialPreviewData` +
+  `scripts/material_preview.cjs` (WebGL compile checks, GLSL/Java probes, real-shader previews).
+- **Build note**: compiled offline with `javac` against the Gradle-built 0.16.3 classes and reference stubs (method and
+  bytecode-identity checks in the chapter); rebuild with Gradle on a networked machine before promoting.
+
 # 0.16.3 - Impact & Distortion (experimental)
 
 - Restores the RimuLib final screen compositor, isolated history, explicit bloom-only activation and existing accessibility behavior; selective trail emission remains separate.
