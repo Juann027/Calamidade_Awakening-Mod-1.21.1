@@ -143,6 +143,8 @@ public final class Sample {
         example.vfxsample.impact.ImpactLab.register();
         // 1.16.1 (engine 0.16.4): Material & Emission Laboratory.
         example.vfxsample.material.MaterialLab.register();
+        // 1.16.2 (engine 0.16.5): Advanced Beam & Trail Laboratory.
+        example.vfxsample.beam.BeamLab.register();
         NeoForge.EVENT_BUS.addListener(example.vfxsample.trails.TrailLab::tick);
 
         NeoForge.EVENT_BUS.addListener(this::commands);
@@ -179,6 +181,7 @@ public final class Sample {
         root.then(example.vfxsample.celestial.CelestialLab.command());
         root.then(example.vfxsample.impact.ImpactLab.command());
         root.then(example.vfxsample.material.MaterialLab.command());
+        root.then(example.vfxsample.beam.BeamLab.command());
         // 1.10.0 — Boss API demo boss.
         Cmd.then(root, example.vfxsample.receitas.SentinelaEclipse.comando(), "chefe");
         event.getDispatcher().register(root);
@@ -246,6 +249,7 @@ public final class Sample {
         if (event.getEntity() instanceof ServerPlayer player) {
             example.vfxsample.impact.ImpactLab.stop(player);
             example.vfxsample.material.MaterialLab.stop(player);
+            example.vfxsample.beam.BeamLab.stop(player);
             stop(player.getUUID());
             beaconStopFor(player.getUUID());
             example.vfxsample.receitas.Receitas.parar(player.getUUID());
@@ -257,6 +261,7 @@ public final class Sample {
     private void shutdown(ServerStoppedEvent event) {
         example.vfxsample.impact.ImpactLab.clear();
         example.vfxsample.material.MaterialLab.clear();
+        example.vfxsample.beam.BeamLab.clear();
         last.clear();
         beacons.clear();
         example.vfxsample.receitas.Receitas.limpar();
