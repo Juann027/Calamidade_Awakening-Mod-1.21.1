@@ -162,7 +162,7 @@ function emissionCookies() {
   return process.env.EMISSION_ONLY ? [all[+process.env.EMISSION_ONLY]] : all;
 }
 
-const BEAM_TEXELS = 19;  // 0.16.1: 7 of the 0.9 beam + 12 of the Emission (BeamFrame)
+const BEAM_TEXELS = 27;  // 0.16.4: 7 of the 0.9 beam + 20 of the Emission (BeamFrame.TEXELS)
 function beamRow(a, b, core, halo, coreRgb, haloRgb, gain, reveal, pulses = 0, pulseTravel = 0, pulseSize = 2,
                  waveAmp = 0, waveLen = 4, waveTravel = 0, noise = 0, noiseTime = 0) {
   return [...a, core / 2, ...b, halo / 2, ...coreRgb.map(v => v * gain), reveal, ...haloRgb.map(v => v * gain), pulses,
@@ -189,6 +189,69 @@ function beamEmission(row, e, gain, haloRgb, coreWidth, haloWidth) {
     put(4 + i, [...a.map((v, q) => v + (b[q] - v) * f), al]);
   }
   return row;
+}
+
+// 0.16.5 path rows (BeamFrame.pathRow): a polyline in a second texture, packed like BeamPathMath.pack. pts: [[x, y,
+// z, width, s]...]; o: { core, halo, coreRgb, haloRgb, gain, reveal, flags, fullLen, startFlare: [rgb, size, rays,
+// sharp], endFlare, emission (beamEmission settings) }.
+const PATH_TEXELS = 5 + 32;
+const pathPack = (w, s) => Math.round(Math.min(Math.max(w, 0), 8) * 256) * 4096 + Math.round(Math.min(Math.max(s, 0), 1) * 4095);
+function pathBeam(pts, o) {
+  const a = pts[0].slice(0, 3), b = pts[pts.length - 1].slice(0, 3);
+  let row = beamRow(a, b, o.core, o.halo, o.coreRgb || [1, 1, 1], o.haloRgb, o.gain ?? 1, o.reveal ?? 1, o.pulses || 0,
+    o.pulseTravel || 0, o.pulseSize || 2);
+  row.length = BEAM_TEXELS * 4;
+  row.fill(0, row.length);
+  for (let i = 0; i < row.length; i++) row[i] = row[i] ?? 0;
+  row.splice(20, 4, 0, 1, 0, 0);
+  if (o.emission) row = beamEmission(row, o.emission, o.gain ?? 1, o.haloRgb, o.core, o.halo);
+  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  for (const p of pts) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
+  const center = lo.map((v, k) => (v + hi[k]) / 2), rad = Math.hypot(...hi.map((v, k) => v - lo[k])) / 2;
+  const reach = Math.max(o.halo / 2 * 5 * (1 + (o.emission ? o.emission.halo[3] : 0)), (o.startFlare ? o.startFlare[1] * 2.6 : 0),
+    (o.endFlare ? o.endFlare[1] * 2.6 : 0)) * Math.max(...pts.map(p => Math.max(1, p[3])));
+  const lin = o.emission ? lin3 : (c => c);
+  const flare = f => f ? [...lin(f[0]), f[1]] : [0, 0, 0, 0];
+  const path = [pts.length, o.fullLen, 0, o.flags || 0, ...center, rad + reach + 0.05, ...flare(o.startFlare), ...flare(o.endFlare),
+    o.startFlare ? o.startFlare[2] + 0.99 * (o.startFlare[3] ?? 0.5) : 0, o.endFlare ? o.endFlare[2] + 0.99 * (o.endFlare[3] ?? 0.5) : 0, 0.3, 0.9];
+  for (const p of pts) path.push(p[0], p[1], p[2], pathPack(p[3], p[4]));
+  return { row, path };
+}
+function polyline(n, f) { return [...Array(n).keys()].map(i => f(i / (n - 1))); }
+function pathBeams() {
+  const out = [];
+  // 1: curved emissive beam (quadratic bow) with rayed start and end flares, tapered toward the end.
+  const A = [-7, -0.5, 10], B = [6, 0.5, 30], C = [-3, 9, 22];
+  const bow = polyline(24, t => [0, 1, 2].map(k => (1 - t) * (1 - t) * A[k] + 2 * t * (1 - t) * C[k] + t * t * B[k]).concat([1 - 0.6 * t, t]));
+  out.push(pathBeam(bow, { core: 0.22, halo: 1.3, haloRgb: [1, 0.3, 0.85], gain: 2, fullLen: 30, flags: 2,
+    startFlare: [[1, 0.8, 1], 0.7, 4, 0.6], endFlare: [[1, 0.6, 0.95], 1.1, 6, 0.8],
+    emission: { core: [[1, 1, 1], 3], halo: [[1, 0.5, 0.88], [0.4, 0.05, 0.7], 1.2, 0.8], body: 0.5, whiteHot: 0.4, coreF: 3, haloF: 3 } }));
+  // 2: helix strands around a straight saturated beam (main + two strands, thinner and dimmer).
+  const S = [1, 3, 9], E = [11, 4.5, 15];
+  const axis = t => [0, 1, 2].map(k => S[k] + (E[k] - S[k]) * t);
+  out.push(pathBeam(polyline(2, t => axis(t).concat([1, t])), { core: 0.14, halo: 0.9, haloRgb: [0.2, 0.75, 1], gain: 1.6, fullLen: 18,
+    emission: { core: [[0.7, 0.95, 1], 2.5], halo: [[0.3, 0.85, 1], [0.05, 0.2, 1], 1, 0.6], body: 0.6, whiteHot: 0, coreF: 3, haloF: 3 } }));
+  for (const ph of [0, Math.PI]) {
+    const env = t => Math.min(1, Math.min(t, 1 - t) * 18 / 2);
+    out.push(pathBeam(polyline(32, t => { const c = axis(t), th = ph + t * 3 * Math.PI * 2, r = 0.55 * env(t);
+      return [c[0] + Math.cos(th) * r * 0.9, c[1] + Math.sin(th) * r, c[2] - Math.cos(th) * r * 0.4, 1, t]; }),
+      { core: 0.05, halo: 0.32, haloRgb: [0.5, 0.95, 1], gain: 1, fullLen: 18, flags: 16,
+        emission: { core: [[0.7, 0.95, 1], 2.5], halo: [[0.3, 0.85, 1], [0.05, 0.2, 1], 1, 0.6], body: 0.6, whiteHot: 0, coreF: 3, haloF: 3 } }));
+  }
+  // 3: jagged lightning (classic, non-emissive) from the sky to the ground behind the wall, with two branches.
+  const h = (i, k) => { let n = (i * 374761393 + k * 668265263) | 0; n = (n ^ (n >>> 13)) * 1274126177 | 0; return ((n ^ (n >>> 16)) >>> 0) / 4294967295 * 2 - 1; };
+  const L0 = [-4, 40, 34], L1 = [-5.5, -1.62, 27];
+  const bolt = polyline(16, t => { const j = t > 0 && t < 1 ? 1.4 : 0, i = Math.round(t * 15);
+    return [L0[0] + (L1[0] - L0[0]) * t + h(i, 1) * j, L0[1] + (L1[1] - L0[1]) * t, L0[2] + (L1[2] - L0[2]) * t + h(i, 2) * j * 0.5, 1, t]; });
+  out.push(pathBeam(bolt, { core: 0.12, halo: 1, haloRgb: [0.75, 0.6, 1], gain: 1.3, fullLen: 42, endFlare: [[0.9, 0.85, 1], 1.4, 0, 0.5] }));
+  for (const [bi, len] of [[5, 6], [9, 4]]) {
+    const o = bolt[bi];
+    out.push(pathBeam(polyline(6, t => [o[0] + t * len * (bi === 5 ? 0.8 : -0.7) + h(bi * 9 + Math.round(t * 5), 3) * 0.5 * t,
+      o[1] - t * len * 0.6, o[2] + h(bi, 4) * t, 0.4 * (1 - 0.85 * t), o[4]]),
+      { core: 0.12, halo: 1, haloRgb: [0.75, 0.6, 1], gain: 0.9, fullLen: 42, flags: 16 }));
+  }
+  // 4: a classic straight beam (0.9 path, unchanged) for comparison.
+  return { classic: [beamRow([7, -1.62, 14], [7, 6, 14], 0.15, 1, [1, 1, 1], [1, 0.75, 0.3], 1, 1)], paths: out };
 }
 
 // Linha de luz: posição (ou início/centro), alcance ou raio, fim, queda, cor × intensidade, forma, largura, altura.
@@ -359,6 +422,10 @@ const CENAS = {
   },
   // 0.16.1 Emission: same beams and projectors, left the 0.9/0.15 path, center and right with an Emission.
   emissao_feixes: { night: true, pitch: 6, beams: emissionBeams() },
+  // 0.16.5 Advanced Beam: curved emissive beam with flares, helix strands, branching lightning behind the wall, a
+  // classic beam for comparison.
+  feixes_caminho: { night: true, pitch: 8, paths: pathBeams },
+  feixes_caminho_dia: { night: false, pitch: 8, paths: pathBeams },
   emissao_feixes_dia: { night: false, pitch: 6, beams: emissionBeams() },
   emissao_cookie: { night: true, pitch: -24, cookies: true, lights: emissionCookies() },
   emissao_cookie_dia: { night: false, pitch: -24, cookies: true, lights: emissionCookies() },
@@ -1126,8 +1193,17 @@ function effectPasses(cena) {
     f4: { CaLightInfo: [cena.lights.length, ...(cena.lightExtra || [0, 0, 0, 0]).slice(1)],
       CaCookieInfo: [ATLAS_SIDE, cena.cookies ? 1 : 0, 0, 0] },
     textures: cena.cookies ? { CaCookieAtlas: 'cookies' } : {} });
-  if (cena.beams) passes.push({ program: 'beams', data: { name: 'CaBeamData', texels: BEAM_TEXELS, rows: cena.beams },
-    f4: { CaBeamInfo: [cena.beams.length, 0, 0, 0] } });
+  if (cena.paths) {
+    // 0.16.5: classic rows first, then path rows; the path texture holds a row for every drawn row.
+    const p = cena.paths();
+    const rows = [...p.classic, ...p.paths.map(x => x.row)];
+    const pathRows = [...p.classic.map(() => Array(PATH_TEXELS * 4).fill(0)), ...p.paths.map(x => x.path)];
+    passes.push({ program: 'beams', data: { name: 'CaBeamData', texels: BEAM_TEXELS, rows },
+      data2: { name: 'CaBeamPath', texels: PATH_TEXELS, rows: pathRows },
+      f4: { CaBeamInfo: [rows.length, p.classic.length, 0, 0] } });
+  } else if (cena.beams) passes.push({ program: 'beams', data: { name: 'CaBeamData', texels: BEAM_TEXELS, rows: cena.beams },
+    data2: { name: 'CaBeamPath', texels: PATH_TEXELS, rows: cena.beams.map(() => Array(PATH_TEXELS * 4).fill(0)) },
+    f4: { CaBeamInfo: [cena.beams.length, cena.beams.length, 0, 0] } });
   return passes;
 }
 
@@ -1286,6 +1362,13 @@ async function render(page, name, cena) {
         pass.data.rows.forEach((row, i) => flat.set(row, i * pass.data.texels * 4));
         dataTex = tex(pass.data.texels, Math.max(rows, 1), gl.RGBA32F, gl.RGBA, flat);
       }
+      let dataTex2 = null;
+      if (pass.data2) {
+        const rows = pass.data2.rows.length;
+        const flat = new Float32Array(Math.max(rows, 1) * pass.data2.texels * 4);
+        pass.data2.rows.forEach((row, i) => flat.set(row, i * pass.data2.texels * 4));
+        dataTex2 = tex(pass.data2.texels, Math.max(rows, 1), gl.RGBA32F, gl.RGBA, flat);
+      }
       // Saída em 8 bits por canal, como o framebuffer do jogo: valores acima de 1 são cortados entre os passes.
       const out = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, out); params();
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -1296,6 +1379,7 @@ async function render(page, name, cena) {
       const bind = (name, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(gl.getUniformLocation(prog, name), unit); unit++; };
       bind('DiffuseSampler', colorTex); bind('DepthSampler', depthTex);
       if (dataTex) bind(pass.data.name, dataTex);
+      if (dataTex2) bind(pass.data2.name, dataTex2);
       for (const [uniform, which] of Object.entries(pass.textures || {})) bind(uniform, named[which]);
       gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'InvProj'), false, invProj);
       gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'InvView'), false, invView);
