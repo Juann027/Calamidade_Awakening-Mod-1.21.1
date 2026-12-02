@@ -7,8 +7,9 @@ Solar Flare): expressive capability through additive native APIs, coherent compo
 imposing a style. 0.16.4 adds procedural energy materials (`EnergyMaterial`), emission rim, heat and texture detail,
 screen composition of the selective bloom, world-space primitives in the trail lane (`Primitive`), light source radius
 and highlights, and Timeline oscillator tracks for synchronized emission, light, beams and distortion. See
-[MATERIAL-0.16.4.md](MATERIAL-0.16.4.md). Built offline with a verified alternative compilation (Gradle unreachable in
-that environment); in-game, physical-GPU and artistic validation are pending the maintainer's manual test.
+[MATERIAL-0.16.4.md](MATERIAL-0.16.4.md). Integrated and rebuilt with Gradle on top of 0.16.3; pure checks, shader
+checks, API compatibility and the in-game Material Laboratory test (`testMaterialsGame`) pass under software
+rendering; physical-GPU and artistic validation are pending the maintainer's manual test.
 
 **Completed in this line:**
 
@@ -151,8 +152,7 @@ The tools from 0.5.0 exist to close these items. The procedure is in TESTE-REAL.
 
 - **0.16.4 Material & Emission:** in-game run of `/vfxsample material` (all demos, day and night, LOW/BALANCED/AUTO),
   physical GPU cost of materials and of the `stress 16` scene, artistic approval of the hero, bloom screen composition
-  over bright scenes, shaderpacks; the build was compiled offline (bytecode-verified method, see the chapter), so a
-  Gradle rebuild with `./gradlew build testMaterials` is the first step on a networked machine.
+  over bright scenes, shaderpacks (Gradle rebuild and the software-rendered in-game run are done).
 
 - Absolute cost per effect and per pass on the RTX 4060 with VSync off (the 0.11.2 measurement was capped at 144 Hz) and on integrated graphics (LOW profile); AUTO going up on a physical GPU.
 - Synchronization between two clients on a dedicated server: observer, late join, leaving and returning to range, dimension change.

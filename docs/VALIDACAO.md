@@ -1,5 +1,31 @@
 # Validação, medições e limites
 
+## 0.16.4 Material & Emission — integration (English)
+
+Session of 2026-12-02, Calamidade Cloud container (Java 21, Gradle 9.2.1 cache, RimuLib 1.3.0 in `libs/`, glslang,
+Xvfb + Mesa llvmpipe). Base `ea1344f` (tip of the experimental branch, nothing newer to preserve).
+
+* **Applied as delivered**: `git am` of patches 0001–0004 reproduces the delivery tree `5cf4325` exactly (package
+  checksums verified).
+* **Gradle**: `./gradlew build testMaterials dist` and `./gradlew -p examples/vfx-sample build` green: `checkBudget`,
+  `checkFrustum`, `checkShaders` (32 shaders, glslangValidator, fx shaders with the real RimuLib 1.3.0 `common.glsl`
+  and `#include`s), `checkApiDocs`, `checkApiCompat`, `checkRecipes`, `checkModVersion`; `testMaterials` 8 859 checks.
+* **Correction (one confirmed defect)**: `TrailFrame.build` sorted trails and primitives together by render state and
+  spent the shared segment budget in that order; primitives (premultiplied, sorted with the covering states) could
+  consume the segments the trail plan had reserved for HERO additive trails. Now both kinds are admitted by priority
+  (HERO first) then distance against the shared budget before the state ordering; `PrimitiveMesher.quads` gives the
+  exact quad count (checked equal to `mesh()` for 8 primitives × 4 profiles). No change when no primitive is resident.
+* **In game** (`xvfb-run -a ./gradlew testMaterialsGame`, new): 68/68 PASS. Idle: no primitive, no bloom composite,
+  0 ms lane preparation. `materials`, `plasma`, `electric`, `corona`, `geometry`, `lighting` at night and day:
+  primitives drawn, image changed, one bloom composite whenever hosts bloom, nothing over the HIGH cap, release on
+  `stop`. HERO strike: up to 11 primitives, natural end leaves no primitive and no pass. `stress 16`: HIGH and
+  BALANCED 128/128 drawn (1 648 quads), LOW 48 of 128 (294 quads). No shader load error in the client log. Frame time
+  (llvmpipe, trend only): idle 18.8 ms, stress 16 at LOW 107.7 ms.
+* **JARs**: Gradle-built `calamidade_awakening-0.16.4.jar` and `vfx-sample-1.16.1.jar` replace the offline ones in
+  `dist/` (same file set, identical resources; classes differ as compiler output); `dist/SHA256SUMS.txt` updated.
+* **Not run** (out of scope of this focused integration): the other in-game suites, benchmarks, physical GPU,
+  shaderpacks, multiplayer. Visual approval remains the maintainer's.
+
 ## 0.16.4 Material & Emission (English)
 
 Session of 2026-11-30, base `ea1344f`. **0.16.3 Impact & Distortion: manually tested and approved by the maintainer

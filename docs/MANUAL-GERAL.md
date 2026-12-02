@@ -3351,6 +3351,9 @@ Effects.primitives(ResourceLocation id, Primitive... primitives);   // 1..16 per
 * **Budget.** Own cap per frame (LOW 48, BALANCED 128, HIGH 256, ULTRA 384; test profile 512), HERO and higher
   `Light.Priority` first, then the nearest; culled by full bounds (halo included) against the frustum and the effect range;
   quads count against the trail lane's segment budget and draw-call cap. The trail budgets themselves are unchanged.
+  Integration fix: trails and primitives are admitted against that shared segment budget together, by priority (HERO
+  first) then distance, before the state ordering of the draw runs (`PrimitiveMesher.quads` gives the exact count), so
+  NORMAL primitives cannot starve a HERO trail.
 * **Not included** (out of scope): a general 3D model engine, an advanced beam path system, particles. Simple ribbons
   are `Trail.path`/`Trail.through`, which also take materials.
 
@@ -3430,7 +3433,18 @@ The delivery was built with an alternative, verified method:
   SwiftShader 1280 × 720, same 64 plain emissive quads: 0.16.3 shader 9.4–10.2 ms, 0.16.4 shader 10.9 ms per draw;
   the 128-primitive stress 180 ms per draw (fill-bound software rasterizer). No GPU numbers.
 
-**Not done**: Minecraft was not launched (no client, no in-game capture), no physical GPU measurement, no shaderpack or
+**Integration (2026-12-02, Gradle).** Patches applied on `ea1344f` as delivered (tree `5cf4325`), then rebuilt with
+the official pipeline: `./gradlew build` (`checkBudget`, `checkFrustum`, `checkShaders` — 32 shaders with
+glslangValidator, the fx shaders prepended with the real `common.glsl` of RimuLib 1.3.0 —, `checkApiDocs`,
+`checkApiCompat`, `checkRecipes`, `checkModVersion`), `testMaterials` 8 859 checks (8 827 + the `quads()` checks),
+`dist` and the sample build. The Gradle JARs replace the offline ones: same file set and identical resources; classes
+differ only as compiler output. In game (`xvfb-run -a ./gradlew testMaterialsGame`, llvmpipe): 68/68 — idle lane (no
+primitive, no composite, 0 ms preparation), every lab demo at night and day (primitives drawn, image changed, one bloom
+composite with blooming hosts, release on stop), HERO strike to its natural end (no primitive, no pass left), `stress
+16` caps (HIGH and BALANCED 128 drawn, LOW 48 of 128, quads within the segment budget). No shader load error in the
+client log. Software rendering: no GPU performance or visual approval is claimed.
+
+**Not done in the delivery session** (the in-game part was done at integration, above): Minecraft was not launched (no client, no in-game capture), no physical GPU measurement, no shaderpack or
 dedicated-server test. Visual approval and GPU performance are pending the maintainer's manual test.
 
 ### 10. Limitations
@@ -5574,6 +5588,32 @@ Native trails (Combat VFX phase 1). Full chapter and the reasoning behind each s
 
 ## 25. Validação, medições e limites
 
+### 0.16.4 Material & Emission — integration (English)
+
+Session of 2026-12-02, Calamidade Cloud container (Java 21, Gradle 9.2.1 cache, RimuLib 1.3.0 in `libs/`, glslang,
+Xvfb + Mesa llvmpipe). Base `ea1344f` (tip of the experimental branch, nothing newer to preserve).
+
+* **Applied as delivered**: `git am` of patches 0001–0004 reproduces the delivery tree `5cf4325` exactly (package
+  checksums verified).
+* **Gradle**: `./gradlew build testMaterials dist` and `./gradlew -p examples/vfx-sample build` green: `checkBudget`,
+  `checkFrustum`, `checkShaders` (32 shaders, glslangValidator, fx shaders with the real RimuLib 1.3.0 `common.glsl`
+  and `#include`s), `checkApiDocs`, `checkApiCompat`, `checkRecipes`, `checkModVersion`; `testMaterials` 8 859 checks.
+* **Correction (one confirmed defect)**: `TrailFrame.build` sorted trails and primitives together by render state and
+  spent the shared segment budget in that order; primitives (premultiplied, sorted with the covering states) could
+  consume the segments the trail plan had reserved for HERO additive trails. Now both kinds are admitted by priority
+  (HERO first) then distance against the shared budget before the state ordering; `PrimitiveMesher.quads` gives the
+  exact quad count (checked equal to `mesh()` for 8 primitives × 4 profiles). No change when no primitive is resident.
+* **In game** (`xvfb-run -a ./gradlew testMaterialsGame`, new): 68/68 PASS. Idle: no primitive, no bloom composite,
+  0 ms lane preparation. `materials`, `plasma`, `electric`, `corona`, `geometry`, `lighting` at night and day:
+  primitives drawn, image changed, one bloom composite whenever hosts bloom, nothing over the HIGH cap, release on
+  `stop`. HERO strike: up to 11 primitives, natural end leaves no primitive and no pass. `stress 16`: HIGH and
+  BALANCED 128/128 drawn (1 648 quads), LOW 48 of 128 (294 quads). No shader load error in the client log. Frame time
+  (llvmpipe, trend only): idle 18.8 ms, stress 16 at LOW 107.7 ms.
+* **JARs**: Gradle-built `calamidade_awakening-0.16.4.jar` and `vfx-sample-1.16.1.jar` replace the offline ones in
+  `dist/` (same file set, identical resources; classes differ as compiler output); `dist/SHA256SUMS.txt` updated.
+* **Not run** (out of scope of this focused integration): the other in-game suites, benchmarks, physical GPU,
+  shaderpacks, multiplayer. Visual approval remains the maintainer's.
+
 ### 0.16.4 Material & Emission (English)
 
 Session of 2026-11-30, base `ea1344f`. **0.16.3 Impact & Distortion: manually tested and approved by the maintainer
@@ -7446,8 +7486,9 @@ Solar Flare): expressive capability through additive native APIs, coherent compo
 imposing a style. 0.16.4 adds procedural energy materials (`EnergyMaterial`), emission rim, heat and texture detail,
 screen composition of the selective bloom, world-space primitives in the trail lane (`Primitive`), light source radius
 and highlights, and Timeline oscillator tracks for synchronized emission, light, beams and distortion. See
-[MATERIAL-0.16.4.md](MATERIAL-0.16.4.md). Built offline with a verified alternative compilation (Gradle unreachable in
-that environment); in-game, physical-GPU and artistic validation are pending the maintainer's manual test.
+[MATERIAL-0.16.4.md](MATERIAL-0.16.4.md). Integrated and rebuilt with Gradle on top of 0.16.3; pure checks, shader
+checks, API compatibility and the in-game Material Laboratory test (`testMaterialsGame`) pass under software
+rendering; physical-GPU and artistic validation are pending the maintainer's manual test.
 
 **Completed in this line:**
 
@@ -7590,8 +7631,7 @@ The tools from 0.5.0 exist to close these items. The procedure is in TESTE-REAL.
 
 - **0.16.4 Material & Emission:** in-game run of `/vfxsample material` (all demos, day and night, LOW/BALANCED/AUTO),
   physical GPU cost of materials and of the `stress 16` scene, artistic approval of the hero, bloom screen composition
-  over bright scenes, shaderpacks; the build was compiled offline (bytecode-verified method, see the chapter), so a
-  Gradle rebuild with `./gradlew build testMaterials` is the first step on a networked machine.
+  over bright scenes, shaderpacks (Gradle rebuild and the software-rendered in-game run are done).
 
 - Absolute cost per effect and per pass on the RTX 4060 with VSync off (the 0.11.2 measurement was capped at 144 Hz) and on integrated graphics (LOW profile); AUTO going up on a physical GPU.
 - Synchronization between two clients on a dedicated server: observer, late join, leaving and returning to range, dimension change.

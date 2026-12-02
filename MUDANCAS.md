@@ -23,8 +23,12 @@ Public API: additive only (`ApiCompat` against 0.16.3 green). Chapter: [docs/MAT
   lighting|hero|stress <n>|stop`.
 - **Tests and tools**: `testMaterials` (`MaterialCheck`, in `checkBudget`), `materialPreviewData` +
   `scripts/material_preview.cjs` (WebGL compile checks, GLSL/Java probes, real-shader previews).
-- **Build note**: compiled offline with `javac` against the Gradle-built 0.16.3 classes and reference stubs (method and
-  bytecode-identity checks in the chapter); rebuild with Gradle on a networked machine before promoting.
+- **Integration (Gradle)**: delivered as an offline `javac` build; integrated on `ea1344f` as delivered (patches 0001–0004,
+  tree identical) and rebuilt with the official Gradle pipeline (`build`, `checkShaders` with glslangValidator against
+  RimuLib 1.3.0's `common.glsl`, `checkApiCompat`, `testMaterials`, `dist`, sample build). One correction: trails and
+  primitives now share the lane's segment budget through a priority-ordered admission (HERO first, then nearest), so
+  primitives sorted with the covering states can no longer spend the segments planned for HERO additive trails
+  (`PrimitiveMesher.quads`, `TrailFrame.build`). New in-game check `testMaterialsGame` (68 checks).
 
 # 0.16.3 - Impact & Distortion (experimental)
 
