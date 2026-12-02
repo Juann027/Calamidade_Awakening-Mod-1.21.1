@@ -1,3 +1,5 @@
+7684ea7fccac7f77af64cd29d7d0917db744ec19a06c21fdcc063862e8fc59a6  calamidade_awakening-0.16.5.jar
+41f7a67c611b2d7def7e45402779d043ef4951600c60633b1f5d7c1f4061fbd9  vfx-sample-1.16.2.jar
 34d9e793465adc2e9475ccf2a87b1b6e61d4dd19c57cf0b817c49d82e7514cdd  calamidade_awakening-0.16.4.jar
 5a051e6cf954b0cafd18baf770bf8d9b5ae60071e2c2f68286b2f320c77954ef  vfx-sample-1.16.1.jar
 e873d25d2215d012cf3ea7ff5e4d7056d82e2ba4fb54f387e489462ab704c112  calamidade_awakening-0.16.3.jar
