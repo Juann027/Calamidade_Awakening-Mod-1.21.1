@@ -1,4 +1,4 @@
-# Manual geral do Calamidade_Awakening 0.16.4
+# Manual geral do Calamidade_Awakening 0.16.5
 
 Minecraft Java 1.21.1 · NeoForge 21.1.267 · Java 21 · RimuLib 1.3.0
 
@@ -37,16 +37,17 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · Java 21 · RimuLib 1.3.0
 14. [Celestial: independent sun and moon overrides (0.16.1, experimental)](#cap14)
 15. [Impact & Distortion (0.16.3, experimental)](#cap15)
 16. [Material & Emission (0.16.4, experimental)](#cap16)
-17. [Prioridade protagonista e orçamento por quadro](#cap17)
-18. [Integração com outros mods: orientação, fontes, limites e gatilhos](#cap18)
-19. [Terrain API: destruição, crateras e objetos que viram blocos reais](#cap19)
-20. [Céu fantástico, eventos globais e céu por dimensão](#cap20)
-21. [Chefes: Boss API, BossBar e Rig Anchors](#cap21)
-22. [Arquitetura do motor](#cap22)
-23. [Criar habilidades dentro do motor](#cap23)
-24. [Testes em GPU real e multiplayer](#cap24)
-25. [Validação, medições e limites](#cap25)
-26. [Histórico e evolução prevista](#cap26)
+17. [Advanced Beam & Trail (0.16.5, experimental)](#cap17)
+18. [Prioridade protagonista e orçamento por quadro](#cap18)
+19. [Integração com outros mods: orientação, fontes, limites e gatilhos](#cap19)
+20. [Terrain API: destruição, crateras e objetos que viram blocos reais](#cap20)
+21. [Céu fantástico, eventos globais e céu por dimensão](#cap21)
+22. [Chefes: Boss API, BossBar e Rig Anchors](#cap22)
+23. [Arquitetura do motor](#cap23)
+24. [Criar habilidades dentro do motor](#cap24)
+25. [Testes em GPU real e multiplayer](#cap25)
+26. [Validação, medições e limites](#cap26)
+27. [Histórico e evolução prevista](#cap27)
 
 Leitura complementar, fora do manual: [estudo técnico da integração da SA Series](ESTUDO-SA-SERIES.md).
 
@@ -3458,7 +3459,249 @@ dedicated-server test. Visual approval and GPU performance are pending the maint
 
 <a id="cap17"></a>
 
-## 17. Prioridade protagonista e orçamento por quadro
+## 17. Advanced Beam & Trail (0.16.5, experimental)
+
+Engine **0.16.5 Experimental**, VFX Sample **1.16.2**. Minecraft 1.21.1, NeoForge 21.1.267, Java 21, RimuLib 1.3.0.
+No network change: server and clients on the same version as usual, no new packet.
+
+This phase advances Calamidade toward the expressive beams of The Shooting Star Demo (Quasar, Hyperion, Solar Flare)
+by extending the existing `Beam`, `Light` and `Trail` APIs additively: curved, segmented and spline beam paths that
+follow moving points, helix strands, branching electricity, travelling reveal and retraction, endpoint flares and caps,
+lights along curved paths, and trail strands, cross-sections and distance caps. Nothing reproduces a specific
+third-party ability, and nothing imposes a style: every look in the laboratory is built from the public API.
+
+### 1. Audit: what limited beams and trails
+
+| Finding | Origin | 0.16.5 answer |
+|---|---|---|
+| A beam is one straight segment; curves needed stacked beams whose capsules overlap at the joints (double brightness, additive clipping) | engine | `BeamPath`: one row is a polyline evaluated as the **minimum** normalized distance to its segments, so joints never add up |
+| Wave and noise move along one lateral axis fixed per beam (planar only) | engine | helix, oscillation and jitter in a path frame; the beam's own wave and noise are evaluated on the path |
+| Reveal only grows from the start; no retraction, no travelling bolt | engine | `Beam.Builder.retract` / `Param.RETRACT`: the drawn span is `[retract, reveal]` |
+| The only endpoint effect is the hot tip while revealing; ends are always capsules | engine | `startFlare` / `endFlare` (glow + star rays, spin, sharpness; the end flare is the moving head) and `caps(ROUND, FLAT, POINTED)` |
+| No branching or secondary filaments | engine | `BeamPath.Builder.strands` and `branches`, inheriting colors, emission and material |
+| `Light.along` lights the straight chord | engine | the drawn span of the path, split into `Light.Builder.pieces(n)` segment lights |
+| Trails are one flat ribbon: a camera-facing ribbon seen along its motion, or an axis band seen edge-on, collapses to a line | engine | `Trail.Builder.crossSection(CROSS, TRIPLE)` |
+| Trail ends taper only by age, so a fast and a slow trail end differently; no rounded tip | engine | `Trail.Builder.caps(head, tail)` in blocks along the trail (circular profile) |
+| No filaments inside a ribbon | engine | `Trail.Builder.strands(...)` |
+| Lab beams were single straight beams with noise; the 0.16.4 hero used a column primitive for the lance | sample | the Advanced Beam & Trail Laboratory composes paths, materials, primitives, trails, lights, atmosphere, distortion and impact frames |
+| Beams have no selective bloom (the shared bloom buffer is fed by trail-lane geometry) | engine | **not changed**: beams keep the analytic halo; see Limitations |
+
+Kept on purpose: the classic analytic beam (0.9 to 0.16.4) is **unchanged**. A beam without any 0.16.5 feature takes
+exactly the old rows and the old shader branch; the WebGL preview of the real `beams.fsh` is pixel-identical to 0.16.4
+on the `feixes`, `emissao_feixes` and `emissao_feixes_dia` scenes (max difference 0).
+
+### 2. Architecture
+
+```
+Beam (+ BeamPath, Flare, Cap, RETRACT…)          Light.along(beam).pieces(n)
+        │ registered per effect                           │
+        ▼                                                 ▼
+BeamFrame.collect ── resolves ends and via Points every frame (anchors, casters, sockets)
+        │  EnginePasses.cap (HERO first, then weight)   LightFrame: BeamFrame.lightPoints
+        ▼
+BeamPathMath (pure)  control → arc-length table → adaptivePoints → plan (budget) → main / strand / branch
+        │
+        ▼
+CaBeamData (27 texels, classic rows first)  +  CaBeamPath (5 + 32 texels, path rows)  →  one "beams" pass
+```
+
+- **One pass.** Path rows are drawn by the same single `beams` pass, paid exactly as before (HERO budget when a
+  drawn HERO effect has beams, otherwise the common one). No fullscreen pass per beam or branch.
+- **Bounded analytic evaluation.** A path row is a polyline of at most 32 points. The shader first tests the ray
+  against the row's conservative bounding sphere (points + halo × spread + flares + pixel slack) and only then walks
+  the segments (one texel fetch per point), keeping the nearest by `distance / width`. Core, halo, emission, rim,
+  heat, material, pulses and the longitudinal gradient use the arc-length coordinate of the **full** path, so they do
+  not swim when the beam is retracted or revealed.
+- **Second data texture only when needed.** `CaBeamPath` is uploaded only when a path row exists; otherwise the classic
+  texture is bound in its place and never read. `CaBeamInfo.y` is the first path row.
+- **Pure math, tested.** `api/BeamPathMath` (no Minecraft) owns the base shapes (straight, polyline with exact corners,
+  centripetal Catmull-Rom, quadratic bow), the arc-length parametrisation, the frame (world up made perpendicular to
+  the chord; the instance forward for near-vertical beams), the modifiers, strands, branches, bounds, packing and the
+  admission plan. `Point` resolution stays in `StageScene` (anchors, casters, aim rays, rig sockets).
+
+#### Packing
+
+Each point is `x, y, z, packed`, with `packed = round(width × 256) × 4096 + round(s × 4095)`: the width multiplier
+(0..8, 1/256 steps) and the arc fraction of the full path (0..1, 1/4095 steps), exact in single precision. GLSL decodes
+with `floor(p / 4096) / 256` and `(p − floor(p / 4096) × 4096) / 4095` (checked by `testBeams`).
+
+### 3. API
+
+#### Paths (`BeamPath`)
+
+```java
+Beam whip = Beam.builder(Point.casterEye(0, -.55, 0), Point.casterAim(12))
+    .width(.12f, .9f).color(0xffffffff, 0xffff4fd0)
+    .path(BeamPath.arc(1.2, -.8)                       // bow: up, side (blocks)
+        .oscillate(.7f, 5, .35f)                       // amplitude, wavelength (blocks), speed (blocks/tick)
+        .helix(.12f, 4, 2)                             // radius, turns over the path, turns per second
+        .taper(Trail.Curve.linear(1, .25f))            // width from start (0) to end (1)
+        .strands(3, .26f, 3, 1.5f).strandStyle(.35f, .55f)
+        .build())
+    .caps(Beam.Cap.ROUND, Beam.Cap.POINTED)
+    .endFlare(Beam.Flare.of(0xffffd0f0, .45f, 1.8f).rays(4).spin(1))
+    .emission(Emission.plasma(0xffff4fd0).core(0xffffffff, 3).heat(.7f).build())
+    .build();
+```
+
+| Factory | Shape |
+|---|---|
+| `BeamPath.straight()` | the segment between the ends (with modifiers, strands or branches) |
+| `BeamPath.through(Point... via)` | polyline start → via (1..8) → end, sharp corners (drawn with exactly its corners when unmodified) |
+| `BeamPath.spline(Point... via)` | centripetal Catmull-Rom through start, via, end (no overshoot) |
+| `BeamPath.arc(up, side)` | quadratic bow whose middle sits `up` blocks toward the world up and `side` blocks sideways |
+
+Modifiers (attached at both ends within `min(2, 25 % of the length)` blocks): `helix(radius, turns, turnsPerSecond)`,
+`oscillate(amplitude, wavelength, speed)`, `jitter(amplitude, cell, rerollsPerSecond)` (deterministic per instance and
+reroll slot), `taper(Trail.Curve)`, `segments(maxPoints)`. Secondary geometry: `strands(count ≤ 6, radius, twist,
+turnsPerSecond)` + `strandStyle(width, intensity)`; `branches(count ≤ 8, length, angleDegrees, rerollsPerSecond)` +
+`branchStyle(width, intensity)`. Control points are `Point`s: center and facing offsets, world, anchor, caster, eyes,
+aim and rig sockets, resolved every frame, so a path follows moving entities, weapons, projectiles and targets. A
+missing entity hides the beam, as for the ends.
+
+Guideline: a helix or strand needs about 10 points per turn to look round; with the 32-point limit keep the twist at
+≤ 3 turns per beam (more turns read as a zigzag, which can be a style).
+
+#### `Beam` additions
+
+| Member | Meaning |
+|---|---|
+| `Builder.path(BeamPath)` | the path above |
+| `Builder.startFlare(Flare)`, `endFlare(Flare)` | endpoint glows; `Flare.of(argb, size, intensity).rays(n).spin(turnsPerSecond).sharpness(0..1)`; the end flare follows the reveal (moving head) |
+| `Builder.caps(start, end)` | `Cap.ROUND` (capsule, default), `FLAT` (cut across the axis, 1.5-pixel edge), `POINTED` (narrows over ~4 halo widths) |
+| `Builder.retract(fraction)` | start of the drawn span |
+| `Param.RETRACT`, `PATH_AMOUNT`, `FLARE_START`, `FLARE_END`, `BRANCH_GROWTH`, `STRAND_SPREAD` | new track targets, appended after `TO_Z` (binary compatible) |
+| `advanced()`, `sampleShape(sampler)` / `Beam.Shape` | whether the beam takes the path branch; the 0.16.5 parameters at one moment |
+
+`Beam.State`, its constructor and every 0.9 to 0.16.4 member are unchanged.
+
+#### Lights along curved paths
+
+`Light.along(beam).pieces(n)` (1..8, default 1) splits the light into `n` segment lights over the drawn span of the
+path (base shape, bow and retraction; not jitter or noise, which would make the light crawl). Each piece is one light
+of the frame budget, with the light's priority; 2..4 pieces cover an arc or a whip. Visual emission, the optical halo
+and terrain illumination stay independent: the beam's `Emission` never creates lights, and the lights never change the
+beam's look.
+
+#### Trail additions
+
+| Member | Meaning |
+|---|---|
+| `crossSection(FLAT, CROSS, TRIPLE)` | extra ribbons turned about the direction of travel (motion and path ribbons; sweeps ignore it) |
+| `strands(count ≤ 4, spread, wavelength, speed)`, `strandWidth(fraction)` | thinner ribbons whose centers swing across the ribbon; on a sweep they run across the swept span |
+| `caps(head, tail)` | rounded caps in blocks along the trail, independent of age and lifetime |
+| `ribbons()` | 1 + extra ribbons; the trail budget multiplies the segment estimate by it |
+
+Defaults keep the 0.16.4 geometry exactly (one ribbon, no caps; checked by `testBeams`). History, discontinuities
+(teleports, anchor loss, respawn, dimension change), `breakOn`, smoothing and the rotation-minimizing `TRANSPORT`
+facing are unchanged and apply to the extra ribbons too, so abrupt direction changes, teleports and cancellations
+never produce long segments or invalid geometry.
+
+### 4. Performance and quality scaling
+
+| Resource | LOW | BALANCED | HIGH | ULTRA |
+|---|---|---|---|---|
+| Rows of the beams pass (classic + path + secondary) | 16 | 64 | 128 | 128 |
+| Points per drawn path | 12 | 20 | 28 | 32 |
+| Path points per frame (all advanced beams) | 160 | 640 | 1 536 | 2 560 |
+| Strands per beam | ≤ 1 | half | all | all |
+| Branches per beam | none | half | all | all |
+| Trail extra ribbons | none | cross-section + ≤ 2 strands | all | all |
+| Material layers / octaves | 1 / 2 | 2 / 3 | 2 / 3 | 2 / 4 |
+
+- **Adaptive tessellation.** Points come from what the shape needs (turning angle / 9°, ~10 per helix turn, 8 per
+  wavelength, one per jitter cell) capped by the request, the profile and the projected size (one point per 6 pixels
+  of the drawn span, at least 6). Straight paths are 2 points; unmodified polylines exactly their corners. Only the
+  visible span is evaluated.
+- **Admission (`BeamPathMath.plan`).** Beams arrive in the cap's order (HERO effects first, then weight). Primaries
+  take rows first; if their points exceed the budget every primary is scaled down proportionally, never below its
+  silhouette (2 points straight, 4 curved). Strands and branches come after all primaries, primary by primary in the
+  same order, while rows and points remain. So optional filaments and branches go first, then detail, and the
+  primary silhouette last; HERO beams are kept ahead of everything else.
+- **Shared budgets preserved.** The beams pass row cap, the trail lane's segment and draw budgets, the 0.16.4 shared
+  trail/primitive segment admission (HERO first) and the light budgets are unchanged; trail extras and light pieces
+  count inside them.
+- **Inactive cost.** No beam, no pass. Classic-only frames do not upload the path texture.
+- **CPU.** `testBeams` measures ~0.5 ms per frame on this JVM for 32 curved primaries with helix and jitter plus 96
+  strands at the ULTRA cap (control, arc-length table, evaluation; scratch arrays are reused, with a few small
+  per-frame allocations).
+- **GPU.** Per pixel, a path row costs one ray-sphere test, and inside its sphere one ray-segment test and one texel
+  fetch per point. Not measured on a physical GPU (see Validation).
+
+### 5. Composition recipes
+
+- **Layered laser:** `Emission` core (white-hot) + halo inner/outer + rim (sheath) + `heat`; a streak material for
+  travelling highlights; pulses for wavefronts; two thin strands; FLAT start cap at the emitter, rayed end flare at the
+  impact; `Light.along` for the corridor and a point light with `sourceRadius`/`highlight` at the impact.
+- **Saturated vs. white-hot vs. dark energy:** `whiteHot(0)` keeps the hue at any intensity; `whiteHot(.6..1)` burns
+  the hottest part white; for dark energy with luminous borders use a dark halo color, low `body`, a bright `rim`
+  and `backdrop` (day readability). No automatic whitening is applied.
+- **Restrained Minecraft-style:** `Cap.FLAT`, no flares, a straight or segmented path, `Emission.neon` with low halo
+  spread, no strands; LOW keeps the silhouette.
+- **Orbital strike:** a vertical straight path 100+ blocks long, reveal 0→1 in a few ticks (the end flare is the
+  falling head), FLAT top cap, strands, falling pulses, `Light.along(...).pieces(2)`, ground light and ring, impact
+  frame on the marker, shockwave and heat distortion; retract afterwards. Give the definition a radius that covers
+  the whole beam (frustum test 2.5 × radius) and a range beyond the default.
+- **Following a rig:** use `Point.socket("hand", ...)` / `Point.socketAim(...)` for the ends and via points; the path
+  is rebuilt every frame from the captured pose. Gameplay (hit, damage, terrain) stays in server cues with
+  `RigAnchors.approximate`; visual LOD never affects it.
+- **Sync:** drive `PATH_AMOUNT`, `BRANCH_GROWTH`, emission `GAIN`, light `WEIGHT` and distortion radius from the same
+  `Timeline` oscillator or track.
+
+### 6. Laboratory (VFX Sample 1.16.2)
+
+`/vfxsample beam <demo>`; effects appear 14 blocks ahead (24 for `orbital` and `hero`), oriented to the view.
+
+| Command | Shows |
+|---|---|
+| `laser` | layered laser: core, halo, rim sheath, streak material, pulses, two filaments, rayed muzzle and impact flares, extension and retraction, lights |
+| `curve` | spline through four points; bolts travel along it (reveal + retract cycles); breathing path amount; drifting end; gradient; four light pieces |
+| `whip` | plasma whip from the caster's hand to their aim (follows the player): bow, travelling oscillation, helix, taper, pointed tip, three filaments, a pulsing crack |
+| `branch` | jagged bolt with growing, rerolling branches and a crackling arc between two rods; one FLICKER oscillator drives beams, branches and light |
+| `slash` | procedural blade sweep with filament strands (`Trail.sweep` with sockets for a rig), a tip trail with a cross-section and caps, an energy-wave arc beam with pointed ends flying forward |
+| `orbital` | targeting ring and guide beam, a 140-block lance falling in 6 ticks, strands, pulses, impact frame, shockwave, ground light, retraction |
+| `hero` | HERO "Convergence Lance": six curved beams carrying energy into a forming star, forks, a lance with strands and branches, impact frames, lights along paths, shockwave, heat haze, atmosphere, camera |
+| `stress <n>` | n cells (1..16), each a spline beam with strands, a branching bolt, a helix beam and a strand trail |
+| `stop` | stops the player's lab effects |
+
+### 7. Validation
+
+| Check | How | Result |
+|---|---|---|
+| API compatibility | `./gradlew checkApiCompat` (part of `build`) against the 0.12.0 and 0.13.0 baselines; `checkApiDocs` (Javadoc on every public member) | pass |
+| Path math, anchors, tessellation, strands, branches, admission, packing mirror, GLSL reserved words, trail extras, CPU cost | `./gradlew testBeams` (also in `checkBudget`): 91 checks | pass |
+| Shader compilation | `checkShaders` (glslangValidator, all fx shaders) | pass |
+| Classic beams unchanged | `node scripts/previa_passes.cjs feixes emissao_feixes emissao_feixes_dia` with the 0.16.4 and 0.16.5 `beams.fsh` | pixel-identical |
+| Path rows, flares, branches, depth occlusion | `node scripts/previa_passes.cjs feixes_caminho feixes_caminho_dia` (real shader, synthetic scene with depth) | visual check, see `build/previa/` |
+| Laboratory registration | every `BeamLab` effect registers (tracks, phases, beam-before-light) | pass |
+| In game (one client launch) | `xvfb-run -a ./gradlew testBeamsGame` (requires `testGame` and the sample built): every demo, HERO end, HERO admission under stress on HIGH/BALANCED/LOW, cancellation, idle afterwards | 46/46 pass (details in VALIDACAO.md) |
+
+Found and fixed by the in-game run: Mesa rejects `packed` as an identifier (glslangValidator accepts it); the shader
+now avoids it and `testBeams` scans for reserved words.
+
+Not claimed: physical-GPU performance, shaderpack compatibility, visual equivalence to The Shooting Star Demo.
+
+### 8. Limitations
+
+- **No selective bloom on beams.** The shared bloom buffer is fed by trail-lane geometry; beams keep their analytic
+  halo (`Emission.halo` spread up to 4 half-widths). A beam that needs bloom can pair with a trail-lane primitive
+  (`Primitive.streak`/`column` with `bloom`) along it.
+- **No texture sampler on beams.** Beam detail comes from the 0.16.4 procedural `EnergyMaterial` (planar coordinates:
+  blocks along the path, halo widths across). Image-textured beams remain future work.
+- **32 points per path.** Long, highly detailed paths (many helix turns, very fine jitter) reach the limit; split them
+  into several beams or reduce the twist.
+- **Strands and branches inherit the beam's emission and material** (scaled); they have no independent style beyond
+  width and intensity fractions.
+- **Branch origins are pseudo-random** per reroll slot and only inside the drawn span; they are not guaranteed to
+  hit terrain or targets (visual only).
+- **Light pieces follow the base shape**, not jitter, noise or helix (intentional).
+- **Trail caps on sweeps** are measured along the base edge (the odometer of the first point), which moves little for
+  a blade pivoting near the hilt; use them on motion and path ribbons.
+- Physical GPU cost, Iris/Oculus shaderpacks and two-client synchronization are not validated in this phase.
+
+<a id="cap18"></a>
+
+## 18. Prioridade protagonista e orçamento por quadro
 
 Num servidor cheio, dezenas de efeitos disputam a mesma tela. O motor sempre limitou quanto desenha por quadro, e isso protege o FPS. Mas o limite não sabia qual efeito era o principal da cena: o golpe final de um chefe podia perder o lugar para seis faíscas mais perto da câmera. A 0.9 deixa o addon dizer **"este efeito é o protagonista"**.
 
@@ -3546,9 +3789,9 @@ O F7 ganha a linha **"Protagonistas (HERO): N desenhadas · X/Y passes"**: quant
 
 Coberto por testes puros no `checkBudget` (`PriorityCheck`: HERO nunca cortado, teto de 2, orçamento separado e seleção NORMAL idêntica à da 0.8 quando não há HERO; `BeamCheck`: pagamento dos passes compartilhados).
 
-<a id="cap18"></a>
+<a id="cap19"></a>
 
-## 18. Integração com outros mods: orientação, fontes, limites e gatilhos
+## 19. Integração com outros mods: orientação, fontes, limites e gatilhos
 
 A 0.10.0 prepara o Calamidade para ser usado por outros mods: o **RespectCraft** (Finisher Engine: finalizações entre dois participantes, com rigs GeckoLib, câmera própria e eventos por tick como `EVENT_HIT` de força 1 a 3 e `EVENT_FALL`), itens, blocos e ataques de mobs. Quatro peças novas, todas na API pública `dev.calamidade_awakening.api.v1`:
 
@@ -3815,9 +4058,9 @@ Orientação não custa nada a mais por quadro: é uma rotação por ponto no cl
 - `./gradlew build`: `OrientationCheck` (eixos, igual a `Vec3.directionFromRotation`, ortonormal, ida e volta, `Placement`, `Context`), `StageEventCheck` (o pacote `event_v2` leva orientação e fonte), `SourceCheck` (fontes, admissão, simulação aleatória, recarga), `TriggerCheck` (modos de bloco e validação dos gatilhos).
 - No jogo: receitas 14 a 17, F7 ("Fontes"), `/calamidade status`. Roteiro completo em [TESTE-REAL.md](TESTE-REAL.md), parte 5.
 
-<a id="cap19"></a>
+<a id="cap20"></a>
 
-## 19. Terrain API: destruição, crateras e objetos que viram blocos reais
+## 20. Terrain API: destruição, crateras e objetos que viram blocos reais
 
 Até a 0.10, o motor era cosmético: um meteoro do Calamidade caía, explodia em luz e deixava o chão intacto. Para cavar uma cratera, um addon teria de chamar `level.setBlock` milhares de vezes num cue (caro e sem desfazer) ou acender TNT (ainda mais caro: raios, drops, física, entidades e luz bloco a bloco, e nenhuma forma controlada). A 0.11 traz a **Terrain API**: o efeito declara uma escavação, uma borda queimada e o que fica no lugar, e o motor troca os blocos em massa, direto nas seções dos chunks, **dentro do impact frame**, como um `/fill` com ar, enquanto o clarão esconde o instante em que os blocos somem e as seções são reenviadas. Depois, um calor desenhado pelo cliente cobre a área por alguns segundos e esfria.
 
@@ -4455,9 +4698,9 @@ Dentro da área escrita nada é atualizado: tudo ali foi escrito pela edição, 
 
 Casos de uso, não configurações obrigatórias ([o papel de cada uma](#o-papel-das-receitas-18-a-21)): [18 — raio que abre uma trincheira](ai/receitas/18-raio-trincheira.md), [19 — meteoro que vira bloco real](ai/receitas/19-meteoro.md), [20 — cratera simples](ai/receitas/20-cratera-simples.md), [21 — torre que cai e fica](ai/receitas/21-torre-caindo.md). Testes: `TerrainCheck` no `checkBudget` (volumes, determinismo pela seed, vedação da casca, orientação da trincheira, ordem estável dos lotes, paleta, preenchimento, estrutura girada, registro) e os casos 63 a 74 de TESTE-REAL.md.
 
-<a id="cap20"></a>
+<a id="cap21"></a>
 
-## 20. Céu fantástico, eventos globais e céu por dimensão
+## 21. Céu fantástico, eventos globais e céu por dimensão
 
 Até a 0.11, o céu de um efeito era o gradiente da Atmosphere: cor, névoa, estrelas. Um buraco negro, um portal ou um eclipse exigiam um shader próprio de tela inteira, que gastava uma vaga do orçamento de addons, só valia para quem estava no alcance da instância e não sabia esconder o sol do jogo. A 0.12 traz três peças:
 
@@ -4603,9 +4846,9 @@ Sem o passo 3, `vanillaSun(false)` e `vanillaMoon(false)` funcionam em qualquer 
 - No Nether, o teto esconde o céu: um eclipse global aparece acima dele e, debaixo, só o escurecimento.
 - Coberto por `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck` no `checkBudget`, 34 casos no `testar_glsl.cjs`, a prévia (`node scripts/previa_passes.cjs ceu`) e os testes em jogo `testeJogo` (eventos e perfis no servidor dedicado, com reinício) e `testeCeu` (cliente). Roteiro manual: TESTE-REAL.md, parte 10.
 
-<a id="cap21"></a>
+<a id="cap22"></a>
 
-## 21. Chefes: Boss API, BossBar e Rig Anchors
+## 22. Chefes: Boss API, BossBar e Rig Anchors
 
 > **0.15 (experimental):** instâncias sustentadas com fonte `EffectSource.boss` pertencem ao controlador e são soltas quando ele acaba, mesmo sem handle; diagnóstico com `/calamidade fx list`. Veja [LUZ-0.15.md, Ciclo de vida](LUZ-0.15.md#ciclo-de-vida-fonte-âncora-e-dono-015).
 
@@ -4990,9 +5233,9 @@ providers (`api.v1.client`, nunca carregadas no servidor dedicado). Servidor e c
 | Chefe que troca de dimensão (portal, `tp` entre dimensões) | revisão estática (NeoForge 21.1.267): o estado vai com a entidade (`restoreFrom` copia o attachment); a cópia antiga sai com `CHANGED_DIMENSION`; ao entrar a nova, o controlador antigo é encerrado (sustain, evento de fase e sequência soltos, barra removida para quem via) e um novo é retomado na nova dimensão, só para jogadores dela. Sequência em andamento termina na chegada. Handle antigo deixa de valer. **Sem teste automatizado** (roteiro manual: TESTE-REAL.md, caso 109) |
 | Jogador que troca de dimensão ou renasce | a barra é revista a cada 10 ticks: no outro mundo ela pode continuar visível (e receber atualização de progresso) por até 0,5 s antes de sumir; ao renascer perto, pode faltar por até 0,5 s. Limitação conhecida, não bloqueante |
 
-<a id="cap22"></a>
+<a id="cap23"></a>
 
-## 22. Arquitetura do motor
+## 23. Arquitetura do motor
 
 ```mermaid
 flowchart TD
@@ -5092,9 +5335,9 @@ O Atlas interpola coordenadas locais na abertura e usa a mesma função de posi�
 
 PerfOverlay (tecla F7) mostra o renderizador OpenGL, FPS, mediana e percentil 95 dos últimos 240 quadros, perfil de qualidade, sequências residentes, efeitos e volumes desenhados, vértices emitidos e passes de pós-processamento. Os renderizadores escrevem os contadores durante o quadro e o painel publica os valores no início do quadro seguinte, então ele sempre mostra o último quadro completo. `/calamidade_client record <segundos>` grava os mesmos dados por quadro em `calamidade_bench/frames-*.csv` na pasta do jogo. No servidor, `/calamidade bench <n> [efeito]` cria uma carga reproduzível e `/calamidade status` informa as instâncias ativas. O roteiro de uso está em [TESTE-REAL.md](TESTE-REAL.md).
 
-<a id="cap23"></a>
+<a id="cap24"></a>
 
-## 23. Criar habilidades dentro do motor
+## 24. Criar habilidades dentro do motor
 
 Para publicar uma habilidade em um JAR separado, use o [tutorial de criação de addons 0.4](ADDONS-0.4.md).
 
@@ -5173,9 +5416,9 @@ Para consumidores da 0.3.x, comece pelo [guia da API pública](API-0.3.md) e pel
 
 Ao documentar uma nova camada, inclua o registro completo, o evento que a inicia, as unidades e os limites dos parâmetros, o comportamento para observadores e um comando para reproduzir o resultado. Para eventos luminosos, descreva também o resultado com a redução de clarões ligada. Faça o exemplo compilar contra o JAR que será distribuído.
 
-<a id="cap24"></a>
+<a id="cap25"></a>
 
-## 24. Testes em GPU real e multiplayer
+## 25. Testes em GPU real e multiplayer
 
 Até a 0.4.0, toda a validação gráfica usou Mesa llvmpipe (renderização por software) com servidor integrado. Este roteiro cobre o que faltava: desempenho em placa de vídeo física e sincronização entre dois clientes. Ele usa as ferramentas da 0.5.0 e leva cerca de 40 minutos.
 
@@ -5584,9 +5827,45 @@ Native trails (Combat VFX phase 1). Full chapter and the reasoning behind each s
 6. Record per run: p50/p95 frame time, F7 trail CPU ms, segments, draw calls, simplified/rejected, and whether any
    trail flickered, popped or changed reach between profiles (expected: LOW simpler, never empty; no oscillation).
 
-<a id="cap25"></a>
+<a id="cap26"></a>
 
-## 25. Validação, medições e limites
+## 26. Validação, medições e limites
+
+### 0.16.5 Advanced Beam & Trail (English)
+
+Session of 2026-12-02, Calamidade Cloud container (Java 21, Gradle 9.2.1 cache, RimuLib 1.3.0, glslang, Xvfb + Mesa
+llvmpipe). Base `8adc6f6` (0.16.4 integration). Everything below was **executed in this session**; nothing reused.
+
+* **Gradle**: `./gradlew build dist` and `./gradlew -p examples/vfx-sample build` green (`checkBudget`, `checkFrustum`,
+  `checkShaders`, `checkApiDocs`, `checkApiCompat`, `checkRecipes`, `checkModVersion`: engine 0.16.5, sample 1.16.2).
+* **Pure** (`./gradlew testBeams`, also in `checkBudget`): 91 checks — API additions and enum order, straight,
+  segmented (exact corners, partial reveal, retraction), spline (passes through its points, even arc-length spacing),
+  arc (incl. vertical chord), helix/oscillation/jitter/taper/wave (ends attached, amplitudes bounded, deterministic
+  rerolls), dynamic control points (a translated rig translates the path; degenerate and NaN input stay finite),
+  adaptive tessellation (coverage, quality and request caps, curvature), strands and branches, admission plan (HERO
+  first, primaries scaled before dropped, secondaries first to go), packing round trip and its GLSL mirror, no GLSL
+  reserved word in `beams.fsh`, trail strands/cross-section/caps (defaults unchanged). CPU: ~0.5 ms per frame for 32
+  curved primaries + 96 strands (this JVM).
+* **WebGL preview** (`node scripts/previa_passes.cjs`, real `beams.fsh` + RimuLib `common.glsl`): `feixes`,
+  `emissao_feixes`, `emissao_feixes_dia` pixel-identical between the 0.16.4 and 0.16.5 shaders (max difference 0);
+  new scenes `feixes_caminho[_dia]` show a curved emissive beam with rayed flares, helix strands and a branching bolt
+  occluded by the wall.
+* **Defect found in game and fixed**: the first client run showed every beam missing; Mesa rejected the shader
+  (`syntax error, unexpected PACKED_TOK`) because a parameter was named `packed`, a reserved word glslangValidator
+  accepts. Renamed; `testBeams` now scans `beams.fsh` for reserved words. Also fixed: the F7 "Beam paths" line was not
+  reset per frame (stale after the last beam).
+* **In game** (`xvfb-run -a ./gradlew testBeamsGame`, new, one client launch after `testGame`): **46/46 PASS**. Idle:
+  no row, no pass. `laser`, `curve`, `whip`, `branch`, `slash`, `orbital`: path rows drawn, image changed, strands
+  (laser 2, whip 3) and branches (branch 9) on HIGH, `stop` removes the rows. HERO: 11 path rows in the charge, 10
+  with 6 branches in the strike, natural end leaves no row and no pass. Pressure (stress 15 + a HERO, sampled in its
+  strike): HIGH 87 rows / 1 531 points (cap 128 / 1 536), BALANCED 48 / 635 (64 / 640), LOW 11 / 118 (16 / 160); the
+  HERO lance kept in every profile, the pass paid from the HERO pool; LOW drew no branch and dropped 20 secondaries;
+  no primary had to be scaled. Cancel: a running orbital stops (rows 4 → 0). After the lab: no beam row, no path row,
+  trail lane idle. Frame time (llvmpipe, trend only): idle 34 ms; stress 15 + HERO at LOW 375 ms (whole scene:
+  15 cells with trails and lights, plus the HERO's impact, distortion and atmosphere).
+* **Not run**: other in-game suites (the phase touches only beams, lights along beams, trails and the F7 line; no
+  server, network, terrain or sky change), physical GPU, shaderpacks, multiplayer. Visual approval remains the
+  maintainer's.
 
 ### 0.16.4 Material & Emission — integration (English)
 
@@ -7475,32 +7754,67 @@ As outras quatro habilidades foram acionadas pelas teclas padrão U, I, V e Y. F
 
 O cliente usou Mesa llvmpipe com OpenGL 4.5. O teste cobriu um jogador em servidor integrado. Continuam pendentes multiplayer com dois clientes e medições de desempenho em GPU física.
 
-<a id="cap26"></a>
+<a id="cap27"></a>
 
-## 26. Histórico e evolução prevista
+## 27. Histórico e evolução prevista
 
 ### Current experimental priority
 
-**0.16.4 Material & Emission / VFX Sample 1.16.1.** Shooting Star-oriented direction (Hyperion, Quasar, SA Series,
+**0.16.5 Advanced Beam & Trail / VFX Sample 1.16.2.** Shooting Star-oriented direction (Hyperion, Quasar, SA Series,
 Solar Flare): expressive capability through additive native APIs, coherent composition and opt-in costs, without
-imposing a style. 0.16.4 adds procedural energy materials (`EnergyMaterial`), emission rim, heat and texture detail,
-screen composition of the selective bloom, world-space primitives in the trail lane (`Primitive`), light source radius
-and highlights, and Timeline oscillator tracks for synchronized emission, light, beams and distortion. See
-[MATERIAL-0.16.4.md](MATERIAL-0.16.4.md). Integrated and rebuilt with Gradle on top of 0.16.3; pure checks, shader
-checks, API compatibility and the in-game Material Laboratory test (`testMaterialsGame`) pass under software
-rendering; physical-GPU and artistic validation are pending the maintainer's manual test.
+imposing a style. 0.16.5 extends `Beam` with paths (`BeamPath`: segmented, spline and bowed paths through dynamic
+`Point`s and rig sockets, helix, oscillation, jitter, width taper), secondary strands and branches, endpoint flares and
+caps, retraction (extend, travel, retract), lights that follow curved paths in a few pieces (`Light.Builder.pieces`),
+and trail strands, cross-sections and distance caps. Advanced beams stay in the single analytic `beams` pass as
+bounded polylines; classic beams keep their exact 0.16.4 rendering (pixel-identical in the WebGL preview). See
+[BEAM-0.16.5.md](BEAM-0.16.5.md). Physical-GPU and artistic validation are pending the maintainer's manual test.
 
 **Completed in this line:**
 
 - **0.16.2 hotfix B, celestial orbital motion and anchoring** — done (`SkyMotion`, `SkyAnchor`, one orbit formula).
 - **0.16.3 Impact & Distortion** — done and **manually approved by the maintainer** (performance satisfactory on an
   RTX 4060). See [IMPACT-0.16.3.md](IMPACT-0.16.3.md).
-- **0.16.4 Material & Emission** — implemented (this version), awaiting manual approval.
+- **0.16.4 Material & Emission** — implemented, awaiting manual approval. See [MATERIAL-0.16.4.md](MATERIAL-0.16.4.md).
+- **0.16.5 Advanced Beam & Trail** — implemented (this version), awaiting manual approval.
 
-**Next, in Shooting Star-oriented order (not started):** Advanced Beam & Trail (textured, segmented and branching beams,
-beam paths), Terrain optimization, Decal API, Particle Engine, Sky Objects & Cinematics. Each reuses the shared
-infrastructure (trail lane batches and rows, materials, primitives, budgets with HERO priority) instead of parallel
-systems, with selective quality scaling and backwards compatibility.
+**Next, in Shooting Star-oriented order (not started):** Terrain optimization (Advanced Terrain), Decal API, Particle
+Engine, Sky Objects & Cinematics. Each reuses the shared infrastructure (trail lane batches and rows, materials,
+primitives, beam paths, budgets with HERO priority) instead of parallel systems, with selective quality scaling and
+backwards compatibility. The longer-term rendering recommendations of the Shooting Star investigation are kept below in
+[Shooting Star capability objective](#shooting-star-capability-objective-future-rendering-work).
+
+### Shooting Star capability objective (future rendering work)
+
+The objective stays: let addon developers reach Shooting Star Demo-class sophistication (Quasar, Hyperion, Solar Flare,
+SA Series) through coherent layering, animation, scale, lighting and composition, with native, budgeted, opt-in APIs
+and without imposing an artistic style. The recommendations below come from the original Shooting Star technical
+investigation and are **future work: none of them is implemented in 0.16.5**. They complement, and do not replace, the
+priorities above and the deferred items further down.
+
+#### Advanced celestial rendering
+
+- Optional analytical solid celestial bodies, including shader-rendered spheres and other shapes.
+- Directional illumination, planetary phases, terminators, limb lighting and atmospheric scattering approximations.
+- Independent surface, opacity, emission and glow controls.
+- Support for Minecraft pixel-art silhouettes, conventional textures, impostors and Blockbench models.
+- Apparent-distance and angular-coverage LOD.
+
+#### Synthetic cinematic environments
+
+- Independent cinematic coordinate spaces, cameras and scale systems.
+- Procedural or textured planets, stars and orbital machinery.
+- Synthetic space scenes integrated with the existing Timeline, FilmApi and RimuLib infrastructure.
+- Seamless or authored transitions between distant sky objects, synthetic cinematic space and near-player world
+  geometry.
+- Hybrid analytical, billboard, impostor and mesh rendering.
+
+#### Shaderpack-compatible rendering
+
+- Investigate procedural material baking into reusable texture atlases.
+- Cached procedural sky faces and emissive textures.
+- Controlled cache updates and bounded memory usage.
+- Compatible textured geometry fallbacks when custom shader paths conflict with Iris or other renderers.
+- Validate actual compatibility instead of assuming it.
 
 ### Published versions
 
@@ -7629,6 +7943,10 @@ systems, with selective quality scaling and backwards compatibility.
 
 The tools from 0.5.0 exist to close these items. The procedure is in TESTE-REAL.md.
 
+- **0.16.5 Advanced Beam & Trail:** physical-GPU cost of path rows (the per-pixel polyline loop behind the bounding
+  sphere) at the HIGH and ULTRA caps and of `/vfxsample beam stress 16`; artistic approval of the laboratory and the
+  HERO Convergence Lance; beams and trails with Iris/Oculus shaderpacks; two clients watching a caster-following whip.
+
 - **0.16.4 Material & Emission:** in-game run of `/vfxsample material` (all demos, day and night, LOW/BALANCED/AUTO),
   physical GPU cost of materials and of the `stress 16` scene, artistic approval of the hero, bloom screen composition
   over bright scenes, shaderpacks (Gradle rebuild and the software-rendered in-game run are done).
@@ -7708,8 +8026,11 @@ template. Each phase reuses the previous ones' infrastructure instead of adding 
    world-space primitives in the trail lane, light source radius and highlights, oscillator tracks
    ([MATERIAL-0.16.4.md](MATERIAL-0.16.4.md)). It also delivers the "material hook" deferred from phase 1.
 4. **Particle Engine** — planned, not started.
-5. **Advanced Beam API** — planned, not started (textured and segmented beams, possibly the material hook deferred
-   from phase 1).
+5. **Advanced Beam API — 0.16.5 Advanced Beam & Trail, implemented** (experimental, awaiting manual approval):
+   segmented, spline and bowed beam paths through dynamic points and rig sockets, helix, oscillation, jitter, taper,
+   strands, branches, endpoint flares and caps, retraction, lights along curved paths, trail strands, cross-sections
+   and caps ([BEAM-0.16.5.md](BEAM-0.16.5.md)). Textured beams use the 0.16.4 materials; a texture sampler on beams
+   stays deferred (see the chapter's limitations).
 
 Shared infrastructure identified in phase 1 (dynamic geometry batches, texture runs, `Trail.Curve`, coverage-first
 budgets with hysteresis, end-of-instance classification, F7 pages) is extracted only when the next phase needs it.
@@ -7741,7 +8062,7 @@ Deferred from 0.14 (planned for it, not delivered in 0.14.0; version to be set):
 - Sky API: layers also drawn at night over the sun and own clouds → planned for 0.14, deferred; ~~lenses that bend addon beams and effects~~ → 0.15.
 - Trail API (trails and marks): ribbons with a position history for entities, projectiles and beam tips; marks that stay on the ground for a while.
 - Cinematic titles and HUD synchronized to the Timeline.
-- Beam branching (lightning that splits) and curved beams.
+- ~~Beam branching (lightning that splits) and curved beams~~ → done in 0.16.5 (`BeamPath`).
 - Simple shadows for Light (depth occlusion toward the source).
 - Terrain API: chained edits by track (a tear that grows over several ticks along with the lightning) and palettes by biome.
 

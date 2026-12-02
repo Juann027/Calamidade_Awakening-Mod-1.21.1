@@ -1,4 +1,8 @@
-# Command reference (0.16.3 Experimental, VFX Sample 1.16.0)
+# Command reference (0.16.5 Experimental, VFX Sample 1.16.2)
+
+## Advanced Beam & Trail Laboratory (VFX Sample 1.16.2)
+
+/vfxsample beam laser|curve|whip|branch|slash|orbital|hero; /vfxsample beam stress <1..16>; /vfxsample beam stop (VFX Sample 1.16.2, engine 0.16.5). See [BEAM-0.16.5.md](BEAM-0.16.5.md#6-laboratory-vfx-sample-1162). F7 page 1 shows a "Beam paths" line (rows, points, strands, branches, dropped secondaries, scaled primaries) while path beams are drawn.
 
 ## Impact & Distortion Laboratory (VFX Sample 1.16.0)
 
@@ -182,6 +186,8 @@ English task names are canonical; the Portuguese names stay operational.
 | `testEmission` | — | (0.16.1) Pure Emission checks; also inside `checkBudget`. |
 | `testCelestial` | — | (0.16.1) Celestial overrides in game (`xvfb-run -a`): hide, replace, phases, sunrise/sunset, rain, orbits, emission, transitions, eclipse, backdrop, blindness, missing texture, precedence, world event, reload, Nether, profile and engine-owned sky, relog. Run `testGame` and build the vfx-sample first. |
 | `testImpactShaders` | — | (0.16.3) Impact & Distortion shader probes in a hidden OpenGL context (`xvfb-run -a` without a display): fallback copy, compositor intervals, history, depth occlusion, overlapping palettes and distortions. |
+| `testBeams` | — | (0.16.5) Advanced Beam & Trail pure tests: API compatibility of the additions, path mathematics and dynamic control points, curvature and adaptive tessellation, strands and branches, admission under shared pressure (HERO first), the GLSL packing mirror, trail strands, cross-sections and caps, CPU cost. Also in `checkBudget`. |
+| `testBeamsGame` | — | (0.16.5) One client launch under `xvfb-run -a`: idle beams pass, every Advanced Beam & Trail Laboratory demo with captures, the HERO to its natural end, HERO admission under stress on HIGH/BALANCED/LOW, cancellation, idle lane afterwards. Report in `run/test-beams/`. Requires `testGame` and the vfx-sample built. |
 | `testMaterials` | — | (0.16.4) Material & Emission pure tests: oscillator tracks, EnergyMaterial and its GLSL mirror, emission rows, primitives and their geometry, light surface response. Also in `checkBudget`. |
 | `materialPreviewData` | — | (0.16.4) Prints the scenes and GLSL probes of `node scripts/material_preview.cjs` (`./gradlew -q materialPreviewData > build/material-preview.json`). |
 | `testImpactGame` | — | (0.16.3) Impact Laboratory in game (`xvfb-run -a`): idle cost, compositor intervals, anime cut, shockwave on a wall, occlusion behind a wall, HERO sequence, stress and LOW cap, motion-off. `-Pimpact.cases=anime,hero,…` runs a subset. Run `testGame` and build the vfx-sample first. Report in `run/test-impact/`. |

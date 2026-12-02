@@ -1,5 +1,41 @@
 # Validação, medições e limites
 
+## 0.16.5 Advanced Beam & Trail (English)
+
+Session of 2026-12-02, Calamidade Cloud container (Java 21, Gradle 9.2.1 cache, RimuLib 1.3.0, glslang, Xvfb + Mesa
+llvmpipe). Base `8adc6f6` (0.16.4 integration). Everything below was **executed in this session**; nothing reused.
+
+* **Gradle**: `./gradlew build dist` and `./gradlew -p examples/vfx-sample build` green (`checkBudget`, `checkFrustum`,
+  `checkShaders`, `checkApiDocs`, `checkApiCompat`, `checkRecipes`, `checkModVersion`: engine 0.16.5, sample 1.16.2).
+* **Pure** (`./gradlew testBeams`, also in `checkBudget`): 91 checks — API additions and enum order, straight,
+  segmented (exact corners, partial reveal, retraction), spline (passes through its points, even arc-length spacing),
+  arc (incl. vertical chord), helix/oscillation/jitter/taper/wave (ends attached, amplitudes bounded, deterministic
+  rerolls), dynamic control points (a translated rig translates the path; degenerate and NaN input stay finite),
+  adaptive tessellation (coverage, quality and request caps, curvature), strands and branches, admission plan (HERO
+  first, primaries scaled before dropped, secondaries first to go), packing round trip and its GLSL mirror, no GLSL
+  reserved word in `beams.fsh`, trail strands/cross-section/caps (defaults unchanged). CPU: ~0.5 ms per frame for 32
+  curved primaries + 96 strands (this JVM).
+* **WebGL preview** (`node scripts/previa_passes.cjs`, real `beams.fsh` + RimuLib `common.glsl`): `feixes`,
+  `emissao_feixes`, `emissao_feixes_dia` pixel-identical between the 0.16.4 and 0.16.5 shaders (max difference 0);
+  new scenes `feixes_caminho[_dia]` show a curved emissive beam with rayed flares, helix strands and a branching bolt
+  occluded by the wall.
+* **Defect found in game and fixed**: the first client run showed every beam missing; Mesa rejected the shader
+  (`syntax error, unexpected PACKED_TOK`) because a parameter was named `packed`, a reserved word glslangValidator
+  accepts. Renamed; `testBeams` now scans `beams.fsh` for reserved words. Also fixed: the F7 "Beam paths" line was not
+  reset per frame (stale after the last beam).
+* **In game** (`xvfb-run -a ./gradlew testBeamsGame`, new, one client launch after `testGame`): **46/46 PASS**. Idle:
+  no row, no pass. `laser`, `curve`, `whip`, `branch`, `slash`, `orbital`: path rows drawn, image changed, strands
+  (laser 2, whip 3) and branches (branch 9) on HIGH, `stop` removes the rows. HERO: 11 path rows in the charge, 10
+  with 6 branches in the strike, natural end leaves no row and no pass. Pressure (stress 15 + a HERO, sampled in its
+  strike): HIGH 87 rows / 1 531 points (cap 128 / 1 536), BALANCED 48 / 635 (64 / 640), LOW 11 / 118 (16 / 160); the
+  HERO lance kept in every profile, the pass paid from the HERO pool; LOW drew no branch and dropped 20 secondaries;
+  no primary had to be scaled. Cancel: a running orbital stops (rows 4 → 0). After the lab: no beam row, no path row,
+  trail lane idle. Frame time (llvmpipe, trend only): idle 34 ms; stress 15 + HERO at LOW 375 ms (whole scene:
+  15 cells with trails and lights, plus the HERO's impact, distortion and atmosphere).
+* **Not run**: other in-game suites (the phase touches only beams, lights along beams, trails and the F7 line; no
+  server, network, terrain or sky change), physical GPU, shaderpacks, multiplayer. Visual approval remains the
+  maintainer's.
+
 ## 0.16.4 Material & Emission — integration (English)
 
 Session of 2026-12-02, Calamidade Cloud container (Java 21, Gradle 9.2.1 cache, RimuLib 1.3.0 in `libs/`, glslang,

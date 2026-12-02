@@ -1,3 +1,33 @@
+# 0.16.5 - Advanced Beam & Trail (experimental)
+
+Engine **0.16.5**, VFX Sample **1.16.2**, on top of `8adc6f6` (0.16.4). **No network channel added or changed** (run the
+same engine version on the server and every client; effect definitions must match). Public API: additive only
+(`checkApiCompat` green; `Beam.Param` constants appended after `TO_Z`). Chapter: [docs/BEAM-0.16.5.md](docs/BEAM-0.16.5.md).
+
+- **`BeamPath`** + `Beam.Builder.path`: straight, segmented (`through`), spline (`spline`, centripetal Catmull-Rom) and
+  bowed (`arc`) paths through dynamic `Point`s (anchors, casters, aim, rig sockets, resolved every frame); helix,
+  oscillation, jitter (rerolled), width taper; secondary strands and branches (inheriting colors, emission, material).
+- **`Beam`**: endpoint flares (`startFlare`, `endFlare`, `Beam.Flare` with rays, spin, sharpness; the end flare is the
+  moving head), end caps (`Cap.ROUND/FLAT/POINTED`), retraction (`retract`, `Param.RETRACT`), new tracks `PATH_AMOUNT`,
+  `FLARE_START`, `FLARE_END`, `BRANCH_GROWTH`, `STRAND_SPREAD`. Classic beams keep their exact 0.16.4 rows and shader
+  branch (pixel-identical in the WebGL preview).
+- **Rendering**: path rows are bounded polylines (≤ 32 points) in a second data texture of the same single `beams`
+  pass, behind a conservative bounding sphere; minimum normalized distance (no doubled joints); full-path arc-length
+  coordinates for emission gradient, pulses and material. Adaptive tessellation (curvature, helix, waves, jitter,
+  projected size, profile caps 12/20/28/32), per-frame point budget 160/640/1536/2560 with proportional scaling, and
+  secondaries admitted after all primaries (LOW: no branches, ≤ 1 strand; BALANCED: half) — HERO first throughout.
+- **Light**: `Light.Builder.pieces(n)` splits `Light.along` into up to 8 segment lights over the drawn span of a path.
+- **Trail**: `crossSection(CROSS|TRIPLE)`, `strands(...)`/`strandWidth`, distance caps `caps(head, tail)`, `ribbons()`;
+  extras budgeted (LOW none, BALANCED cross-section + 2 strands). Defaults unchanged.
+- **F7**: "Beam paths" line on page 1.
+- **VFX Sample 1.16.2**: Advanced Beam & Trail Laboratory, `/vfxsample beam laser|curve|whip|branch|slash|orbital|hero|
+  stress <n>|stop`.
+- **Tests and tools**: `testBeams` (`AdvancedBeamCheck`, in `checkBudget`), `testBeamsGame` (one client launch),
+  `scripts/previa_passes.cjs feixes_caminho[_dia]` (path rows in the real shader; second data texture support).
+- **Roadmap**: the Shooting Star capability objective and its future rendering recommendations (advanced celestial
+  rendering, synthetic cinematic environments, shaderpack-compatible rendering) restored in `docs/ROADMAP.md` as future
+  work.
+
 # 0.16.4 - Material & Emission (experimental)
 
 Engine **0.16.4**, VFX Sample **1.16.1**, on top of `ea1344f` (0.16.3, manually approved by the maintainer). **No network

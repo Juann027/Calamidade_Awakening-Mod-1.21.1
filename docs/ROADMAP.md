@@ -2,26 +2,61 @@
 
 ## Current experimental priority
 
-**0.16.4 Material & Emission / VFX Sample 1.16.1.** Shooting Star-oriented direction (Hyperion, Quasar, SA Series,
+**0.16.5 Advanced Beam & Trail / VFX Sample 1.16.2.** Shooting Star-oriented direction (Hyperion, Quasar, SA Series,
 Solar Flare): expressive capability through additive native APIs, coherent composition and opt-in costs, without
-imposing a style. 0.16.4 adds procedural energy materials (`EnergyMaterial`), emission rim, heat and texture detail,
-screen composition of the selective bloom, world-space primitives in the trail lane (`Primitive`), light source radius
-and highlights, and Timeline oscillator tracks for synchronized emission, light, beams and distortion. See
-[MATERIAL-0.16.4.md](MATERIAL-0.16.4.md). Integrated and rebuilt with Gradle on top of 0.16.3; pure checks, shader
-checks, API compatibility and the in-game Material Laboratory test (`testMaterialsGame`) pass under software
-rendering; physical-GPU and artistic validation are pending the maintainer's manual test.
+imposing a style. 0.16.5 extends `Beam` with paths (`BeamPath`: segmented, spline and bowed paths through dynamic
+`Point`s and rig sockets, helix, oscillation, jitter, width taper), secondary strands and branches, endpoint flares and
+caps, retraction (extend, travel, retract), lights that follow curved paths in a few pieces (`Light.Builder.pieces`),
+and trail strands, cross-sections and distance caps. Advanced beams stay in the single analytic `beams` pass as
+bounded polylines; classic beams keep their exact 0.16.4 rendering (pixel-identical in the WebGL preview). See
+[BEAM-0.16.5.md](BEAM-0.16.5.md). Physical-GPU and artistic validation are pending the maintainer's manual test.
 
 **Completed in this line:**
 
 - **0.16.2 hotfix B, celestial orbital motion and anchoring** — done (`SkyMotion`, `SkyAnchor`, one orbit formula).
 - **0.16.3 Impact & Distortion** — done and **manually approved by the maintainer** (performance satisfactory on an
   RTX 4060). See [IMPACT-0.16.3.md](IMPACT-0.16.3.md).
-- **0.16.4 Material & Emission** — implemented (this version), awaiting manual approval.
+- **0.16.4 Material & Emission** — implemented, awaiting manual approval. See [MATERIAL-0.16.4.md](MATERIAL-0.16.4.md).
+- **0.16.5 Advanced Beam & Trail** — implemented (this version), awaiting manual approval.
 
-**Next, in Shooting Star-oriented order (not started):** Advanced Beam & Trail (textured, segmented and branching beams,
-beam paths), Terrain optimization, Decal API, Particle Engine, Sky Objects & Cinematics. Each reuses the shared
-infrastructure (trail lane batches and rows, materials, primitives, budgets with HERO priority) instead of parallel
-systems, with selective quality scaling and backwards compatibility.
+**Next, in Shooting Star-oriented order (not started):** Terrain optimization (Advanced Terrain), Decal API, Particle
+Engine, Sky Objects & Cinematics. Each reuses the shared infrastructure (trail lane batches and rows, materials,
+primitives, beam paths, budgets with HERO priority) instead of parallel systems, with selective quality scaling and
+backwards compatibility. The longer-term rendering recommendations of the Shooting Star investigation are kept below in
+[Shooting Star capability objective](#shooting-star-capability-objective-future-rendering-work).
+
+## Shooting Star capability objective (future rendering work)
+
+The objective stays: let addon developers reach Shooting Star Demo-class sophistication (Quasar, Hyperion, Solar Flare,
+SA Series) through coherent layering, animation, scale, lighting and composition, with native, budgeted, opt-in APIs
+and without imposing an artistic style. The recommendations below come from the original Shooting Star technical
+investigation and are **future work: none of them is implemented in 0.16.5**. They complement, and do not replace, the
+priorities above and the deferred items further down.
+
+### Advanced celestial rendering
+
+- Optional analytical solid celestial bodies, including shader-rendered spheres and other shapes.
+- Directional illumination, planetary phases, terminators, limb lighting and atmospheric scattering approximations.
+- Independent surface, opacity, emission and glow controls.
+- Support for Minecraft pixel-art silhouettes, conventional textures, impostors and Blockbench models.
+- Apparent-distance and angular-coverage LOD.
+
+### Synthetic cinematic environments
+
+- Independent cinematic coordinate spaces, cameras and scale systems.
+- Procedural or textured planets, stars and orbital machinery.
+- Synthetic space scenes integrated with the existing Timeline, FilmApi and RimuLib infrastructure.
+- Seamless or authored transitions between distant sky objects, synthetic cinematic space and near-player world
+  geometry.
+- Hybrid analytical, billboard, impostor and mesh rendering.
+
+### Shaderpack-compatible rendering
+
+- Investigate procedural material baking into reusable texture atlases.
+- Cached procedural sky faces and emissive textures.
+- Controlled cache updates and bounded memory usage.
+- Compatible textured geometry fallbacks when custom shader paths conflict with Iris or other renderers.
+- Validate actual compatibility instead of assuming it.
 
 ## Published versions
 
@@ -150,6 +185,10 @@ systems, with selective quality scaling and backwards compatibility.
 
 The tools from 0.5.0 exist to close these items. The procedure is in TESTE-REAL.md.
 
+- **0.16.5 Advanced Beam & Trail:** physical-GPU cost of path rows (the per-pixel polyline loop behind the bounding
+  sphere) at the HIGH and ULTRA caps and of `/vfxsample beam stress 16`; artistic approval of the laboratory and the
+  HERO Convergence Lance; beams and trails with Iris/Oculus shaderpacks; two clients watching a caster-following whip.
+
 - **0.16.4 Material & Emission:** in-game run of `/vfxsample material` (all demos, day and night, LOW/BALANCED/AUTO),
   physical GPU cost of materials and of the `stress 16` scene, artistic approval of the hero, bloom screen composition
   over bright scenes, shaderpacks (Gradle rebuild and the software-rendered in-game run are done).
@@ -229,8 +268,11 @@ template. Each phase reuses the previous ones' infrastructure instead of adding 
    world-space primitives in the trail lane, light source radius and highlights, oscillator tracks
    ([MATERIAL-0.16.4.md](MATERIAL-0.16.4.md)). It also delivers the "material hook" deferred from phase 1.
 4. **Particle Engine** — planned, not started.
-5. **Advanced Beam API** — planned, not started (textured and segmented beams, possibly the material hook deferred
-   from phase 1).
+5. **Advanced Beam API — 0.16.5 Advanced Beam & Trail, implemented** (experimental, awaiting manual approval):
+   segmented, spline and bowed beam paths through dynamic points and rig sockets, helix, oscillation, jitter, taper,
+   strands, branches, endpoint flares and caps, retraction, lights along curved paths, trail strands, cross-sections
+   and caps ([BEAM-0.16.5.md](BEAM-0.16.5.md)). Textured beams use the 0.16.4 materials; a texture sampler on beams
+   stays deferred (see the chapter's limitations).
 
 Shared infrastructure identified in phase 1 (dynamic geometry batches, texture runs, `Trail.Curve`, coverage-first
 budgets with hysteresis, end-of-instance classification, F7 pages) is extracted only when the next phase needs it.
@@ -262,7 +304,7 @@ Deferred from 0.14 (planned for it, not delivered in 0.14.0; version to be set):
 - Sky API: layers also drawn at night over the sun and own clouds → planned for 0.14, deferred; ~~lenses that bend addon beams and effects~~ → 0.15.
 - Trail API (trails and marks): ribbons with a position history for entities, projectiles and beam tips; marks that stay on the ground for a while.
 - Cinematic titles and HUD synchronized to the Timeline.
-- Beam branching (lightning that splits) and curved beams.
+- ~~Beam branching (lightning that splits) and curved beams~~ → done in 0.16.5 (`BeamPath`).
 - Simple shadows for Light (depth occlusion toward the source).
 - Terrain API: chained edits by track (a tear that grows over several ticks along with the lightning) and palettes by biome.
 

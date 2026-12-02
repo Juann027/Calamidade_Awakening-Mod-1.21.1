@@ -1,6 +1,6 @@
 ---
 name: calamidade-efeitos
-description: Creates or changes visual effects of Calamidade_Awakening (a VFX engine for Minecraft 1.21.1, NeoForge, RimuLib) and its addons — definition, HERO priority, Timeline, Atmosphere (sky, fog, exposure), Beam, Light (light on the world, cookies, spotlights, projectors), Trails and ribbons (0.16: projectile, sword and weapon trails, swept arcs, procedural ribbons), Emission (0.16.1: neon, plasma, glow, halo, bloom, luminous gradients on trails, beams and lights; 0.16.4: rim, heat, texture detail), EnergyMaterial (0.16.4: procedural plasma, electric filaments, coronas, cells, runes, streaks), Primitive (0.16.4: billboards, flares, discs, rings, planes, energy columns), Terrain API (craters, trenches, burnt edge, a meteor that becomes a block, a falling structure), Sky API, bosses, post-processing passes with GLSL shaders, world meshes, camera, server gameplay cues and tests with F7 and bench. Use it when asked for an effect, ability, attack, shader, beam, trail, ribbon, slash, sword trail, ring, bubble, impact frame, sky, fog, crater or terrain destruction for Calamidade, or for an addon that uses the dev.calamidade_awakening.api.v1 API.
+description: Creates or changes visual effects of Calamidade_Awakening (a VFX engine for Minecraft 1.21.1, NeoForge, RimuLib) and its addons — definition, HERO priority, Timeline, Atmosphere (sky, fog, exposure), Beam, Light (light on the world, cookies, spotlights, projectors), Trails and ribbons (0.16: projectile, sword and weapon trails, swept arcs, procedural ribbons), Emission (0.16.1: neon, plasma, glow, halo, bloom, luminous gradients on trails, beams and lights; 0.16.4: rim, heat, texture detail), EnergyMaterial (0.16.4: procedural plasma, electric filaments, coronas, cells, runes, streaks), Advanced beams (0.16.5: curved, spline and segmented beam paths, helix strands, branching lightning, whips, flares, caps, retraction, lights along curves, ribbon strands and cross-sections), Primitive (0.16.4: billboards, flares, discs, rings, planes, energy columns), Terrain API (craters, trenches, burnt edge, a meteor that becomes a block, a falling structure), Sky API, bosses, post-processing passes with GLSL shaders, world meshes, camera, server gameplay cues and tests with F7 and bench. Use it when asked for an effect, ability, attack, shader, beam, trail, ribbon, slash, sword trail, ring, bubble, impact frame, sky, fog, crater or terrain destruction for Calamidade, or for an addon that uses the dev.calamidade_awakening.api.v1 API.
 ---
 
 # Creating effects in Calamidade_Awakening
@@ -20,6 +20,20 @@ Do not use it to change the engine itself (internal rendering, network, registry
 ## Native impact and distortion (0.16.3)
 
 Read docs/IMPACT-0.16.3.md and the generated signatures before writing a new post shader. Use Effects.impactFrames(id, ImpactFrame...) for palettes, posterization, inversion, contour, patterns, exposure, flash and timed cuts. Use Effects.distortions(id, Distortion...) with ScreenRegion and Point for shockwaves, heat haze, gravity, ripple, vortex and directional displacement. Use Timeline tracks for radius and strength. AddonLayers.Post also accepts these immutable styles; reuse them instead of allocating a style each frame. Combine Beam, Light, Emission, Trail and Atmosphere via the same effect id. Keep accessibility and existing budgets intact. See compiled examples/vfx-sample/.../impact/ImpactLab.java; use the focused /vfxsample impact commands.
+
+## Advanced beams and ribbons (0.16.5)
+
+Read docs/BEAM-0.16.5.md before stacking beams, faking curves with many straight beams or writing a laser/lightning
+shader. Curved, segmented or spline beams: `Beam.Builder.path(BeamPath.spline(viaPoints...)|through(...)|arc(up, side)
+|straight())` — via points are ordinary `Point`s (anchors, caster aim, `Point.socket`), so the path follows moving
+entities, weapons and targets. Plasma whips: `arc` + `oscillate` + `taper` + `strands`; lightning: `straight().jitter(...)
+.branches(...)` with `BRANCH_GROWTH` on a FLICKER oscillator; lasers: `strands` + `startFlare`/`endFlare` + an Emission with
+core, halo, rim and a STREAKS material; energy bolts that travel: `REVEAL` + `RETRACT` tracks; slashes that fly:
+`arc(0, side)` with `caps(POINTED, POINTED)` and `FROM_Z`/`TO_Z` tracks. Light along a curved beam:
+`Light.along(beam).pieces(2..4)` (each piece is one light of the budget). Keep helix/strand twist ≤ 3 turns per beam
+(32-point limit). Ribbons: `Trail.Builder.crossSection(CROSS)` for projectiles seen head-on, `strands(...)` for
+filaments, `caps(head, tail)` for rounded ends. Strands and branches drop first on LOW/BALANCED; mark the attack HERO to
+keep its beams first. Reference: examples/vfx-sample/.../beam/BeamLab.java (`/vfxsample beam hero`).
 
 ## Materials, primitives and synchronized light (0.16.4)
 
