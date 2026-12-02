@@ -53,6 +53,26 @@ public final class PrimitiveMesher {
     }
 
     /**
+     * Quads {@link #mesh} writes for this primitive at this profile without a segment limit (an upper bound: a
+     * degenerate streak or column writes none). Used to admit primitives and trails against the lane's shared segment
+     * budget by priority before anything is meshed.
+     */
+    public static int quads(Primitive pr, Primitive.State st, String profile) {
+        float arc = Math.clamp(st.reveal(), 0f, 1f);
+        return switch (pr.kind()) {
+            case STREAK, COLUMN -> pr.segments();
+            case RING -> {
+                double radius = pr.size() * st.size(), half = Math.min(pr.width() * st.width() * .5, radius);
+                yield ringSegments(arc, Math.max(radius + half, 1e-4), profile);
+            }
+            case DISC -> st.reveal() < .999f && pr.profile() == Primitive.Profile.RADIAL
+                ? ringSegments(arc, Math.max(pr.size() * st.size(), 1e-4), profile)
+                : pr.profile() == Primitive.Profile.RADIAL ? 1 : pr.segments();
+            case BILLBOARD, PLANE -> pr.profile() == Primitive.Profile.RADIAL ? 1 : pr.segments();
+        };
+    }
+
+    /**
      * Bounding sphere radius of a primitive around its center (radial kinds: the anchor; two-point kinds: the middle of
      * the segment), with the halo {@code spread}.
      */

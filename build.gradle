@@ -119,6 +119,16 @@ neoForge {
             programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
         }
+        // 0.16.4: Material & Emission in game (Material Laboratory of the vfx-sample in mods/), one client launch.
+        materialGame {
+            client()
+            sourceSet = sourceSets.testeJogo
+            gameDirectory = layout.projectDirectory.dir('run/test-material').asFile
+            systemProperty 'calamidade.teste', 'material'
+            programArgument '--quickPlaySingleplayer'; programArgument 'teste'
+            programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
+            loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
+        }
         // 0.16.1: celestial overrides in game (Celestial Laboratory of the vfx-sample in mods/).
         celestialGame {
             client()
@@ -1134,6 +1144,46 @@ tasks.register('testImpactGame') {
         lines.findAll { it.startsWith('MEASURE') || it.startsWith('INFO') }.each { logger.lifecycle(it) }
         logger.lifecycle("testImpactGame: ${lines.count { it.startsWith('PASS') }} checks passed, ${failed.size()} failed (${report})")
         if (!failed.isEmpty()) throw new GradleException('testImpactGame:\n' + failed.join('\n'))
+    }
+}
+
+// 0.16.4: focused Material & Emission validation in game (xvfb-run -a ./gradlew testMaterialsGame): idle lane cost,
+// every Material Laboratory demo at night and day, the HERO strike to its end, primitive caps per profile under stress,
+// release. Report in run/test-material/calamidade-material.txt. Requires testGame and the vfx-sample built.
+def testMaterialDir = layout.projectDirectory.dir('run/test-material').asFile
+def prepareMaterialGame = tasks.register('prepareMaterialGame') {
+    group = 'verification'
+    description = 'Copies the testGame world and the vfx-sample JAR to run/test-material.'
+    mustRunAfter 'testeJogo'
+    doLast {
+        def world = new File(testeJogoDir, 'world')
+        if (!world.isDirectory()) throw new GradleException('prepareMaterialGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
+        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        if (sample.isEmpty()) throw new GradleException('prepareMaterialGame: run ./gradlew -p examples/vfx-sample build first')
+        ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testMaterialDir, it)) }
+        project.delete(new File(testMaterialDir, 'calamidade-material.txt'))
+        project.copy { from world; into new File(testMaterialDir, 'saves/teste'); exclude 'session.lock'; exclude 'data/calamidade_awakening_*' }
+        project.copy { from sample; into new File(testMaterialDir, 'mods') }
+        new File(testMaterialDir, 'options.txt').text = ['onboardAccessibility:false', 'pauseOnLostFocus:false',
+            'renderDistance:8', 'simulationDistance:8', 'guiScale:2', 'tutorialStep:none', 'skipMultiplayerWarning:true',
+            'narrator:0', 'soundCategory_master:0.0', 'renderClouds:"false"', 'joinedFirstServer:true', 'lang:en_us',
+            'maxFps:260', 'enableVsync:false'].join('\n') + '\n'
+    }
+}
+tasks.configureEach { task -> if (task.name == 'runMaterialGame') task.dependsOn prepareMaterialGame }
+tasks.register('testMaterialsGame') {
+    group = 'verification'
+    description = 'Material & Emission in game with the Material Laboratory (needs a screen: xvfb-run); fails if a case fails.'
+    dependsOn 'runMaterialGame'
+    doLast {
+        def report = new File(testMaterialDir, 'calamidade-material.txt')
+        if (!report.exists()) throw new GradleException('testMaterialsGame: the report was not written')
+        def lines = report.readLines('UTF-8')
+        def failed = lines.findAll { it.startsWith('FAIL') }
+        if (!lines.contains('END material')) failed << "FAIL incomplete script (missing 'END material')"
+        lines.findAll { it.startsWith('MEASURE') || it.startsWith('INFO') }.each { logger.lifecycle(it) }
+        logger.lifecycle("testMaterialsGame: ${lines.count { it.startsWith('PASS') }} checks passed, ${failed.size()} failed (${report})")
+        if (!failed.isEmpty()) throw new GradleException('testMaterialsGame:\n' + failed.join('\n'))
     }
 }
 

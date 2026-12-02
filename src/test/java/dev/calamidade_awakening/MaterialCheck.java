@@ -345,6 +345,16 @@ public final class MaterialCheck {
         for (V v : vs) require(Math.abs(v.z()) < 1e-5 && Math.abs(Math.abs(v.x()) - 2) < 1e-5 && Math.abs(Math.abs(v.y()) - 1) < 1e-5,
             "standing plane in the instance's x-y plane");
         require(mesher.mode == EmissionRows.FLAT, "plane: flat profile");
+        // quads(): the exact count mesh() writes (admission against the lane's shared segment budget).
+        f.ax = 0; f.ay = 0; f.az = -10; f.bx = 0; f.by = 8; f.bz = -10;
+        var flatBoard = Primitive.billboard(c, 2).profile(Primitive.Profile.ACROSS).segments(5).build();
+        var bigRing = Primitive.ring(c, 20, 2).arc(.6f).build();
+        for (Primitive p : List.of(bb, ring, arcDisc, col, plane, flatBoard, bigRing, Primitive.disc(c, 3).build()))
+            for (String profile : List.of("LOW", "BALANCED", "HIGH", "ULTRA")) {
+                var st = p.sample(time);
+                require(PrimitiveMesher.quads(p, st, profile) == mesh(p, st, f, .3f, profile, mesher).size() / 4,
+                    "quads() equals the quads mesh() writes");
+            }
     }
 
     // ---------------------------------------------------------------- light surface response

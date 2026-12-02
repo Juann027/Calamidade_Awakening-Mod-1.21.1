@@ -581,7 +581,7 @@ final class TrailFrame {
         runs = 0;
         if ((drawables.isEmpty() && prims.isEmpty()) || shader == null) return 0;
         record Item(Drawable d, Prim p, int level, String texture, int order, boolean through, Trail.Blend gl,
-                    boolean pixel, double distance) {}
+                    boolean pixel, double distance, int priority, int cost) {}
         List<Item> items = new ArrayList<>();
         if (!drawables.isEmpty()) {
             var plan = budget.allocate(requests, limits);
@@ -594,15 +594,33 @@ final class TrailFrame {
                 Trail t = d.emitter().trail;
                 String tex = t.texture() == null ? DEFAULT_TEXTURE : t.texture();
                 Trail.Blend gl = glBlend(t);
+                var rq = requests.get(i);
                 items.add(new Item(d, null, plan.levels()[i], tex, gl == Trail.Blend.ADDITIVE ? 1 : 0, t.throughWalls(), gl,
-                    t.pixelated(), d.distance()));
+                    t.pixelated(), d.distance(), rq.priority(),
+                    (int) Math.ceil(rq.segments() * TrailBudget.factor(plan.levels()[i]))));
             }
         }
         // 0.16.4: primitives, already culled and capped by priority; they always compose like emissive trails.
         for (Prim pr : prims) {
             Primitive pm = pr.primitive();
             String tex = pm.texture() == null ? WHITE_TEXTURE : pm.texture();
-            items.add(new Item(null, pr, 0, tex, 0, pm.overlay(), Trail.Blend.PREMULTIPLIED, pm.pixelated(), pr.distance()));
+            items.add(new Item(null, pr, 0, tex, 0, pm.overlay(), Trail.Blend.PREMULTIPLIED, pm.pixelated(), pr.distance(),
+                pr.priority(), PrimitiveMesher.quads(pm, pr.state(), limits.name())));
+        }
+        // 0.16.4 (integration fix): trails and primitives share the lane's segment budget. Admit them by priority (HERO
+        // first), then nearest, BEFORE the state ordering below: otherwise primitives, sorted with the covering states,
+        // would spend the segments the trail plan reserved for HERO additive trails.
+        if (!prims.isEmpty()) {
+            List<Item> byPriority = new ArrayList<>(items);
+            byPriority.sort(java.util.Comparator.comparingInt(Item::priority).reversed().thenComparingDouble(Item::distance));
+            java.util.Set<Item> out = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+            int left = limits.segments();
+            for (Item it : byPriority) {
+                if (it.cost() <= left) { left -= it.cost(); continue; }
+                out.add(it);
+                if (it.p() != null) stats.primitivesRejected++; else { stats.rejected++; stats.rejectedTotal++; }
+            }
+            if (!out.isEmpty()) items.removeIf(out::contains);
         }
         // Covering blends first, then additive; grouped by state to share draw calls; far to near inside a group.
         items.sort(java.util.Comparator.<Item>comparingInt(Item::order)
