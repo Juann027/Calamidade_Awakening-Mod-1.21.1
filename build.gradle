@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.calamidade_awakening'
-version = '0.16.4'
+version = '0.16.5'
 base { archivesName = 'calamidade_awakening' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -125,6 +125,16 @@ neoForge {
             sourceSet = sourceSets.testeJogo
             gameDirectory = layout.projectDirectory.dir('run/test-material').asFile
             systemProperty 'calamidade.teste', 'material'
+            programArgument '--quickPlaySingleplayer'; programArgument 'teste'
+            programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
+            loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
+        }
+        // 0.16.5: Advanced Beam & Trail in game (Advanced Beam & Trail Laboratory of the vfx-sample in mods/).
+        beamGame {
+            client()
+            sourceSet = sourceSets.testeJogo
+            gameDirectory = layout.projectDirectory.dir('run/test-beams').asFile
+            systemProperty 'calamidade.teste', 'beams'
             programArgument '--quickPlaySingleplayer'; programArgument 'teste'
             programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
@@ -302,6 +312,16 @@ tasks.register('testMaterials', JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'dev.calamidade_awakening.MaterialCheck'
+}
+
+// 0.16.5: Advanced Beam & Trail pure tests (API, path math, anchors, tessellation, strands and branches, admission,
+// packing mirror, trail extras, CPU cost). Also part of checkBudget.
+tasks.register('testBeams', JavaExec) {
+    group = 'verification'
+    description = 'Advanced beam path, admission and trail extras tests (pure, no game launch).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.calamidade_awakening.AdvancedBeamCheck'
 }
 
 // 0.16.4: WebGL preview data of primitives and materials (real PrimitiveMesher geometry and EmissionRows packing),
@@ -1184,6 +1204,47 @@ tasks.register('testMaterialsGame') {
         lines.findAll { it.startsWith('MEASURE') || it.startsWith('INFO') }.each { logger.lifecycle(it) }
         logger.lifecycle("testMaterialsGame: ${lines.count { it.startsWith('PASS') }} checks passed, ${failed.size()} failed (${report})")
         if (!failed.isEmpty()) throw new GradleException('testMaterialsGame:\n' + failed.join('\n'))
+    }
+}
+
+// 0.16.5: focused Advanced Beam & Trail validation in game (xvfb-run -a ./gradlew testBeamsGame): idle beams pass,
+// every laboratory demo with captures, the HERO to its natural end, HERO admission under shared pressure on HIGH,
+// BALANCED and LOW, cancellation and the idle lane afterwards. Report in run/test-beams/calamidade-beams.txt. Requires
+// testGame and the vfx-sample built.
+def testBeamDir = layout.projectDirectory.dir('run/test-beams').asFile
+def prepareBeamGame = tasks.register('prepareBeamGame') {
+    group = 'verification'
+    description = 'Copies the testGame world and the vfx-sample JAR to run/test-beams.'
+    mustRunAfter 'testeJogo'
+    doLast {
+        def world = new File(testeJogoDir, 'world')
+        if (!world.isDirectory()) throw new GradleException('prepareBeamGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
+        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        if (sample.isEmpty()) throw new GradleException('prepareBeamGame: run ./gradlew -p examples/vfx-sample build first')
+        ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testBeamDir, it)) }
+        project.delete(new File(testBeamDir, 'calamidade-beams.txt'))
+        project.copy { from world; into new File(testBeamDir, 'saves/teste'); exclude 'session.lock'; exclude 'data/calamidade_awakening_*' }
+        project.copy { from sample; into new File(testBeamDir, 'mods') }
+        new File(testBeamDir, 'options.txt').text = ['onboardAccessibility:false', 'pauseOnLostFocus:false',
+            'renderDistance:8', 'simulationDistance:8', 'guiScale:2', 'tutorialStep:none', 'skipMultiplayerWarning:true',
+            'narrator:0', 'soundCategory_master:0.0', 'renderClouds:"false"', 'joinedFirstServer:true', 'lang:en_us',
+            'maxFps:260', 'enableVsync:false'].join('\n') + '\n'
+    }
+}
+tasks.configureEach { task -> if (task.name == 'runBeamGame') task.dependsOn prepareBeamGame }
+tasks.register('testBeamsGame') {
+    group = 'verification'
+    description = 'Advanced Beam & Trail in game with the laboratory (needs a screen: xvfb-run); fails if a case fails.'
+    dependsOn 'runBeamGame'
+    doLast {
+        def report = new File(testBeamDir, 'calamidade-beams.txt')
+        if (!report.exists()) throw new GradleException('testBeamsGame: the report was not written')
+        def lines = report.readLines('UTF-8')
+        def failed = lines.findAll { it.startsWith('FAIL') }
+        if (!lines.contains('END beams')) failed << "FAIL incomplete script (missing 'END beams')"
+        lines.findAll { it.startsWith('MEASURE') || it.startsWith('INFO') }.each { logger.lifecycle(it) }
+        logger.lifecycle("testBeamsGame: ${lines.count { it.startsWith('PASS') }} checks passed, ${failed.size()} failed (${report})")
+        if (!failed.isEmpty()) throw new GradleException('testBeamsGame:\n' + failed.join('\n'))
     }
 }
 

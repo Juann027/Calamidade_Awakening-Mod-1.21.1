@@ -113,6 +113,9 @@ public final class PerfOverlay {
     static void heroes(int drawn, int passes) { heroes = drawn; heroPasses = passes; }
     /** Beams drawn and the pool that paid for the beams pass (0.9.0). */
     static void beams(int drawn, dev.calamidade_awakening.api.EnginePasses.Pool pool) { beams = drawn; beamPool = pool; }
+    /** 0.16.5: path rows, points, strands, branches, dropped secondaries, scaled primaries (null: no pass). */
+    private static int[] beamPaths, lastBeamPaths;
+    static void beamPaths(int[] stats) { beamPaths = stats; }
     // 0.15.0: lifecycle of resident instances and details of the lights pass (set every frame by their owners).
     private static int[] lifecycle = new int[3];
     private static int[] lightDetail = new int[13];
@@ -245,7 +248,7 @@ public final class PerfOverlay {
         lastFrameMs = delta / 1e6;
         lastAtmospheres = atmospheres; lastAtmospherePass = atmospherePass;
         lastHeroes = heroes; lastHeroPasses = heroPasses;
-        lastBeams = beams; lastBeamPool = beamPool; lastLights = lights; lastLightPool = lightPool;
+        lastBeams = beams; lastBeamPool = beamPool; lastBeamPaths = beamPaths; lastLights = lights; lastLightPool = lightPool;
         lastTerrainZones = terrainZones; lastTerrainStandIns = terrainStandIns; lastTerrainPool = terrainPool;
         lastMeshes = meshes; lastMeshVertices = meshVertices;
         lastSkyLayers = skyLayers; lastSkyActive = skyActive; lastSkyPass = skyPass;
@@ -255,6 +258,7 @@ public final class PerfOverlay {
         terrainPool = dev.calamidade_awakening.api.EnginePasses.Pool.NONE;
         effects = volumes = vertices = passes = atmospheres = heroes = heroPasses = beams = lights = 0;
         beamPool = lightPool = dev.calamidade_awakening.api.EnginePasses.Pool.NONE;
+        beamPaths = null;
         atmospherePass = false;
         if (delta <= 0) return;
         frames[frameCursor] = delta;
@@ -407,6 +411,10 @@ public final class PerfOverlay {
             lastHeroes, lastHeroPasses, lastLimits.heroPasses()));
         lines.add(Component.translatableWithFallback(PREFIX + "beams", "Beams: %s drawn (max %s) · pass %s",
             lastBeams, lastLimits.beams(), pool(lastBeamPool)));
+        if (lastBeamPaths != null && lastBeamPaths[0] > 0)
+            lines.add(Component.translatableWithFallback(PREFIX + "beam_paths",
+                "Beam paths: %s rows · %s points · %s strands · %s branches · %s secondary dropped · %s scaled",
+                lastBeamPaths[0], lastBeamPaths[1], lastBeamPaths[2], lastBeamPaths[3], lastBeamPaths[4], lastBeamPaths[5]));
         lines.add(Component.translatableWithFallback(PREFIX + "lights", "Lights: %s drawn (max %s) · pass %s",
             lastLights, lastLimits.lights(), pool(lastLightPool)));
         section(lines, 2);

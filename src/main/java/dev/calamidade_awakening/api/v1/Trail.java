@@ -127,6 +127,20 @@ public final class Trail {
         REPEAT_FROM_HEAD
     }
 
+    /**
+     * (0.16.5) Cross-section of a motion or path ribbon: extra ribbons turned about the trail's direction so it keeps a
+     * body from every angle (a camera-facing ribbon seen along its length, or an axis band seen edge-on, otherwise
+     * collapses to a line). Each extra ribbon costs as many segments as the main one. Ignored by sweeps.
+     */
+    public enum CrossSection {
+        /** One ribbon (default). */
+        FLAT,
+        /** Two ribbons at 90 degrees. */
+        CROSS,
+        /** Three ribbons at 60 degrees. */
+        TRIPLE
+    }
+
     /** What {@link Effects.Handle#stop} (a cut) does to the remaining history. */
     public enum StopMode {
         /** Cleared at once (default). */
@@ -367,6 +381,9 @@ public final class Trail {
     private final Map<Param, String> tracks;
     private final String emitPhase, weightPhase, clearMarker;
     private final Emission emission;
+    private final CrossSection crossSection;
+    private final int strands;
+    private final float strandSpread, strandWavelength, strandSpeed, strandWidth, headCap, tailCap;
 
     private Trail(Builder b) {
         kind = b.kind; head = b.head; tip = b.tip; points = b.points; path = b.path; motion = b.motion; tipMotion = b.tipMotion;
@@ -382,6 +399,9 @@ public final class Trail {
         tracks = Collections.unmodifiableMap(new EnumMap<>(b.tracks));
         emitPhase = b.emitPhase; weightPhase = b.weightPhase; clearMarker = b.clearMarker;
         emission = b.emission;
+        crossSection = b.crossSection; strands = b.strands; strandSpread = b.strandSpread;
+        strandWavelength = b.strandWavelength; strandSpeed = b.strandSpeed; strandWidth = b.strandWidth;
+        headCap = b.headCap; tailCap = b.tailCap;
     }
 
     /** Motion trail: the history of one point (projectile, dash, orb, moving anchor). */
@@ -550,6 +570,30 @@ public final class Trail {
      * space colors). See {@link Builder#emission}.
      */
     public Emission emission() { return emission; }
+    /** (0.16.5) Cross-section of a motion or path ribbon ({@link CrossSection#FLAT} by default). */
+    public CrossSection crossSection() { return crossSection; }
+    /** (0.16.5) Number of secondary strands (0 by default). */
+    public int strands() { return strands; }
+    /** (0.16.5) Lateral swing of the strands, in half-widths of the ribbon. */
+    public float strandSpread() { return strandSpread; }
+    /** (0.16.5) Wavelength of the strand swing along the trail, blocks. */
+    public float strandWavelength() { return strandWavelength; }
+    /** (0.16.5) Travel of the strand swing, wavelengths per second. */
+    public float strandSpeed() { return strandSpeed; }
+    /** (0.16.5) Strand width as a fraction of the ribbon width. */
+    public float strandWidth() { return strandWidth; }
+    /** (0.16.5) Length of the rounded cap at the head, blocks (0 = none). */
+    public float headCap() { return headCap; }
+    /** (0.16.5) Length of the rounded cap at the tail, blocks (0 = none). */
+    public float tailCap() { return tailCap; }
+    /**
+     * (0.16.5) Ribbons drawn for this trail at full quality: 1 + the cross-section's extra ribbons (not for sweeps) +
+     * the strands. The segment estimate of the trail budget is multiplied by it.
+     */
+    public int ribbons() {
+        int cross = kind == Kind.SWEEP ? 0 : crossSection.ordinal();
+        return 1 + cross + strands;
+    }
 
     /** Checks tracks, phases and the marker against the effect's timeline (called by {@link Effects#trails}). */
     public void validate(Timeline timeline) {
@@ -659,6 +703,9 @@ public final class Trail {
         private final Map<Param, String> tracks = new EnumMap<>(Param.class);
         private String emitPhase, weightPhase, clearMarker;
         private Emission emission;
+        private CrossSection crossSection = CrossSection.FLAT;
+        private int strands;
+        private float strandSpread = .6f, strandWavelength = 3, strandSpeed = .5f, strandWidth = .25f, headCap, tailCap;
 
         private Builder(Kind kind, Point head, Point tip) {
             this.kind = kind; this.head = head; this.tip = tip;
@@ -873,6 +920,45 @@ public final class Trail {
 
         /** Builds the trail. */
         public Trail build() { return new Trail(this); }
+
+        /**
+         * (0.16.5) Cross-section of a motion or path ribbon ({@link CrossSection#CROSS}, {@link CrossSection#TRIPLE}):
+         * extra ribbons turned about the direction of travel, so a projectile or energy streak keeps its body when
+         * seen along its length. Sweeps ignore it. LOW and the budget's simplified levels draw the main ribbon only.
+         */
+        public Builder crossSection(CrossSection value) {
+            crossSection = Objects.requireNonNull(value, "cross section");
+            return this;
+        }
+
+        /**
+         * (0.16.5) Secondary strands (filaments) inside the ribbon: {@code count} 0..4 thinner ribbons whose centers
+         * swing across it, {@code spread} 0..2 half-widths, with {@code wavelength} 0.1..64 blocks along the trail,
+         * travelling {@code speed} -8..8 wavelengths per second (strands of a sweep run across the swept span). Each
+         * strand costs as many segments as the main ribbon; LOW draws none, BALANCED at most 2.
+         */
+        public Builder strands(int count, float spread, float wavelength, float speed) {
+            if (count < 0 || count > 4) throw new IllegalArgumentException("Strands must be within 0..4");
+            strands = count;
+            strandSpread = range("strand spread", spread, 0, 2);
+            strandWavelength = range("strand wavelength", wavelength, .1f, 64);
+            strandSpeed = range("strand speed", speed, -8, 8);
+            return this;
+        }
+
+        /** (0.16.5) Strand width as a fraction of the ribbon width, 0.02..1 (0.25 by default). */
+        public Builder strandWidth(float fraction) { strandWidth = range("strand width", fraction, .02f, 1); return this; }
+
+        /**
+         * (0.16.5) Rounded end caps measured in blocks along the trail (independent of its age and lifetime): the width
+         * closes over the last {@code head} blocks at the head and {@code tail} blocks at the tail, each 0..32 (0 = no
+         * cap). Combine with {@link #widthCurve} for age tapers.
+         */
+        public Builder caps(float head, float tail) {
+            headCap = range("head cap", head, 0, 32);
+            tailCap = range("tail cap", tail, 0, 32);
+            return this;
+        }
 
         static float range(String what, float value, float min, float max) {
             if (!(value >= min && value <= max))

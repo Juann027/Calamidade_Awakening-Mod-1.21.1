@@ -184,7 +184,8 @@ public final class RimuStageBackend {
             beams.queue(frame);
             passes++;
         }
-        PerfOverlay.beams(beamPool.drawn() ? Math.min(beams.beams().size(), BeamFrame.ROWS) : 0, beamPool);
+        PerfOverlay.beams(beamPool.drawn() ? beams.rows() : 0, beamPool);
+        PerfOverlay.beamPaths(beamPool.drawn() ? beams.pathStats() : null);
         PerfOverlay.lights(lightPool.drawn() ? Math.min(lights.lights().size(), LightFrame.ROWS) : 0, lightPool);
         lights.report(lightPool.drawn());
         PerfOverlay.heroes(heroes, budget.used(true));

@@ -55,6 +55,11 @@ public final class TrailMesher {
          * coordinate stays -1..1 over the widened quad.
          */
         public double halo = 1;
+        /**
+         * (0.16.5) Extra ribbons allowed (cross-section and strands, in that order); 0 draws the main ribbon only
+         * (LOW, simplified budget levels). Defaults to all.
+         */
+        public int extras = Integer.MAX_VALUE;
     }
 
     /** Largest polyline after subdivision. */
@@ -74,6 +79,8 @@ public final class TrailMesher {
     private final double[] lx = new double[MAX_POINTS], ly = new double[MAX_POINTS], lz = new double[MAX_POINTS],
         ex = new double[MAX_POINTS], ey = new double[MAX_POINTS], ez = new double[MAX_POINTS];
     private final boolean[] valid = new boolean[MAX_POINTS];
+    // 0.16.5: unit tangent per final point (cross-sections).
+    private final double[] gx = new double[MAX_POINTS], gy = new double[MAX_POINTS], gz = new double[MAX_POINTS];
     private final int[] colA = new int[MAX_POINTS], colB = new int[MAX_POINTS];
     private final float[] us = new float[MAX_POINTS];
     private int raw, n;
@@ -242,6 +249,16 @@ public final class TrailMesher {
     }
 
     /**
+     * (0.16.5) Point at {@code f} (0..1) of the centripetal Catmull-Rom span from {@code i1} to {@code i2} ({@code i0},
+     * {@code i3} neighbours; equal indices mirror the end) into {@code out[0..2]}. Used by beam paths.
+     */
+    static void catmullPoint(double[] x, double[] y, double[] z, int i0, int i1, int i2, int i3, double f, double[] out) {
+        double[] ox = new double[1], oy = new double[1], oz = new double[1];
+        catmull(x, y, z, i0, i1, i2, i3, f, ox, oy, oz, 0);
+        out[0] = ox[0]; out[1] = oy[0]; out[2] = oz[0];
+    }
+
+    /**
      * Point at {@code s} (0..1, uniform per span) of the centripetal Catmull-Rom curve through {@code count} (>= 2)
      * control points, into {@code out[0..2]} (procedural ribbons through points).
      */
@@ -274,10 +291,15 @@ public final class TrailMesher {
         Trail.State st = s.state;
         double prevX = 0, prevY = 0, prevZ = 0;
         boolean hasPrev = false;
+        double capHead = tr.headCap(), capTail = tr.tailCap(), odoHead = odo[n - 1], odoTail = odo[0];
         for (int i = 0; i < n; i++) {
             if (cut[i]) hasPrev = false;
             double a = age[i];
             double scale = tr.widthCurve().at((float) a) * st.width();
+            // 0.16.5: rounded caps by distance along the trail (circular profile).
+            if (capHead > 0) scale *= roundCap((odoHead - odo[i]) / capHead);
+            if (capTail > 0) scale *= roundCap((odo[i] - odoTail) / capTail);
+            gx[i] = gy[i] = 0; gz[i] = 0;
             if (sweep) {
                 double cx = lerp(px[i], qx[i], tr.pivot()), cy = lerp(py[i], qy[i], tr.pivot()), cz = lerp(pz[i], qz[i], tr.pivot());
                 lx[i] = cx + (px[i] - cx) * scale; ly[i] = cy + (py[i] - cy) * scale; lz[i] = cz + (pz[i] - cz) * scale;
@@ -307,6 +329,7 @@ public final class TrailMesher {
                 continue;
             }
             tx /= tl; ty /= tl; tz /= tl;
+            gx[i] = tx; gy[i] = ty; gz[i] = tz;
             double ox, oy, oz;
             if (transport) {
                 if (storedSides) { ox = qx[i]; oy = qy[i]; oz = qz[i]; }
@@ -403,7 +426,61 @@ public final class TrailMesher {
             vertex(sink, s, lx[j], ly[j], lz[j], uj, v0, cjA, -1, soft, glow, aj);
             emitted++;
         }
+        // 0.16.5: extra ribbons (cross-section, then strands), within the extras allowance and the segment limit.
+        int cross = sweep ? 0 : tr.crossSection().ordinal();
+        int extras = Math.min(s.extras, cross + tr.strands());
+        double time = s.now / 20.0;
+        for (int m = 0; m < extras && emitted < s.segmentLimit; m++) {
+            boolean isCross = m < cross;
+            double param = isCross ? (m + 1) * Math.PI / (cross + 1) : (m - cross) / (double) Math.max(1, tr.strands());
+            for (int i = n - 1; i >= 1 && emitted < s.segmentLimit; i--) {
+                if (cut[i] || !valid[i] || !valid[i - 1]) continue;
+                int j = i - 1;
+                if (!extraEdges(tr, i, isCross, param, time, ea) || !extraEdges(tr, j, isCross, param, time, eb)) continue;
+                float ui = us[i], uj = us[j];
+                float ai = (float) age[i], aj = (float) age[j];
+                vertex(sink, s, ea[0], ea[1], ea[2], ui, v0, colA[i], -1, soft, glow, ai);
+                vertex(sink, s, ea[3], ea[4], ea[5], ui, v1, colB[i], 1, soft, glow, ai);
+                vertex(sink, s, eb[3], eb[4], eb[5], uj, v1, colB[j], 1, soft, glow, aj);
+                vertex(sink, s, eb[0], eb[1], eb[2], uj, v0, colA[j], -1, soft, glow, aj);
+                emitted++;
+            }
+        }
         return emitted;
+    }
+
+    private final double[] ea = new double[6], eb = new double[6];
+
+    /**
+     * Left and right edge of an extra ribbon at point {@code i}: a cross-section ribbon turns the half-width vector about
+     * the tangent by {@code param} radians; strand {@code param} (0..1 phase) swings its center across the ribbon and
+     * narrows to the strand width. False when the point has no tangent (cross-section of a degenerate point).
+     */
+    private boolean extraEdges(Trail tr, int i, boolean isCross, double param, double time, double[] out) {
+        double cx = (lx[i] + ex[i]) * .5, cy = (ly[i] + ey[i]) * .5, cz = (lz[i] + ez[i]) * .5;
+        double hx = (ex[i] - lx[i]) * .5, hy = (ey[i] - ly[i]) * .5, hz = (ez[i] - lz[i]) * .5;
+        if (isCross) {
+            double t2 = gx[i] * gx[i] + gy[i] * gy[i] + gz[i] * gz[i];
+            if (t2 < .5) return false;
+            double kx = gy[i] * hz - gz[i] * hy, ky = gz[i] * hx - gx[i] * hz, kz = gx[i] * hy - gy[i] * hx;
+            double c = Math.cos(param), sn = Math.sin(param);
+            double rx = hx * c + kx * sn, ry = hy * c + ky * sn, rz = hz * c + kz * sn;
+            out[0] = cx - rx; out[1] = cy - ry; out[2] = cz - rz; out[3] = cx + rx; out[4] = cy + ry; out[5] = cz + rz;
+            return true;
+        }
+        double phase = 2 * Math.PI * (odo[i] / tr.strandWavelength() - tr.strandSpeed() * time + param);
+        double off = tr.strandSpread() * Math.sin(phase);
+        double w = tr.strandWidth();
+        double mx = cx + hx * off, my = cy + hy * off, mz = cz + hz * off;
+        out[0] = mx - hx * w; out[1] = my - hy * w; out[2] = mz - hz * w;
+        out[3] = mx + hx * w; out[4] = my + hy * w; out[5] = mz + hz * w;
+        return true;
+    }
+
+    /** Circular cap profile: 0 at the end, 1 from one cap length in (sqrt(1 - (1 - x)^2)). */
+    static double roundCap(double x) {
+        double t = Math.clamp(x, 0, 1);
+        return Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t)));
     }
 
     private static float u(Trail.Mapping mapping, double o, double head, double span, double tile, double anchor) {

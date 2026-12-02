@@ -559,6 +559,8 @@ final class TrailFrame {
                 }
                 int sub = e.history != null ? e.trail.smoothing() : 0;
                 int estimate = Math.max(1, (int) Math.ceil((points - 1) * (1 + sub * .35)));
+                // 0.16.5: cross-section ribbons and strands multiply the geometry (bounded by the allowance below).
+                estimate *= 1 + extras(e.trail, profile);
                 int priority = TrailBudget.priority(e.trail.priority().ordinal(), inst.kind.hero());
                 drawables.add(new Drawable(inst, e, distance, key));
                 requests.add(new TrailBudget.Request(inst.order * 8 + e.index, priority, distance, estimate));
@@ -836,6 +838,7 @@ final class TrailFrame {
         s.simplify = TrailBudget.simplify(limits, level);
         s.maxSkip = TrailBudget.maxSkip(level);
         s.segmentLimit = remaining;
+        s.extras = level >= 2 ? 0 : extras(tr, limits.name());
         if (e.history != null) return mesher.history(e.history, s, sink);
         if (level >= 2 && e.pathCount > 8) {
             // Paths at high levels: every other point (ends kept).
@@ -848,6 +851,19 @@ final class TrailFrame {
         return mesher.path(e.xs, e.ys, e.zs, e.ages, e.pathCount, s, sink);
     }
 
+
+    /**
+     * 0.16.5: extra ribbons (cross-section and strands) a trail may draw on a profile: LOW none, BALANCED the
+     * cross-section and at most 2 strands, the others all.
+     */
+    static int extras(Trail tr, String profile) {
+        int cross = tr.kind() == Trail.Kind.SWEEP ? 0 : tr.crossSection().ordinal();
+        return switch (profile) {
+            case "LOW" -> 0;
+            case "BALANCED" -> cross + Math.min(2, tr.strands());
+            default -> cross + tr.strands();
+        };
+    }
 
     /** Writes mesher vertices into the buffer. */
     private static final class Sink implements TrailMesher.Sink {

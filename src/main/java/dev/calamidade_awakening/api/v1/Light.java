@@ -666,8 +666,10 @@ public final class Light {
     private final Priority priority;
     private final Emission emission;
     private final float sourceRadius, highlight, highlightSharpness;
+    private final int pieces;
 
     private Light(Builder b) {
+        pieces = b.pieces;
         sourceRadius = b.sourceRadius; highlight = b.highlight; highlightSharpness = b.highlightSharpness;
         shape = b.shape; from = b.from; to = b.to; beam = b.beam; color = b.color; colorSet = b.colorSet;
         intensity = b.intensity; radius = b.radius; falloff = b.falloff; width = b.width; height = b.height;
@@ -750,6 +752,13 @@ public final class Light {
     public Point to() { return to; }
     /** Beam this light follows ({@link #along(Beam)}), or null. */
     public Beam beam() { return beam; }
+    /**
+     * (0.16.5) Segment lights a light {@link #along(Beam) along} a curved or segmented beam is split into, 1..
+     * {@value #MAX_PIECES} (1 by default: the chord of the drawn span).
+     */
+    public int pieces() { return pieces; }
+    /** (0.16.5) Most pieces of a light along a beam path. */
+    public static final int MAX_PIECES = 8;
     /** Light color, ARGB (alpha ignored); for {@link #along(Beam)} without an explicit color, the beam's halo color. */
     public int color() { return colorSet || beam == null ? color : beam.haloColor(); }
     /** Brightness multiplier, 0..{@value #MAX_INTENSITY}. */
@@ -965,6 +974,7 @@ public final class Light {
         private Priority priority = Priority.NORMAL;
         private Emission emission;
         private float sourceRadius, highlight, highlightSharpness = 24;
+        private int pieces = 1;
 
         private Builder(Shape shape, Point from, Point to, Beam beam, float radius, float width) {
             this.shape = shape; this.from = from; this.to = to; this.beam = beam; this.radius = radius; this.width = width;
@@ -1174,6 +1184,19 @@ public final class Light {
 
         /** Immutable light. Tracks, phase and the linked beam are checked at registration. */
         public Light build() { return new Light(this); }
+
+        /**
+         * (0.16.5) For a light {@link Light#along(Beam) along} a beam with a {@link BeamPath}: splits it into
+         * {@code count} 1..{@value Light#MAX_PIECES} segment lights following the drawn span of the path (its base
+         * shape, arc bow and retraction; not its fast jitter or noise, which would make the light crawl). Each piece is
+         * one light of the frame's light budget with this light's settings, so keep the count small (2..4 is usually
+         * enough for an arc or a whip). Ignored for other lights.
+         */
+        public Builder pieces(int count) {
+            if (count < 1 || count > Light.MAX_PIECES) throw new IllegalArgumentException("Pieces must be within 1.." + Light.MAX_PIECES);
+            pieces = count;
+            return this;
+        }
 
         /**
          * (0.16.1) Opt-in emissive composition of the light's own projection. The profile runs across the light:

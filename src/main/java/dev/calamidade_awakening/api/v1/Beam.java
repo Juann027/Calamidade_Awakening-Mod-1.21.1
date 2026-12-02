@@ -38,6 +38,16 @@ import java.util.regex.Pattern;
  *
  * <p>Accessibility: halo and pulses follow the player's screen-effects intensity (0 leaves only the core).
  *
+ * <p><b>Advanced beams (0.16.5 Experimental).</b> {@link Builder#path(BeamPath)} makes the beam follow a segmented,
+ * spline or bowed path (control points are {@link Point}s, so anchors, casters and rig sockets are followed every
+ * frame) with helix, oscillation, jitter and a width taper, plus secondary {@link BeamPath.Builder#strands strands} and
+ * {@link BeamPath.Builder#branches branches}; {@link Builder#startFlare}/{@link Builder#endFlare} add endpoint flares
+ * (the end flare is the moving head of a growing beam), {@link Builder#caps} shapes the ends and {@link Builder#retract}
+ * (with {@link Param#RETRACT}) draws only {@code [retract, reveal]} so a beam can extend, travel and retract. Core,
+ * halo, emission, material, pulses and the longitudinal gradient all follow the path. These beams are drawn by the
+ * same single pass as bounded analytic polylines; a beam without any of them keeps the exact 0.16.4 rendering.
+ * {@link Light#along(Beam)} follows the drawn span of a path, split into {@link Light.Builder#pieces pieces}.
+ *
  * <pre>{@code
  * static final Beam PILAR = Beam.builder(Point.center(0, 0, 0), Point.center(0, 120, 0))
  *     .width(.6f, 4f)
@@ -106,7 +116,19 @@ public final class Beam {
         /** Offset added to the end, y, blocks. */
         TO_Y(-MAX_TRACK_OFFSET, MAX_TRACK_OFFSET),
         /** Offset added to the end, z, blocks. */
-        TO_Z(-MAX_TRACK_OFFSET, MAX_TRACK_OFFSET);
+        TO_Z(-MAX_TRACK_OFFSET, MAX_TRACK_OFFSET),
+        /** (0.16.5) Start of the drawn span, 0..1 of the length: the beam retracts from its start toward its end. */
+        RETRACT(0, 1),
+        /** (0.16.5) Multiplier of the path's lateral modifiers (arc bow, helix, oscillation, jitter, wave, noise), 0..4. */
+        PATH_AMOUNT(0, 4),
+        /** (0.16.5) Multiplier of the start flare intensity, 0..8. */
+        FLARE_START(0, 8),
+        /** (0.16.5) Multiplier of the end flare intensity, 0..8. */
+        FLARE_END(0, 8),
+        /** (0.16.5) Branch growth, 0..1: scales the branch lengths (0 = no branches). */
+        BRANCH_GROWTH(0, 1),
+        /** (0.16.5) Multiplier of the strand radius, 0..4. */
+        STRAND_SPREAD(0, 4);
 
         /** Smallest and largest value of the parameter; track values are clamped to this range. */
         public final float min, max;
@@ -161,6 +183,10 @@ public final class Beam {
     private final Map<Param, String> tracks;
     private final String weightPhase;
     private final Emission emission;
+    private final BeamPath path;
+    private final Flare startFlare, endFlare;
+    private final Cap startCap, endCap;
+    private final float retract;
 
     private Beam(Builder b) {
         from = b.from; to = b.to; coreWidth = b.coreWidth; haloWidth = b.haloWidth; intensity = b.intensity;
@@ -170,6 +196,8 @@ public final class Beam {
         tracks = Collections.unmodifiableMap(new EnumMap<>(b.tracks));
         weightPhase = b.weightPhase;
         emission = b.emission;
+        path = b.path; startFlare = b.startFlare; endFlare = b.endFlare; startCap = b.startCap; endCap = b.endCap;
+        retract = b.retract;
     }
 
     /**
@@ -218,6 +246,114 @@ public final class Beam {
     public boolean animated() { return !tracks.isEmpty() || weightPhase != null; }
     /** (0.16.1) Emissive composition of the beam, or null for the 0.9 look (white core, saturated halo). */
     public Emission emission() { return emission; }
+    /** (0.16.5) Path of the beam, or null for the straight analytic beam of 0.9. */
+    public BeamPath path() { return path; }
+    /** (0.16.5) Flare at the start (origin) of the drawn span, or null. */
+    public Flare startFlare() { return startFlare; }
+    /** (0.16.5) Flare at the end (head) of the drawn span, or null; it travels with the reveal. */
+    public Flare endFlare() { return endFlare; }
+    /** (0.16.5) Shape of the start of the beam ({@link Cap#ROUND} by default). */
+    public Cap startCap() { return startCap; }
+    /** (0.16.5) Shape of the end of the beam ({@link Cap#ROUND} by default). */
+    public Cap endCap() { return endCap; }
+    /** (0.16.5) Start of the drawn span, 0..1 (0 by default). */
+    public float retract() { return retract; }
+    /**
+     * (0.16.5) True when the beam uses a 0.16.5 feature (path, flares, caps, retraction or their tracks) and is drawn
+     * by the path branch of the beams pass; false keeps the exact 0.16.4 rendering.
+     */
+    public boolean advanced() {
+        return path != null || startFlare != null || endFlare != null || startCap != Cap.ROUND || endCap != Cap.ROUND
+            || retract > 0 || tracks.containsKey(Param.RETRACT);
+    }
+
+    /** (0.16.5) Shape of one end of a beam. */
+    public enum Cap {
+        /** Rounded end, like a capsule (the 0.9 look; default). */
+        ROUND,
+        /** Cut square across the beam at the end. */
+        FLAT,
+        /** The width narrows to a point over the last few halo widths. */
+        POINTED
+    }
+
+    /**
+     * (0.16.5) Immutable endpoint flare: a soft glow with optional star rays, drawn analytically in the beams pass at
+     * the start or the end of the drawn span (the end flare is the moving head of a growing beam). Occluded by
+     * terrain like the beam; composed in linear light with the beam's {@link Emission} when it has one.
+     *
+     * <pre>{@code Beam.Flare.of(0xffffe0a0, 1.2f, 2f).rays(6).spin(.25f)}</pre>
+     */
+    public static final class Flare {
+        /** Largest flare size (radius of the glow), blocks. */
+        public static final float MAX_SIZE = 32f;
+        private final int color, rays;
+        private final float size, intensity, spin, sharpness;
+
+        private Flare(int color, float size, float intensity, int rays, float spin, float sharpness) {
+            this.color = color; this.size = size; this.intensity = intensity; this.rays = rays; this.spin = spin;
+            this.sharpness = sharpness;
+        }
+
+        /**
+         * Round flare: {@code argb} color (alpha ignored), {@code size} radius 0.01..{@value #MAX_SIZE} blocks (at least
+         * one pixel on screen), {@code intensity} 0..{@value Beam#MAX_INTENSITY}.
+         */
+        public static Flare of(int argb, float size, float intensity) {
+            return new Flare(argb, Builder.range("flare size", size, .01f, MAX_SIZE),
+                Builder.range("flare intensity", intensity, 0, MAX_INTENSITY), 0, 0, .5f);
+        }
+
+        /** A copy with {@code count} star rays, 0..12 (0 = round). */
+        public Flare rays(int count) {
+            if (count < 0 || count > 12) throw new IllegalArgumentException("Flare rays must be within 0..12");
+            return new Flare(color, size, intensity, count, spin, sharpness);
+        }
+
+        /** A copy whose rays turn {@code turnsPerSecond} -4..4 times per second. */
+        public Flare spin(float turnsPerSecond) {
+            return new Flare(color, size, intensity, rays, Builder.range("flare spin", turnsPerSecond, -4, 4), sharpness);
+        }
+
+        /** A copy with ray sharpness 0..1 (0 = wide soft rays, 1 = thin needles; 0.5 by default). */
+        public Flare sharpness(float value) {
+            return new Flare(color, size, intensity, rays, spin, Builder.range("flare sharpness", value, 0, 1));
+        }
+
+        /** Color, ARGB (alpha ignored). */
+        public int color() { return color; }
+        /** Radius of the glow, blocks. */
+        public float size() { return size; }
+        /** Intensity, 0..{@value Beam#MAX_INTENSITY}. */
+        public float intensity() { return intensity; }
+        /** Number of star rays (0 = round). */
+        public int rays() { return rays; }
+        /** Ray rotation, turns per second. */
+        public float spin() { return spin; }
+        /** Ray sharpness, 0..1. */
+        public float sharpness() { return sharpness; }
+    }
+
+    /**
+     * (0.16.5) Values of the 0.16.5 parameters at one moment, already taken from tracks and clamped.
+     *
+     * @param retract      start of the drawn span, 0..1
+     * @param pathAmount   multiplier of the lateral path modifiers, 0..4
+     * @param flareStart   multiplier of the start flare, 0..8
+     * @param flareEnd     multiplier of the end flare, 0..8
+     * @param branchGrowth branch growth, 0..1
+     * @param strandSpread multiplier of the strand radius, 0..4
+     */
+    public record Shape(float retract, float pathAmount, float flareStart, float flareEnd, float branchGrowth,
+                        float strandSpread) {}
+
+    /** (0.16.5) Samples the 0.16.5 parameters (see {@link Shape}) at one moment. */
+    public Shape sampleShape(Timeline.Sampler timeline) {
+        Objects.requireNonNull(timeline, "timeline");
+        return new Shape(value(Param.RETRACT, retract, timeline), value(Param.PATH_AMOUNT, 1, timeline),
+            value(Param.FLARE_START, 1, timeline), value(Param.FLARE_END, 1, timeline),
+            value(Param.BRANCH_GROWTH, 1, timeline), value(Param.STRAND_SPREAD, 1, timeline));
+    }
 
     /**
      * Checks that every track and the phase this beam reads exist in {@code timeline}, which may be null only when
@@ -270,6 +406,10 @@ public final class Beam {
         private final Map<Param, String> tracks = new EnumMap<>(Param.class);
         private String weightPhase;
         private Emission emission;
+        private BeamPath path;
+        private Flare startFlare, endFlare;
+        private Cap startCap = Cap.ROUND, endCap = Cap.ROUND;
+        private float retract;
 
         private Builder(Point from, Point to) {
             this.from = Objects.requireNonNull(from, "from");
@@ -370,7 +510,36 @@ public final class Beam {
          */
         public Builder emission(Emission value) { emission = Objects.requireNonNull(value, "emission"); return this; }
 
-        private static float range(String what, float value, float min, float max) {
+        /**
+         * (0.16.5) Path the beam follows between its ends: segmented, spline, arc, helix, oscillation, jitter, taper,
+         * strands and branches ({@link BeamPath}). The beam's widths, colors, emission, material, pulses, wave, noise
+         * and reveal apply along the path.
+         */
+        public Builder path(BeamPath value) { path = Objects.requireNonNull(value, "path"); return this; }
+
+        /** (0.16.5) Glow at the start of the drawn span (muzzle, hand, origin), see {@link Flare}. */
+        public Builder startFlare(Flare value) { startFlare = Objects.requireNonNull(value, "flare"); return this; }
+
+        /** (0.16.5) Glow at the end of the drawn span (impact, moving head while the beam grows), see {@link Flare}. */
+        public Builder endFlare(Flare value) { endFlare = Objects.requireNonNull(value, "flare"); return this; }
+
+        /** (0.16.5) Shapes of the start and the end of the beam ({@link Cap#ROUND} keeps the 0.9 capsule ends). */
+        public Builder caps(Cap start, Cap end) {
+            startCap = Objects.requireNonNull(start, "start cap");
+            endCap = Objects.requireNonNull(end, "end cap");
+            return this;
+        }
+
+        /**
+         * (0.16.5) Start of the drawn span, 0..1 (0 by default): with {@link #reveal} it draws only {@code [retract,
+         * reveal]}, so a beam can extend, travel as a bolt and retract. Usually a track ({@link Param#RETRACT}).
+         */
+        public Builder retract(float fraction) {
+            retract = range("retract", fraction, 0, 1);
+            return this;
+        }
+
+        static float range(String what, float value, float min, float max) {
             if (!(value >= min && value <= max))
                 throw new IllegalArgumentException(what + " must be within " + min + ".." + max);
             return value;

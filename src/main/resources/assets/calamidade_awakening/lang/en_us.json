@@ -47,6 +47,7 @@
   "calamidade_awakening.configuration.motionEffects.tooltip": "Zoom blur and afterimage trails from this mod and its addons. Turn off if they cause motion sickness.",
   "perf.calamidade_awakening.heroes": "Protagonists (HERO): %s drawn · %s/%s passes",
   "perf.calamidade_awakening.beams": "Beams: %s drawn (max %s) · pass %s",
+  "perf.calamidade_awakening.beam_paths": "Beam paths: %s rows · %s points · %s strands · %s branches · %s secondary dropped · %s scaled",
   "perf.calamidade_awakening.pool.hero": "HERO",
   "perf.calamidade_awakening.pool.common": "common",
   "perf.calamidade_awakening.lights": "Lights: %s drawn (max %s) · pass %s",

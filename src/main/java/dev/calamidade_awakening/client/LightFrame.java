@@ -43,6 +43,9 @@ import java.util.List;
  * cookies, NORMAL and DECORATIVE cookies drop the interpolation between sheet frames (one sample instead of two).
  */
 final class LightFrame {
+    /** 0.16.5: path math and scratch for lights along curved beams. */
+    private final dev.calamidade_awakening.api.BeamPathMath pathMath = new dev.calamidade_awakening.api.BeamPathMath();
+    private final double[] pathPoints = new double[(Light.MAX_PIECES + 1) * 3];
     static final String PROGRAM = "calamidade_awakening:lights";
     static final int TEXELS = 18, ROWS = FrameLimits.MAX_LIGHTS;
 
@@ -214,8 +217,34 @@ final class LightFrame {
                         if (!bs.visible()) continue;
                         a = a.add(sample.turn(bs.fromX(), bs.fromY(), bs.fromZ()));
                         b = b.add(sample.turn(bs.toX(), bs.toY(), bs.toZ()));
-                        b = a.add(b.subtract(a).scale(bs.reveal()));
                         weight *= bs.weight();
+                        if (beam.advanced()) {
+                            // 0.16.5: the drawn span of the path (retraction to reveal), split into the light's pieces;
+                            // piece 0 continues below, the others are extra segment lights with the same settings.
+                            int n = BeamFrame.lightPoints(scene, pathMath, sample, center, beam, bs, a, b,
+                                Math.max(1, light.pieces()), partial, pathPoints);
+                            if (n < 2) continue;
+                            for (int j = 1; j < n - 1; j++) {
+                                Vec3 pa = new Vec3(pathPoints[j * 3], pathPoints[j * 3 + 1], pathPoints[j * 3 + 2]).add(offset);
+                                Vec3 pb = new Vec3(pathPoints[j * 3 + 3], pathPoints[j * 3 + 4], pathPoints[j * 3 + 5]).add(offset);
+                                if (weight <= Light.ACTIVE_WEIGHT || light.oriented()) break;
+                                requested++;
+                                if (lightOnly) fromLightOnly++;
+                                Resolved piece = light.projected()
+                                    ? new Resolved(light, pa.subtract(camera), pb.subtract(camera), state, weight,
+                                        light.projection(sampler, seconds), null, null, null)
+                                    : new Resolved(light, pa.subtract(camera), pb.subtract(camera), state, weight);
+                                if (light.emission() != null) piece = piece.withEmission(light.emission().sample(sampler));
+                                if (light.surfaceResponse()) {
+                                    Light.Surface surface = light.surface(sampler);
+                                    if (surface.active()) piece = piece.withSurface(surface);
+                                }
+                                Pick pick = pick(piece, base | (0x40000 + index * 16 + j), LightBudget.tier(light.priority(), hero), camera, frustum);
+                                if (pick != null) all.add(pick);
+                            }
+                            a = new Vec3(pathPoints[0], pathPoints[1], pathPoints[2]);
+                            b = new Vec3(pathPoints[3], pathPoints[4], pathPoints[5]);
+                        } else b = a.add(b.subtract(a).scale(bs.reveal()));
                     }
                 }
                 a = a.add(offset);
