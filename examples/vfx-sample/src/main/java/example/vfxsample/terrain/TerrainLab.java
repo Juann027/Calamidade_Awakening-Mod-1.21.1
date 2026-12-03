@@ -45,7 +45,8 @@ public final class TerrainLab {
     static ResourceLocation id(String name) { return ResourceLocation.fromNamespaceAndPath("vfxsample", "terrain_" + name); }
 
     static final int EMBER = 0xffff6a1c, GOLD = 0xffffb43c, MAGMA = 0xffff3a0a, CYAN = 0xff3fd8ff, AZURE = 0xff2a6bff,
-        VIOLET = 0xff8a45ff, ICE = 0xffbff6ff, WHITE = 0xffffffff, INK = 0xff0b0818;
+        VIOLET = 0xff8a45ff, ICE = 0xffbff6ff, WHITE = 0xffffffff, INK = 0xff0b0818,
+        SOOT = 0xff2a1a12, CHAR = 0xff140c08;
 
     private static Effects.Definition definition(int duration, double radius, int color) {
         return new Effects.Definition(duration, radius, color, Effects.Shape.NONE, Effects.Material.NONE, null, null).withRange(256);
@@ -73,31 +74,44 @@ public final class TerrainLab {
 
     /**
      * A crater that opens from the center outward over 1.5 s (eased): natural walls (carve only), a hot band leading the
-     * front and temporary heat cooling ring by ring from the moment it was carved. Radius 14, depth 7: about 11 500 planned blocks (measured).
+     * front and brief terrain heat. Since 1.16.4 the scorch, the glowing fissures and their cooling are surface decals
+     * ({@link Decal}) revealed with the same 30-tick front, which stay 40 s after the instance (aftermath) and change no
+     * block; the terrain heat is shorter and has no cracks of its own, so the two do not double. Radius 14, depth 7:
+     * about 11 500 planned blocks (measured).
      */
     private static void crater() {
         Effects.register(id("crater"), impact(300, 24, EMBER, 10, .5f));
-        Effects.timeline(id("crater"), Timeline.builder(300).marker("impact", 10).phase("glow", 10, 300, 2, 60).build());
+        Effects.timeline(id("crater"), Timeline.builder(300).marker("impact", 10).phase("glow", 10, 300, 2, 60)
+            .track("open", keyframe(10, 0), keyframe(40, 1, Timeline.Easing.EASE_OUT)).build());
         Effects.terrain(id("crater"), TerrainEdit.carve(TerrainShape.crater(14, 7).profile(2.2f).rough(1.2f, 3))
-            .commitAt("impact").glow(EMBER).cracks(.8f).smoke(.5f).cooling(400)
+            .commitAt("impact").glow(EMBER).cracks(0).smoke(.5f).cooling(120)
             .progressive(TerrainProgression.radial().over(30, Timeline.Easing.EASE_OUT).front(3, GOLD, 1.4f).build())
             .build());
         Effects.lights(id("crater"), Light.point(at(0, 3, 0)).color(EMBER).intensity(3).radius(18).weightPhase("glow").build());
+        Effects.decals(id("crater"),
+            Decal.ground(Point.center(), 19).pattern(Decal.Pattern.SCORCH).blend(Decal.Blend.MULTIPLY).color(SOOT).alpha(.85f)
+                .glow(EMBER, 1.5f).cooling(300, 0xff5a0a02).depth(9).normalFilter(0).reveal(Decal.Reveal.RADIAL, 1.5f)
+                .track(Decal.Param.REVEAL, "open").startAt("impact").fade(2, 200).persist(800).build(),
+            Decal.ground(Point.center(), 17).pattern(Decal.Pattern.CRACKS).blend(Decal.Blend.MULTIPLY).color(CHAR).alpha(.9f)
+                .glow(MAGMA, 3.5f).cooling(400, 0xff4a0800).patternScale(1.3f, .6f).depth(9).normalFilter(0)
+                .reveal(Decal.Reveal.RADIAL, 2.5f).track(Decal.Param.REVEAL, "open").startAt("impact").fade(2, 200).persist(800).build());
     }
 
     // ------------------------------------------------------------------------------------------------ trench
 
     /**
      * A beam drags a trench 96 blocks forward: the cut advances with the beam (the beam end rides
-     * {@code Point.terrainFront}); the walls stay natural and glow cyan only while they cool. About 5 200 planned blocks (measured).
+     * {@code Point.terrainFront}); the walls stay natural and glow cyan only briefly. Since 1.16.4 the scorched scar along
+     * the trench is a surface decal (SPAN, LINEAR reveal on the same 60-tick clock as the cut) that cools and stays 30 s
+     * after the instance. About 5 200 planned blocks (measured).
      */
     private static void trench() {
         Effects.register(id("trench"), definition(240, 60, CYAN));
         Effects.timeline(id("trench"), Timeline.builder(240).marker("cut", 10).phase("beam", 0, 90, 6, 10)
-            .phase("after", 70, 240, 10, 80).build());
+            .phase("after", 70, 240, 10, 80).track("scar", keyframe(10, 0), keyframe(70, 1)).build());
         TerrainShape cut = TerrainShape.trench(96, 3).offset(0, -1, 52).rough(.8f, 4);
         Effects.terrain(id("trench"), TerrainEdit.carve(cut).commitAt("cut")
-            .glow(CYAN).cracks(.5f).smoke(.2f).cooling(300)
+            .glow(CYAN).cracks(0).smoke(.2f).cooling(100)
             .progressive(TerrainProgression.forward().over(60).front(4, ICE, 1.6f).interrupt(TerrainProgression.Interrupt.FINISH).build())
             .build());
         Point front = Point.terrainFront(0, 0);
@@ -111,14 +125,18 @@ public final class TerrainLab {
             Light.along(beam).pieces(2).color(CYAN).intensity(1.5f).radius(6).priority(Light.Priority.DECORATIVE).build());
         Effects.primitives(id("trench"), Primitive.ring(Point.terrainFront(0, .2), 3.5f, .6f).color(CYAN).spin(120)
             .weightPhase("beam").emission(Emission.neon(CYAN).heat(.5f).build()).build());
+        Effects.decals(id("trench"), Decal.span(at(0, 0, 4), at(0, 0, 100), 9).pattern(Decal.Pattern.SCORCH)
+            .blend(Decal.Blend.MULTIPLY).color(SOOT).alpha(.8f).glow(CYAN, 2).cooling(260, 0xff0a2a6a).depth(6).normalFilter(0)
+            .reveal(Decal.Reveal.LINEAR, 2).track(Decal.Param.REVEAL, "scar").startAt("cut").fade(2, 200).persist(600).build());
     }
 
     // ------------------------------------------------------------------------------------------------ shockwave
 
     /**
      * A shallow, wide crater whose front is driven by a timeline track: the same track (scaled to the front radius)
-     * drives a light ring, a ground ring and a screen shockwave, so terrain and visuals share one clock. Radius 30,
-     * depth 3.
+     * drives a light ring, a ground ring and a screen shockwave, so terrain and visuals share one clock. Since 1.16.4 a
+     * scorch decal (RADIAL reveal on the same track) and a cooling shock ring mark the ground and stay 30 s after the
+     * instance. Radius 30, depth 3.
      */
     private static void shockwave() {
         float reach = 30 + 1 + 1;   // extent + shell + 1: the radius at progress 1 (TerrainProgression.range)
@@ -127,7 +145,7 @@ public final class TerrainLab {
             .track("front", keyframe(8, 0), keyframe(58, 1, Timeline.Easing.EASE_OUT))
             .track("radius", keyframe(8, .5f), keyframe(58, reach, Timeline.Easing.EASE_OUT)).build());
         Effects.terrain(id("shockwave"), TerrainEdit.carve(TerrainShape.crater(30, 3).profile(4).rough(.8f, 5))
-            .commitAt("impact").glow(GOLD).smoke(.3f).cooling(200)
+            .commitAt("impact").glow(GOLD).smoke(.3f).cooling(80)
             .progressive(TerrainProgression.radial().track("front").front(2.5f, GOLD, 1.2f).build()).build());
         Point ground = at(0, .2, 0);
         Effects.lights(id("shockwave"), Light.ring(ground, 1, 3).color(GOLD).intensity(2.5f).track(Light.Param.RADIUS, "radius")
@@ -136,6 +154,12 @@ public final class TerrainLab {
             .track(Primitive.Param.SIZE, "radius").emission(Emission.neon(GOLD).heat(.6f).rim(WHITE, 1.5f, .2f).build()).build());
         Effects.distortions(id("shockwave"), Distortion.builder(Distortion.Mode.SHOCKWAVE, ScreenRegion.shell(ground, 1, .25f))
             .strength(.8f).track(Distortion.Param.RADIUS, "radius").weightPhase("wave").frequency(1).speed(.4f).chromatic(.4f).build());
+        Effects.decals(id("shockwave"),
+            Decal.ground(Point.center(), reach).pattern(Decal.Pattern.SCORCH).blend(Decal.Blend.MULTIPLY).color(SOOT).alpha(.6f)
+                .glow(GOLD, 1).cooling(200, 0xff5a1a02).patternScale(2, .5f).depth(5).normalFilter(0)
+                .reveal(Decal.Reveal.RADIAL, 2).track(Decal.Param.REVEAL, "front").startAt("impact").fade(2, 200).persist(600).build(),
+            Decal.ground(Point.center(), 1).pattern(Decal.Pattern.RING).blend(Decal.Blend.ADDITIVE).color(GOLD).alpha(.4f)
+                .glow(WHITE, 3).depth(5).normalFilter(.05f).track(Decal.Param.SIZE, "radius").weightPhase("wave").build());
     }
 
     // ------------------------------------------------------------------------------------------------ meteor

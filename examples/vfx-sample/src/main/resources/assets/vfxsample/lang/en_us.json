@@ -150,5 +150,16 @@
   "vfxsample.terrain.about.excavate": "Energy drill: a 9-block shaft descends 40 blocks over 5 s (descent order); the beam and its light ride the bottom of the shaft.",
   "vfxsample.terrain.about.hero": "Hero sequence: a charging star, a lance sweeping a trench toward the target, then the impact crater (radius 34) expanding with a shockwave, impact frame and cooling molten walls (an intentional transformation: molten palette).",
   "vfxsample.terrain.about.colossal": "Explicit large workload: radius-64 crater over 10 s. Needs terrainMaxVolume >= 600000 in the server config (about 552 000 planned blocks); refused (nothing changes) on a default server.",
-  "vfxsample.terrain.about.stress": "Stress: n radius-10 progressive craters 26 blocks apart; check /vfxsample terrain stats and the server MSPT."
+  "vfxsample.terrain.about.stress": "Stress: n radius-10 progressive craters 26 blocks apart; check /vfxsample terrain stats and the server MSPT.",
+  "vfxsample.surface.started": "Surface FX Laboratory: %s (%s instances)",
+  "vfxsample.surface.about.scorch": "Blast scorch multiplied into the ground; ember speckles cool from orange to deep red over 10 s and the scorch stays 45 s after the effect (aftermath). The light is an explicit Light on the same track.",
+  "vfxsample.surface.about.slash": "Two luminous cuts drawn across the ground (LINEAR reveal), a claw texture and a slash on the wall ahead; they cool from white-cyan to blue and stay 10 s.",
+  "vfxsample.surface.about.runes": "Ritual circle traced around its center (ANGULAR reveal) with a runic EnergyMaterial, an original sigil texture turning inside it and four animated glyph sheets.",
+  "vfxsample.surface.about.frost": "Frost spreading outward over 3 s (RADIAL reveal) on ground and slopes; no block is changed, it melts away 30 s later.",
+  "vfxsample.surface.about.cracks": "Dark fissures open from the center with a molten front and cool over 13 s; beside them, energy fissures glowing with a plasma EnergyMaterial.",
+  "vfxsample.surface.about.projection": "Projection on every surface: runes on the ground, the sigil on a wall within 16 blocks ahead, frost on a ceiling above you, scorch and slash over uneven terrain further ahead.",
+  "vfxsample.surface.about.shockwave": "Expanding ground rings on the same track as a light ring and a screen shockwave, over a scorch that stays.",
+  "vfxsample.surface.about.aftermath": "Natural destruction plus residue: a small crater carved without heat or palette (natural walls); the scorch and glowing cracks are decals that stay a minute. Undo the crater with /calamidade terrain undo.",
+  "vfxsample.surface.about.hero": "HERO attack: ritual circle, helix lance, impact frame, shockwave ring, energy cracks, scorch and three scars that stay a minute after the instance.",
+  "vfxsample.surface.about.stress": "Stress: n cells of eight overlapping decals 6 blocks apart; compare /calamidade_client decals list and F7 (Surface line) against the profile caps."
 }
