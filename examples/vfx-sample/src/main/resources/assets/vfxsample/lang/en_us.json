@@ -149,6 +149,6 @@
   "vfxsample.terrain.about.meteor": "A burning meteor falls; at impact the crater opens outward in one second and the core stays as magma blocks.",
   "vfxsample.terrain.about.excavate": "Energy drill: a 9-block shaft descends 40 blocks over 5 s (descent order); the beam and its light ride the bottom of the shaft.",
   "vfxsample.terrain.about.hero": "Hero sequence: a charging star, a lance sweeping a trench toward the target, then the impact crater (radius 34) expanding with a shockwave, impact frame and cooling molten walls.",
-  "vfxsample.terrain.about.colossal": "Explicit large workload: radius-64 crater over 10 s. Needs terrainMaxVolume >= 400000 in the server config; refused (nothing changes) on a default server.",
+  "vfxsample.terrain.about.colossal": "Explicit large workload: radius-64 crater over 10 s. Needs terrainMaxVolume >= 600000 in the server config (about 552 000 planned blocks); refused (nothing changes) on a default server.",
   "vfxsample.terrain.about.stress": "Stress: n radius-10 progressive craters 26 blocks apart; check /vfxsample terrain stats and the server MSPT."
 }

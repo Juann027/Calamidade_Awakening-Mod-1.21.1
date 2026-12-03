@@ -2,14 +2,15 @@
 
 ## Current experimental priority
 
-**0.16.5 Advanced Beam & Trail / VFX Sample 1.16.2.** Shooting Star-oriented direction (Hyperion, Quasar, SA Series,
-Solar Flare): expressive capability through additive native APIs, coherent composition and opt-in costs, without
-imposing a style. 0.16.5 extends `Beam` with paths (`BeamPath`: segmented, spline and bowed paths through dynamic
-`Point`s and rig sockets, helix, oscillation, jitter, width taper), secondary strands and branches, endpoint flares and
-caps, retraction (extend, travel, retract), lights that follow curved paths in a few pieces (`Light.Builder.pieces`),
-and trail strands, cross-sections and distance caps. Advanced beams stay in the single analytic `beams` pass as
-bounded polylines; classic beams keep their exact 0.16.4 rendering (pixel-identical in the WebGL preview). See
-[BEAM-0.16.5.md](BEAM-0.16.5.md). Physical-GPU and artistic validation are pending the maintainer's manual test.
+**0.16.6 Advanced Terrain / VFX Sample 1.16.3.** Shooting Star-oriented terrain at scale (Quasar, Hyperion, Luna,
+Halley, Solar Flare): a section-classified planner fast path (empty sections skipped, full sections without SDF
+evaluation, exact equivalence with the dense planner), progressive jobs (`TerrainProgression`: radial, inward,
+forward/backward travelling fronts, descent/ascent, any axis; duration and easing or a timeline track; FINISH or HALT),
+a job clock with backpressure, pause/resume/cancel through `TerrainJobs`, bounded chunk tickets, an overlap queue with
+revalidation, per-commit diagnostics (`/calamidade terrain stats`), and a client front (per-pixel progression mask,
+leading glow band, delayed cooling, front lights, `Point.terrainFront`) synchronized by the new `terrain_progress_v1`
+channel (state changes only). See [TERRAIN-0.16.6.md](TERRAIN-0.16.6.md). Physical-GPU and artistic validation are
+pending the maintainer's manual test.
 
 **Completed in this line:**
 
@@ -17,10 +18,11 @@ bounded polylines; classic beams keep their exact 0.16.4 rendering (pixel-identi
 - **0.16.3 Impact & Distortion** — done and **manually approved by the maintainer** (performance satisfactory on an
   RTX 4060). See [IMPACT-0.16.3.md](IMPACT-0.16.3.md).
 - **0.16.4 Material & Emission** — implemented, awaiting manual approval. See [MATERIAL-0.16.4.md](MATERIAL-0.16.4.md).
-- **0.16.5 Advanced Beam & Trail** — implemented (this version), awaiting manual approval.
+- **0.16.5 Advanced Beam & Trail** — implemented, awaiting manual approval. Deferred refinements recorded for later:
+  **image-textured beams** and **selective bloom on beams** (see [BEAM-0.16.5.md](BEAM-0.16.5.md#8-limitations)).
+- **0.16.6 Advanced Terrain** — implemented (this version), awaiting manual approval.
 
-**Next, in Shooting Star-oriented order (not started):** Terrain optimization (Advanced Terrain), Decal API, Particle
-Engine, Sky Objects & Cinematics. Each reuses the shared infrastructure (trail lane batches and rows, materials,
+**Next, in Shooting Star-oriented order (not started):** Decal API, Particle Engine, Sky Objects & Cinematics. Each reuses the shared infrastructure (trail lane batches and rows, materials,
 primitives, beam paths, budgets with HERO priority) instead of parallel systems, with selective quality scaling and
 backwards compatibility. The longer-term rendering recommendations of the Shooting Star investigation are kept below in
 [Shooting Star capability objective](#shooting-star-capability-objective-future-rendering-work).
@@ -30,7 +32,7 @@ backwards compatibility. The longer-term rendering recommendations of the Shooti
 The objective stays: let addon developers reach Shooting Star Demo-class sophistication (Quasar, Hyperion, Solar Flare,
 SA Series) through coherent layering, animation, scale, lighting and composition, with native, budgeted, opt-in APIs
 and without imposing an artistic style. The recommendations below come from the original Shooting Star technical
-investigation and are **future work: none of them is implemented in 0.16.5**. They complement, and do not replace, the
+investigation and are **future work: none of them is implemented in 0.16.6**. They complement, and do not replace, the
 priorities above and the deferred items further down.
 
 ### Advanced celestial rendering
@@ -185,6 +187,11 @@ priorities above and the deferred items further down.
 
 The tools from 0.5.0 exist to close these items. The procedure is in TESTE-REAL.md.
 
+- **0.16.6 Advanced Terrain:** physical-GPU look and cost of the progressive front (band, delayed cooling, front
+  lights) and artistic approval of `/vfxsample terrain hero`; two clients watching a paused and resumed front on a
+  dedicated server; `stress 16` and `colossal` (with `terrainMaxVolume` raised) MSPT on the maintainer's machine; real
+  protection mods with progressive fronts.
+
 - **0.16.5 Advanced Beam & Trail:** physical-GPU cost of path rows (the per-pixel polyline loop behind the bounding
   sphere) at the HIGH and ULTRA caps and of `/vfxsample beam stress 16`; artistic approval of the laboratory and the
   HERO Convergence Lance; beams and trails with Iris/Oculus shaderpacks; two clients watching a caster-following whip.
@@ -273,6 +280,9 @@ template. Each phase reuses the previous ones' infrastructure instead of adding 
    strands, branches, endpoint flares and caps, retraction, lights along curved paths, trail strands, cross-sections
    and caps ([BEAM-0.16.5.md](BEAM-0.16.5.md)). Textured beams use the 0.16.4 materials; a texture sampler on beams
    stays deferred (see the chapter's limitations).
+   **0.16.6 Advanced Terrain** (not a numbered phase, implemented, experimental, awaiting manual approval): section-
+   classified planner fast path, progressive terrain jobs synchronized with visuals, chunk tickets, overlap queue,
+   diagnostics ([TERRAIN-0.16.6.md](TERRAIN-0.16.6.md)).
 
 Shared infrastructure identified in phase 1 (dynamic geometry batches, texture runs, `Trail.Curve`, coverage-first
 budgets with hysteresis, end-of-instance classification, F7 pages) is extracted only when the next phase needs it.

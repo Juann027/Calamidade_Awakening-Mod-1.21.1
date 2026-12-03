@@ -1,4 +1,4 @@
-# Manual geral do Calamidade_Awakening 0.16.5
+# Manual geral do Calamidade_Awakening 0.16.6
 
 Minecraft Java 1.21.1 · NeoForge 21.1.267 · Java 21 · RimuLib 1.3.0
 
@@ -41,13 +41,14 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · Java 21 · RimuLib 1.3.0
 18. [Prioridade protagonista e orçamento por quadro](#cap18)
 19. [Integração com outros mods: orientação, fontes, limites e gatilhos](#cap19)
 20. [Terrain API: destruição, crateras e objetos que viram blocos reais](#cap20)
-21. [Céu fantástico, eventos globais e céu por dimensão](#cap21)
-22. [Chefes: Boss API, BossBar e Rig Anchors](#cap22)
-23. [Arquitetura do motor](#cap23)
-24. [Criar habilidades dentro do motor](#cap24)
-25. [Testes em GPU real e multiplayer](#cap25)
-26. [Validação, medições e limites](#cap26)
-27. [Histórico e evolução prevista](#cap27)
+21. [Advanced Terrain (0.16.6, experimental)](#cap21)
+22. [Céu fantástico, eventos globais e céu por dimensão](#cap22)
+23. [Chefes: Boss API, BossBar e Rig Anchors](#cap23)
+24. [Arquitetura do motor](#cap24)
+25. [Criar habilidades dentro do motor](#cap25)
+26. [Testes em GPU real e multiplayer](#cap26)
+27. [Validação, medições e limites](#cap27)
+28. [Histórico e evolução prevista](#cap28)
 
 Leitura complementar, fora do manual: [estudo técnico da integração da SA Series](ESTUDO-SA-SERIES.md).
 
@@ -4700,7 +4701,255 @@ Casos de uso, não configurações obrigatórias ([o papel de cada uma](#o-papel
 
 <a id="cap21"></a>
 
-## 21. Céu fantástico, eventos globais e céu por dimensão
+## 21. Advanced Terrain (0.16.6, experimental)
+
+Engine **0.16.6 Experimental**, VFX Sample **1.16.3**, on top of `9005d25` (0.16.5). Minecraft 1.21.1, NeoForge
+21.1.267, Java 21, RimuLib 1.3.0. This chapter is the implementation report: what limited the 0.11 Terrain API at
+Shooting Star scale, what changed, the public API, the measured results and the limitations. The 0.11 chapter
+([TERRENO-0.11.md](TERRENO-0.11.md), Portuguese) still describes the base pipeline, which is unchanged where not stated
+here.
+
+**Network:** one new channel, `terrain_progress_v1` (job clock corrections of progressive edits). Run the same engine
+version on the server and every client. **Public API:** additive only (`checkApiCompat` green).
+
+### 1. Audit: what limited terrain at scale
+
+| Area | Finding (0.16.5) | 0.16.6 |
+| --- | --- | --- |
+| Planning (`TerrainPlanner`, worker thread) | Dense: every cell of the shape's bounding box is evaluated (SDF of every primitive, rough-edge noise, shell distance), even for a thin rotated trench whose box is 95% empty. Boxes above `MAX_CELLS` were refused outright, so wide shapes near the 128-block extent limit could not be planned at all. | Section-classified fast path (section 2) |
+| Plan memory | Per-section packed arrays (5 bytes per entry), good. | Kept; waves are slices of the same arrays |
+| Protection checks (`TerrainGuard`) | One pass over every entry on the server thread before the commit (border, spawn, events). Linear and bounded; 3–10 ms for 78 000–101 000 entries in the measurements below. | Kept (not weakened); world border rechecked per write for progressive jobs |
+| Commit (`TerrainJob`/`TerrainWriter`) | Direct section writes, budgeted per tick and globally (`terrainBlocksPerTick`), all-or-nothing order (nearest section first). Cost is proportional to entries, not to the box. | Kept; progressive release of waves on top (section 3) |
+| Lighting | One `checkBlock` per changed block, queued to the vanilla light engine (the engine processes it off-thread). | Kept (the AGENTS rule requires `LevelChunk.setBlockState` semantics); now **measured** (light checks per commit) |
+| Packets | One section update packet per touched section on flush. | Kept; packets and entries **measured** per commit |
+| Chunk loading | Unloaded sections are skipped, nothing keeps written chunks loaded while a commit spreads over ticks. | Bounded chunk tickets (section 3.4) |
+| Concurrency | Two overlapping edits could write the same blocks in interleaved ticks; the later snapshot recorded the earlier edit's blocks as "before". | Overlap queue + revalidation (section 3.5) |
+| Visuals | Heat and stand-ins computed analytically; the whole shape heated at once on the commit tick. | Per-pixel front, glow band, delayed cooling (section 4) |
+| Planning vs mutation cost | Not separated in the report. | `/calamidade terrain stats`: plan (worker), guard, commit, worst tick, MSPT, light, packets, tickets, memory |
+
+The engine never used repeated vanilla explosions; 0.16.6 keeps the planner + budgeted direct writer.
+
+### 2. Section-classified planner (fast path)
+
+`TerrainPlanner.plan` now runs `TerrainFastPlanner`:
+
+1. The bounding box is split into 16³ sections. Each section is classified **EMPTY**, **FULL** or **PARTIAL** from
+   conservative per-primitive local AABBs (crater bounds use the maximum slope of its profile for the distance
+   normalization; rough edges and the shell thickness are added to every bound), and convex corner tests for FULL.
+2. EMPTY sections are skipped without evaluating a single cell. FULL sections emit their entries directly (no SDF).
+   Only PARTIAL sections are scanned cell by cell, with exactly the dense planner's formulas.
+3. The output is the same `TerrainPlan` in the same order (same comparator), so protections, the commit, undo and the
+   client are unaffected. Composition (`union`, `minus`, offsets), roughness, palettes, shells, fills and structures go
+   through the same code; a shape the classifier cannot bound conservatively is simply PARTIAL (never forced through a
+   fast path).
+4. `MAX_CELLS` now limits **scanned** cells instead of the box, so a large sparse shape that the dense planner refused
+   is planned; dense shapes of the same scanned volume are still refused.
+
+The old planner is kept as `TerrainPlanner.planReference` and the two are checked **entry for entry** on 232 random and
+build-limit cases (`testTerrain`).
+
+Column-based planning was investigated and **not** implemented: exact equivalence with the reference holds only for
+shapes without roughness or shell (the rough edge and the shell are 3D), and the section classifier already removes the
+empty columns of the cases that matter (trenches, flat craters).
+
+#### Measured (planner, same JVM, `./gradlew testTerrain`, this container)
+
+| Shape | Entries | Fast (0.16.6) | Reference (0.16.5 dense) |
+| --- | ---: | --- | --- |
+| crater r6 | 1 162 | 0.4 ms, 7 220 cells (8 partial of 8 sections) | 0.3 ms, 7 220 cells |
+| sphere r24, shell 2 | 73 508 | 5.6 ms, 166 375 cells (64 partial) | 7.2 ms, 166 375 cells |
+| crater r48 d20, rough | 262 122 | 56.5 ms, 780 864 cells (16 full, 256 empty, 240 partial of 512) | 91.5 ms, 1 520 875 cells |
+| trench 120×5, yaw 37° | 14 628 | 8.9 ms, 204 800 cells (950 of 1 000 sections empty) | 75.7 ms, 2 571 353 cells |
+| crater r64 d32 | 654 522 | 103.7 ms, 1 746 784 cells (80 full, 400 empty, 520 partial) | 203.6 ms, 3 154 914 cells |
+
+Reading: the gain is proportional to the empty and full volume of the box (8.5× for the rotated trench, ~2× for large
+craters). Small, compact shapes have no empty sections: the fast path costs the same within noise (0.4 vs 0.3 ms for
+r6; timings below 1 ms vary run to run). Planning runs on a worker thread in every case; these numbers do not touch the
+server tick.
+
+### 3. Progressive jobs
+
+#### 3.1 API
+
+```java
+TerrainEdit.carve(TerrainShape.crater(34, 14).rough(2, 5)).commitAt("impact")
+    .burn(TerrainPalette.molten(), 2)
+    .progressive(TerrainProgression.radial()          // or inward(), forward(), backward(), descent(), ascent(), axis(r, u, f)
+        .over(70, Timeline.Easing.EASE_OUT)            // job-clock ticks (or .track("front") from the effect timeline)
+        .delay(0)
+        .interrupt(TerrainProgression.Interrupt.FINISH) // or HALT when the instance ends first
+        .front(4, 0xffffb060, 1.6f)                     // visual band: width, color, strength
+        .build())
+    .build();
+```
+
+- **Order** (`TerrainProgression.Order`): `RADIAL` (from the origin outward), `INWARD`, `FORWARD`/`BACKWARD` (along the
+  instance forward axis: a travelling trench front), `DESCENT`/`ASCENT` (vertical), `AXIS` (any axis in the instance
+  frame). The key of every entry is its block-center distance or axis projection; it is normalized over an **analytic**
+  range computed from the shape bounds, so client and server compute the same front without the plan.
+- **Progress**: eased fraction of `over(ticks)` after `delay`, or the value of an effect **timeline track** read at
+  `marker tick + job clock`. A track lets the same curve drive the terrain front and beams, lights, primitives and
+  distortions.
+- **Interrupt**: `FINISH` (default) writes the rest at full budget when the instance ends; `HALT` stops where it is.
+
+#### 3.2 Scheduling (worker thread)
+
+`TerrainSchedule.schedule` runs on the planner worker right after the plan: entries are grouped into whole-block
+**waves** (one per block of the key range, at most 512) and every section is split into one slice per wave it touches;
+slices are ordered by wave, then nearest section first. The protection bit set stays in plan order, so `TerrainGuard`
+is unchanged. Deterministic: the order depends only on the request (shape, origin, orientation, seed).
+
+#### 3.3 Commit (server thread)
+
+- A **job clock** advances one tick per server tick **only when the previous step wrote everything released**
+  (backpressure: when the per-tick or global budget is exhausted, the front slows down instead of piling up work). The
+  released waves are `floor(progress × waves)`.
+- The global budget (`terrainBlocksPerTick`) is shared; a front that writes little in a tick only consumes what it
+  wrote, so several fronts and classic commits share a tick fairly.
+- The world border is rechecked **at the write** for progressive jobs (a job can run for minutes).
+- Pause, resume and cancel (`TerrainJobs`, section 5). Cancel before the commit drops the plan (refused as
+  `CANCELLED`, nothing written); cancel during the commit halts: the written part keeps its shell update and is
+  recorded for undo, nothing unwritten is recorded. In-game: cancelled at 108 of 3 500 entries, the box differed in
+  exactly 108 blocks, and undo restored all of them (0 differences).
+
+#### 3.4 Chunk tickets
+
+A progressive job, or a classic commit larger than one tick's budget, gets region tickets (radius 0) on the chunks it
+will write **that are already loaded and FULL** when it starts: it never loads or generates a chunk. Bounded globally by
+`terrainChunkTickets` (default 256, server config); beyond it a job simply has fewer tickets and unloaded sections are
+skipped as before. Released when the job finishes, halts, is cancelled or fails; the ticket type also has a lifespan
+(longest progression + delay + 2 minutes) as a leak guard; all are dropped when the server stops.
+
+#### 3.5 Overlapping edits
+
+An edit whose plan box overlaps a commit that is still writing (or an earlier queued edit) is **queued** instead of
+writing interleaved blocks. When it may start, its protection checks are run again if they are older than 100 ticks
+(**revalidation**), so its snapshot and its allowed set describe the world it actually writes. Diagnostics count
+overlap waits and revalidations.
+
+### 4. Client: synchronization and appearance
+
+- **Network**: `terrain_v1` `COMMITTED` already carries the commit tick; the client derives the front from it and the
+  registered progression, assuming one job-clock tick per game tick. `terrain_progress_v1` corrects that **only on state
+  changes**: paused, resumed, fell behind or caught up by 10+ ticks (at most once per second), done, halted or cancelled.
+  Never per tick. Late arrivals get the current state.
+- **Terrain pass** (`terrain.fsh`, still one pass): per pixel, the same key as the server; ahead of the front the
+  ground still stands and only the leading band glows (`front(width, color, strength)`); behind it the pixel cools from
+  the moment the front passed it (delayed cooling) instead of the whole crater cooling from the commit tick. The
+  sky-hole fill of a fresh classic crater is disabled for progressive edits (the hole opens gradually).
+- **Lights**: a disc as wide as the front radius (radial orders) or a point light riding the front (axis orders), in
+  the front color, inside the existing light budget.
+- **`Point.terrainFront(edit, up)`**: a point that follows the authoritative front (job clock and its corrections) for
+  beams, lights, primitives and anything else that takes a `Point`. Radial orders: the front radius straight ahead;
+  axis orders: along the axis through the origin.
+- **Materials** (`TerrainPalette.molten()`, `vitrified()`): new vanilla-block shell presets for melted and glassed
+  walls. Permanent changes are real blocks (palettes, fills); temporary effects (heat, cracks, front glow, smoke,
+  lights) are visual and depend only on the clock, never on client quality for gameplay.
+
+The general Decal API and the Particle Engine are **not** started (next items on the roadmap).
+
+### 5. `TerrainJobs` (server API)
+
+```java
+Optional<TerrainJobs.Progress> p = TerrainJobs.progress(handle, 0); // state, planned, visited, written, released, waves, clock, lag
+TerrainJobs.pause(handle, 0); TerrainJobs.resume(handle, 0); TerrainJobs.cancel(handle, 0);
+```
+
+States: `WAITING`, `PLANNING`, `READY`, `QUEUED`, `WRITING`, `PAUSED`, `FINISHING`, `DONE`, `HALTED`, `REFUSED`,
+`UNKNOWN` (reserved: an unknown edit gives an empty `Optional`). The final state of the last 64 finished or refused edits stays readable after the instance ended.
+`Progress.fraction()` is the authoritative fraction of the plan visited (use it for gameplay or server-side visuals).
+
+### 6. Diagnostics
+
+`/calamidade terrain stats` prints queue depth (planning, writing, fronts, waiting for an overlap), chunks kept loaded,
+overlap waits, revalidations and cancels, then the last commit: planned/carved/written/visited entries; plan time on the
+worker, scanned cells and the section classification, waves and slices; server-thread guard time, commit time, ticks
+and worst tick, server MSPT; light checks queued, section packets and entries (and an estimate in KiB), border updates,
+chunks kept loaded, an estimate of prepared + undo memory; skipped (protected, guarded, unloaded); job clock vs game
+ticks. Inactive cost: nothing runs without jobs (the tick loop iterates empty lists).
+
+### 7. Measurements in game (dedicated server, `./gradlew testeJogo`, this container)
+
+Flat world, default config (`terrainBlocksPerTick` 16 384), no players, 4 shared vCPUs; absolute numbers depend on the
+machine, compare within a run.
+
+| Edit | Planned / written | Plan (worker) | Guard | Commit (server thread) | Worst tick | Packets |
+| --- | --- | --- | --- | --- | --- | --- |
+| crater r32 d12 shell 2, **progressive** radial over 100 ticks, run 1 / run 2 | 78 140 / 27 390 | 19.1 ms, 180 000 cells (144 of 216 sections empty) | 3.0 / 4.6 ms | 30.6 / 39.3 ms over 105 ticks | **6.8 / 18.2 ms** (job 1.97 / 10.51 ms) | 613 sections, ~114 KiB |
+| same crater, **classic**, run 1 / run 2 | 78 140 / 27 390 | 19.5 ms, 175 200 cells | 3.8 / 3.1 ms | 20.9 / 24.7 ms over 9 ticks | **10.5 / 13.2 ms** (job 4.16 / 6.60 ms) | 49 sections, ~107 KiB |
+| sphere r24 shell 2 (0.11 reference case), classic | 73 508 / 36 754 | — | 19.6 ms (one tick) | 75.1 ms over 9 ticks | 21.9 ms | — |
+| hero crater r34 d14 shell 2, progressive (lab) | 101 195 / 36 103 | 51.8 ms, 462 400 cells | 10.2 ms | 43.6 ms over 56 ticks | job 2.48 ms | — |
+| trench 96×3 forward (lab) | 5 155 / 3 393 | 8.6 ms (2 124 of 2 156 sections empty) | 0.6 ms | 9.2 ms over 62 ticks | job 1.11 ms | — |
+
+Reading:
+
+- **No worst-tick improvement is claimed.** A progressive front spreads the same writes over its duration (about
+  0.3 ms of commit per tick on average instead of ~2.5 ms), but the worst tick is dominated by single spikes: in run 1
+  the front's worst tick was 1.97 ms against 4.16 ms classic; in run 2 the front had one 10.5 ms tick against 6.6 ms
+  classic (cause not isolated: JIT, GC or the shared machine). Two runs are not enough to rank them; average MSPT was
+  3.9–4.3 ms in all four.
+- The certain price is **more total server time and more packets**: 30.6–39.3 vs 20.9–24.7 ms of commit time and 613
+  vs 49 section packets, because each section is entered once per wave it touches (688 slices). Use progression for
+  presentation, not as a performance switch; a classic commit stays the cheapest total.
+- The guard pass is still one server-thread pass over all entries (3–10 ms at ~100 000 entries); it was not moved off
+  thread because protection events must run on the server thread.
+- The 0.11 large-crater case (sphere r24) worst tick is 21.9 ms in this run (history: 24.6 to 88.2 ms depending on the
+  machine, see VALIDACAO.md); not a claim of improvement.
+
+### 8. Terrain Laboratory (VFX Sample 1.16.3)
+
+`/vfxsample terrain crater|trench|shockwave|meteor|excavate|hero|colossal|stress <n>`, then
+`pause|resume|cancel|progress|stop|undo|stats` (undo and stats forward to the operator commands).
+
+| Demo | What it shows | Measured planned blocks |
+| --- | --- | ---: |
+| `crater` | radial r14 crater, molten shell, gold front band, ring-by-ring cooling | 11 481 |
+| `trench` | a beam drags a 96-block trench; beam end, light and ring ride `Point.terrainFront` | 5 155 |
+| `shockwave` | wide shallow crater driven by a timeline track that also drives a light ring, ground ring and screen shockwave | 20 925 |
+| `meteor` | stand-in meteor, radial crater in 20 ticks, magma core as real blocks | 21 541 |
+| `excavate` | descent-order shaft 40 deep, drill beam and light ride the bottom | 4 057 |
+| `hero` | charge, lance sweeping a trench toward the target, impact crater r34 expanding with shockwave, impact frame, atmosphere | 2 644 + 101 195 |
+| `colossal` | explicit large workload, r64 crater over 10 s; **refused on the default config** (needs `terrainMaxVolume` ≥ 600 000) | 551 828 |
+| `stress <n>` | n r10 progressive craters 26 blocks apart | 3 488 each |
+
+Default sizes fit the default `terrainMaxVolume` (150 000). No crater size limit was added; the existing per-edit
+volume config decides.
+
+### 9. Validation
+
+| Command | Result (this container) |
+| --- | --- |
+| `./gradlew build` (includes `checkApiCompat`, `checkApiDocs`, `checkShaders`, `checkModVersion`, `checkBudget` with `AdvancedTerrainCheck`) | green |
+| `./gradlew testTerrain` | fast = reference on 232 cases; large sparse shape planned where the reference refuses; schedule determinism and wave order; progression math and validation; measurements above |
+| `./gradlew testeJogo -PtesteMods=<folder with vfx-sample-1.16.3.jar>` | **106/106 in two runs**: the 0.11–0.16.5 terrain, event, sky and boss scenarios, plus 0.16.6: partial mid-front state, radial order, progressive = classic final carve (797 blocks), pause stops the job clock and writes, tickets held (4) and all released, resume finishes, cancel halts with changed = written and exact undo, halt on instance end, overlap queue + revalidation, protected block kept by a front, cost comparison, and every Terrain Lab demo commits and finishes (colossal refused for volume) |
+| `./gradlew -p examples/vfx-sample build` | green |
+
+Not repeated: the Beam, Sky, Material and Impact suites (unchanged code paths); the client terrain pass was compiled by
+`checkShaders` but not captured on a GPU in this phase.
+
+### 10. Limitations
+
+- **Physical GPU and artistic approval** of the front visuals (band, delayed cooling, front lights) are pending the
+  maintainer's manual test; there was no client capture in this phase.
+- **Visual front vs written blocks**: the client front is the scheduled front corrected by state changes; between
+  corrections (up to 10 ticks of lag, at most one correction per second) the glow can lead or trail the real blocks by a
+  block or two. Block changes themselves always come from the server.
+- **Radial orders and `Point.terrainFront`**: a radial front is a sphere; the point sits at the front radius straight
+  ahead (instance forward). Use axis orders when a single point must be on the cut.
+- **Delayed cooling assumes a linear front** for the per-pixel age (exact for `over(n)` with `LINEAR`, approximate for
+  eased curves and tracks).
+- **Progressive commits cost more total server time and section packets** than classic ones (section 7).
+- **The guard pass** (protection events) is still one server-thread pass before the commit.
+- **Chunk tickets** cover only chunks that were loaded when the job started; a front that reaches unloaded chunks skips
+  them (as 0.16.5 did).
+- **Overlapping edits are serialized**, not merged; a queued edit waits for the whole earlier commit.
+- **Lighting** stays the vanilla per-block `checkBlock` (repository rule); light cost is measured, not reduced.
+- **Column-based planning** not implemented (section 2).
+- **Deferred from 0.16.5 (Beam)**: image-textured beams and selective bloom on beams remain refinements for later.
+
+<a id="cap22"></a>
+
+## 22. Céu fantástico, eventos globais e céu por dimensão
 
 Até a 0.11, o céu de um efeito era o gradiente da Atmosphere: cor, névoa, estrelas. Um buraco negro, um portal ou um eclipse exigiam um shader próprio de tela inteira, que gastava uma vaga do orçamento de addons, só valia para quem estava no alcance da instância e não sabia esconder o sol do jogo. A 0.12 traz três peças:
 
@@ -4846,9 +5095,9 @@ Sem o passo 3, `vanillaSun(false)` e `vanillaMoon(false)` funcionam em qualquer 
 - No Nether, o teto esconde o céu: um eclipse global aparece acima dele e, debaixo, só o escurecimento.
 - Coberto por `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck` no `checkBudget`, 34 casos no `testar_glsl.cjs`, a prévia (`node scripts/previa_passes.cjs ceu`) e os testes em jogo `testeJogo` (eventos e perfis no servidor dedicado, com reinício) e `testeCeu` (cliente). Roteiro manual: TESTE-REAL.md, parte 10.
 
-<a id="cap22"></a>
+<a id="cap23"></a>
 
-## 22. Chefes: Boss API, BossBar e Rig Anchors
+## 23. Chefes: Boss API, BossBar e Rig Anchors
 
 > **0.15 (experimental):** instâncias sustentadas com fonte `EffectSource.boss` pertencem ao controlador e são soltas quando ele acaba, mesmo sem handle; diagnóstico com `/calamidade fx list`. Veja [LUZ-0.15.md, Ciclo de vida](LUZ-0.15.md#ciclo-de-vida-fonte-âncora-e-dono-015).
 
@@ -5233,9 +5482,9 @@ providers (`api.v1.client`, nunca carregadas no servidor dedicado). Servidor e c
 | Chefe que troca de dimensão (portal, `tp` entre dimensões) | revisão estática (NeoForge 21.1.267): o estado vai com a entidade (`restoreFrom` copia o attachment); a cópia antiga sai com `CHANGED_DIMENSION`; ao entrar a nova, o controlador antigo é encerrado (sustain, evento de fase e sequência soltos, barra removida para quem via) e um novo é retomado na nova dimensão, só para jogadores dela. Sequência em andamento termina na chegada. Handle antigo deixa de valer. **Sem teste automatizado** (roteiro manual: TESTE-REAL.md, caso 109) |
 | Jogador que troca de dimensão ou renasce | a barra é revista a cada 10 ticks: no outro mundo ela pode continuar visível (e receber atualização de progresso) por até 0,5 s antes de sumir; ao renascer perto, pode faltar por até 0,5 s. Limitação conhecida, não bloqueante |
 
-<a id="cap23"></a>
+<a id="cap24"></a>
 
-## 23. Arquitetura do motor
+## 24. Arquitetura do motor
 
 ```mermaid
 flowchart TD
@@ -5335,9 +5584,9 @@ O Atlas interpola coordenadas locais na abertura e usa a mesma função de posi�
 
 PerfOverlay (tecla F7) mostra o renderizador OpenGL, FPS, mediana e percentil 95 dos últimos 240 quadros, perfil de qualidade, sequências residentes, efeitos e volumes desenhados, vértices emitidos e passes de pós-processamento. Os renderizadores escrevem os contadores durante o quadro e o painel publica os valores no início do quadro seguinte, então ele sempre mostra o último quadro completo. `/calamidade_client record <segundos>` grava os mesmos dados por quadro em `calamidade_bench/frames-*.csv` na pasta do jogo. No servidor, `/calamidade bench <n> [efeito]` cria uma carga reproduzível e `/calamidade status` informa as instâncias ativas. O roteiro de uso está em [TESTE-REAL.md](TESTE-REAL.md).
 
-<a id="cap24"></a>
+<a id="cap25"></a>
 
-## 24. Criar habilidades dentro do motor
+## 25. Criar habilidades dentro do motor
 
 Para publicar uma habilidade em um JAR separado, use o [tutorial de criação de addons 0.4](ADDONS-0.4.md).
 
@@ -5416,9 +5665,9 @@ Para consumidores da 0.3.x, comece pelo [guia da API pública](API-0.3.md) e pel
 
 Ao documentar uma nova camada, inclua o registro completo, o evento que a inicia, as unidades e os limites dos parâmetros, o comportamento para observadores e um comando para reproduzir o resultado. Para eventos luminosos, descreva também o resultado com a redução de clarões ligada. Faça o exemplo compilar contra o JAR que será distribuído.
 
-<a id="cap25"></a>
+<a id="cap26"></a>
 
-## 25. Testes em GPU real e multiplayer
+## 26. Testes em GPU real e multiplayer
 
 Até a 0.4.0, toda a validação gráfica usou Mesa llvmpipe (renderização por software) com servidor integrado. Este roteiro cobre o que faltava: desempenho em placa de vídeo física e sincronização entre dois clientes. Ele usa as ferramentas da 0.5.0 e leva cerca de 40 minutos.
 
@@ -5827,9 +6076,33 @@ Native trails (Combat VFX phase 1). Full chapter and the reasoning behind each s
 6. Record per run: p50/p95 frame time, F7 trail CPU ms, segments, draw calls, simplified/rejected, and whether any
    trail flickered, popped or changed reach between profiles (expected: LOW simpler, never empty; no oscillation).
 
-<a id="cap26"></a>
+<a id="cap27"></a>
 
-## 26. Validação, medições e limites
+## 27. Validação, medições e limites
+
+### 0.16.6 Advanced Terrain (English)
+
+Session of 2026-12-03, Calamidade Cloud container (Java 21, Gradle 9.2.1 cache, RimuLib 1.3.0, glslang, 4 shared
+vCPUs). Base `9005d25` (0.16.5). Everything below was **executed in this session**. Details and tables:
+[TERRAIN-0.16.6.md](TERRAIN-0.16.6.md#9-validation).
+
+* **Gradle**: `./gradlew build dist` and `./gradlew -p examples/vfx-sample build` green (`checkBudget` with
+  `AdvancedTerrainCheck`, `checkFrustum`, `checkShaders` with the new terrain pass, `checkApiDocs` after `apiDocs`,
+  `checkApiCompat`, `checkModVersion`: engine 0.16.6, sample 1.16.3).
+* **Pure** (`./gradlew testTerrain`): fast planner equal to the dense reference entry for entry on 232 cases (2 964
+  sections classified, 3 862 scanned); a large sparse shape the reference refuses is planned; schedule deterministic and
+  ordered by wave; progression math and validation. Planner timings: crater r6 0.4 vs 0.3 ms, sphere r24 5.6 vs
+  7.2 ms, crater r48 rough 56.5 vs 91.5 ms, rotated trench 8.9 vs 75.7 ms, crater r64 103.7 vs 203.6 ms (fast vs
+  reference, worker thread).
+* **Dedicated server** (`./gradlew testeJogo -PtesteMods=<folder with vfx-sample-1.16.3.jar>`): **106/106, two runs**. New:
+  mid-front partial state (373 of 797 carved, 6/14 waves), radial order, progressive final carve = classic (797
+  blocks), pause freezes clock and writes, 4 chunks kept loaded then all released, resume finishes, cancel at 108
+  written with exactly 108 changed blocks and an exact undo, halt on instance end, overlap queue with revalidation,
+  bedrock kept by a front, crater r32 progressive vs classic worst tick 6.8 vs 10.5 ms in one run and 18.2 vs 13.2 ms
+  in the next (no ranking claimed; commit 30.6–39.3 vs 20.9–24.7 ms total, 613 vs 49 section packets), every Terrain Lab demo commits and finishes, `colossal` (551 828 planned) refused for
+  volume on the default config. Large-crater 0.11 case: worst tick 21.9 ms (limit 50).
+* **Not run in this phase**: client captures of the front (physical GPU and llvmpipe), two-client sync, protection
+  mods; unchanged Beam, Sky, Material and Impact suites.
 
 ### 0.16.5 Advanced Beam & Trail (English)
 
@@ -7754,20 +8027,21 @@ As outras quatro habilidades foram acionadas pelas teclas padrão U, I, V e Y. F
 
 O cliente usou Mesa llvmpipe com OpenGL 4.5. O teste cobriu um jogador em servidor integrado. Continuam pendentes multiplayer com dois clientes e medições de desempenho em GPU física.
 
-<a id="cap27"></a>
+<a id="cap28"></a>
 
-## 27. Histórico e evolução prevista
+## 28. Histórico e evolução prevista
 
 ### Current experimental priority
 
-**0.16.5 Advanced Beam & Trail / VFX Sample 1.16.2.** Shooting Star-oriented direction (Hyperion, Quasar, SA Series,
-Solar Flare): expressive capability through additive native APIs, coherent composition and opt-in costs, without
-imposing a style. 0.16.5 extends `Beam` with paths (`BeamPath`: segmented, spline and bowed paths through dynamic
-`Point`s and rig sockets, helix, oscillation, jitter, width taper), secondary strands and branches, endpoint flares and
-caps, retraction (extend, travel, retract), lights that follow curved paths in a few pieces (`Light.Builder.pieces`),
-and trail strands, cross-sections and distance caps. Advanced beams stay in the single analytic `beams` pass as
-bounded polylines; classic beams keep their exact 0.16.4 rendering (pixel-identical in the WebGL preview). See
-[BEAM-0.16.5.md](BEAM-0.16.5.md). Physical-GPU and artistic validation are pending the maintainer's manual test.
+**0.16.6 Advanced Terrain / VFX Sample 1.16.3.** Shooting Star-oriented terrain at scale (Quasar, Hyperion, Luna,
+Halley, Solar Flare): a section-classified planner fast path (empty sections skipped, full sections without SDF
+evaluation, exact equivalence with the dense planner), progressive jobs (`TerrainProgression`: radial, inward,
+forward/backward travelling fronts, descent/ascent, any axis; duration and easing or a timeline track; FINISH or HALT),
+a job clock with backpressure, pause/resume/cancel through `TerrainJobs`, bounded chunk tickets, an overlap queue with
+revalidation, per-commit diagnostics (`/calamidade terrain stats`), and a client front (per-pixel progression mask,
+leading glow band, delayed cooling, front lights, `Point.terrainFront`) synchronized by the new `terrain_progress_v1`
+channel (state changes only). See [TERRAIN-0.16.6.md](TERRAIN-0.16.6.md). Physical-GPU and artistic validation are
+pending the maintainer's manual test.
 
 **Completed in this line:**
 
@@ -7775,10 +8049,11 @@ bounded polylines; classic beams keep their exact 0.16.4 rendering (pixel-identi
 - **0.16.3 Impact & Distortion** — done and **manually approved by the maintainer** (performance satisfactory on an
   RTX 4060). See [IMPACT-0.16.3.md](IMPACT-0.16.3.md).
 - **0.16.4 Material & Emission** — implemented, awaiting manual approval. See [MATERIAL-0.16.4.md](MATERIAL-0.16.4.md).
-- **0.16.5 Advanced Beam & Trail** — implemented (this version), awaiting manual approval.
+- **0.16.5 Advanced Beam & Trail** — implemented, awaiting manual approval. Deferred refinements recorded for later:
+  **image-textured beams** and **selective bloom on beams** (see [BEAM-0.16.5.md](BEAM-0.16.5.md#8-limitations)).
+- **0.16.6 Advanced Terrain** — implemented (this version), awaiting manual approval.
 
-**Next, in Shooting Star-oriented order (not started):** Terrain optimization (Advanced Terrain), Decal API, Particle
-Engine, Sky Objects & Cinematics. Each reuses the shared infrastructure (trail lane batches and rows, materials,
+**Next, in Shooting Star-oriented order (not started):** Decal API, Particle Engine, Sky Objects & Cinematics. Each reuses the shared infrastructure (trail lane batches and rows, materials,
 primitives, beam paths, budgets with HERO priority) instead of parallel systems, with selective quality scaling and
 backwards compatibility. The longer-term rendering recommendations of the Shooting Star investigation are kept below in
 [Shooting Star capability objective](#shooting-star-capability-objective-future-rendering-work).
@@ -7788,7 +8063,7 @@ backwards compatibility. The longer-term rendering recommendations of the Shooti
 The objective stays: let addon developers reach Shooting Star Demo-class sophistication (Quasar, Hyperion, Solar Flare,
 SA Series) through coherent layering, animation, scale, lighting and composition, with native, budgeted, opt-in APIs
 and without imposing an artistic style. The recommendations below come from the original Shooting Star technical
-investigation and are **future work: none of them is implemented in 0.16.5**. They complement, and do not replace, the
+investigation and are **future work: none of them is implemented in 0.16.6**. They complement, and do not replace, the
 priorities above and the deferred items further down.
 
 #### Advanced celestial rendering
@@ -7943,6 +8218,11 @@ priorities above and the deferred items further down.
 
 The tools from 0.5.0 exist to close these items. The procedure is in TESTE-REAL.md.
 
+- **0.16.6 Advanced Terrain:** physical-GPU look and cost of the progressive front (band, delayed cooling, front
+  lights) and artistic approval of `/vfxsample terrain hero`; two clients watching a paused and resumed front on a
+  dedicated server; `stress 16` and `colossal` (with `terrainMaxVolume` raised) MSPT on the maintainer's machine; real
+  protection mods with progressive fronts.
+
 - **0.16.5 Advanced Beam & Trail:** physical-GPU cost of path rows (the per-pixel polyline loop behind the bounding
   sphere) at the HIGH and ULTRA caps and of `/vfxsample beam stress 16`; artistic approval of the laboratory and the
   HERO Convergence Lance; beams and trails with Iris/Oculus shaderpacks; two clients watching a caster-following whip.
@@ -8031,6 +8311,9 @@ template. Each phase reuses the previous ones' infrastructure instead of adding 
    strands, branches, endpoint flares and caps, retraction, lights along curved paths, trail strands, cross-sections
    and caps ([BEAM-0.16.5.md](BEAM-0.16.5.md)). Textured beams use the 0.16.4 materials; a texture sampler on beams
    stays deferred (see the chapter's limitations).
+   **0.16.6 Advanced Terrain** (not a numbered phase, implemented, experimental, awaiting manual approval): section-
+   classified planner fast path, progressive terrain jobs synchronized with visuals, chunk tickets, overlap queue,
+   diagnostics ([TERRAIN-0.16.6.md](TERRAIN-0.16.6.md)).
 
 Shared infrastructure identified in phase 1 (dynamic geometry batches, texture runs, `Trail.Curve`, coverage-first
 budgets with hysteresis, end-of-instance classification, F7 pages) is extracted only when the next phase needs it.

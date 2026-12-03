@@ -4137,7 +4137,7 @@ Life of one edit.
 
 | Member | Description |
 |---|---|
-| `UNKNOWN` | Unknown edit or instance (ended long ago, or never existed). |
+| `UNKNOWN` | Unknown edit or instance (never existed, or ended and no longer among the last 64 finished edits). |
 | `WAITING` | Waiting for its plan marker. |
 | `PLANNING` | Planning on a worker thread. |
 | `READY` | Planned and checked, waiting for its commit marker. |

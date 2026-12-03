@@ -28,7 +28,7 @@ import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
  * <p>Commands: {@code /vfxsample terrain crater|trench|shockwave|meteor|excavate|hero|colossal|stress <n>}, then
  * {@code pause|resume|cancel|progress|stop|undo|stats}. Effects land 24 blocks ahead of the player (48 for the hero,
  * 90 for the colossal crater, 6 for the trench, which runs away from the player), oriented to the player's view. Default sizes fit the default server config
- * ({@code terrainMaxVolume} 150000); {@code colossal} needs {@code terrainMaxVolume} of at least 400000 and is refused
+ * ({@code terrainMaxVolume} 150000); {@code colossal} needs {@code terrainMaxVolume} of at least 600000 and is refused
  * otherwise (that refusal is the expected behaviour on a default server).
  */
 public final class TerrainLab {
@@ -67,7 +67,7 @@ public final class TerrainLab {
 
     /**
      * A crater that opens from the center outward over 1.5 s (eased): molten floor and walls, a hot band leading the
-     * front, each ring cooling from the moment it was carved. Radius 14, depth 7: about 6 000 planned blocks.
+     * front, each ring cooling from the moment it was carved. Radius 14, depth 7: about 11 500 planned blocks (measured).
      */
     private static void crater() {
         Effects.register(id("crater"), impact(300, 24, EMBER, 10, .5f));
@@ -83,7 +83,7 @@ public final class TerrainLab {
 
     /**
      * A beam drags a trench 96 blocks forward: the cut advances with the beam (the beam end rides
-     * {@code Point.terrainFront}), vitrified walls glow cyan behind it. About 4 000 planned blocks.
+     * {@code Point.terrainFront}), vitrified walls glow cyan behind it. About 5 200 planned blocks (measured).
      */
     private static void trench() {
         Effects.register(id("trench"), definition(240, 60, CYAN));
@@ -177,7 +177,7 @@ public final class TerrainLab {
     /**
      * The hero sequence: a charging star above, a lance sweeps a trench toward the target (the trench follows the
      * lance), then the star falls and the main crater (radius 34) expands outward with a shockwave, an impact frame
-     * and cooling molten walls. Two progressive edits, about 55 000 planned blocks in total.
+     * and cooling molten walls. Two progressive edits, about 104 000 planned blocks in total (measured).
      */
     private static void hero() {
         int impactTick = 80;
@@ -225,7 +225,7 @@ public final class TerrainLab {
 
     /**
      * Explicit large workload: a crater of radius 64 (the largest single primitive) and depth 24 opening over 10
-     * seconds. Roughly 250 000 to 350 000 planned blocks: needs {@code terrainMaxVolume} raised to 400000 in the server
+     * seconds. About 552 000 planned blocks (measured): needs {@code terrainMaxVolume} raised to 600000 in the server
      * config; on a default server it is refused (nothing changes) and says so.
      */
     private static void colossal() {
@@ -239,7 +239,7 @@ public final class TerrainLab {
 
     // ------------------------------------------------------------------------------------------------ stress
 
-    /** One stress cell: a radius-10 progressive crater (about 2 500 blocks); {@code stress <n>} starts n of them 26 blocks apart. */
+    /** One stress cell: a radius-10 progressive crater (about 3 500 planned blocks); {@code stress <n>} starts n of them 26 blocks apart. */
     private static void stress() {
         Effects.register(id("stress"), definition(200, 16, EMBER));
         Effects.timeline(id("stress"), Timeline.builder(200).marker("impact", 4).build());

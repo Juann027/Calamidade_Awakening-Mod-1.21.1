@@ -1,5 +1,29 @@
 # Validação, medições e limites
 
+## 0.16.6 Advanced Terrain (English)
+
+Session of 2026-12-03, Calamidade Cloud container (Java 21, Gradle 9.2.1 cache, RimuLib 1.3.0, glslang, 4 shared
+vCPUs). Base `9005d25` (0.16.5). Everything below was **executed in this session**. Details and tables:
+[TERRAIN-0.16.6.md](TERRAIN-0.16.6.md#9-validation).
+
+* **Gradle**: `./gradlew build dist` and `./gradlew -p examples/vfx-sample build` green (`checkBudget` with
+  `AdvancedTerrainCheck`, `checkFrustum`, `checkShaders` with the new terrain pass, `checkApiDocs` after `apiDocs`,
+  `checkApiCompat`, `checkModVersion`: engine 0.16.6, sample 1.16.3).
+* **Pure** (`./gradlew testTerrain`): fast planner equal to the dense reference entry for entry on 232 cases (2 964
+  sections classified, 3 862 scanned); a large sparse shape the reference refuses is planned; schedule deterministic and
+  ordered by wave; progression math and validation. Planner timings: crater r6 0.4 vs 0.3 ms, sphere r24 5.6 vs
+  7.2 ms, crater r48 rough 56.5 vs 91.5 ms, rotated trench 8.9 vs 75.7 ms, crater r64 103.7 vs 203.6 ms (fast vs
+  reference, worker thread).
+* **Dedicated server** (`./gradlew testeJogo -PtesteMods=<folder with vfx-sample-1.16.3.jar>`): **106/106, two runs**. New:
+  mid-front partial state (373 of 797 carved, 6/14 waves), radial order, progressive final carve = classic (797
+  blocks), pause freezes clock and writes, 4 chunks kept loaded then all released, resume finishes, cancel at 108
+  written with exactly 108 changed blocks and an exact undo, halt on instance end, overlap queue with revalidation,
+  bedrock kept by a front, crater r32 progressive vs classic worst tick 6.8 vs 10.5 ms in one run and 18.2 vs 13.2 ms
+  in the next (no ranking claimed; commit 30.6–39.3 vs 20.9–24.7 ms total, 613 vs 49 section packets), every Terrain Lab demo commits and finishes, `colossal` (551 828 planned) refused for
+  volume on the default config. Large-crater 0.11 case: worst tick 21.9 ms (limit 50).
+* **Not run in this phase**: client captures of the front (physical GPU and llvmpipe), two-client sync, protection
+  mods; unchanged Beam, Sky, Material and Impact suites.
+
 ## 0.16.5 Advanced Beam & Trail (English)
 
 Session of 2026-12-02, Calamidade Cloud container (Java 21, Gradle 9.2.1 cache, RimuLib 1.3.0, glslang, Xvfb + Mesa

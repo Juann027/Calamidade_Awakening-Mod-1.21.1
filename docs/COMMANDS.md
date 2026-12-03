@@ -1,4 +1,8 @@
-# Command reference (0.16.5 Experimental, VFX Sample 1.16.2)
+# Command reference (0.16.6 Experimental, VFX Sample 1.16.3)
+
+## Advanced Terrain Laboratory (VFX Sample 1.16.3)
+
+/vfxsample terrain crater|trench|shockwave|meteor|excavate|hero|colossal; /vfxsample terrain stress <1..16>; /vfxsample terrain pause|resume|cancel|progress (the player's running lab edits, through `TerrainJobs`); /vfxsample terrain stop; /vfxsample terrain undo|stats (forward to `/calamidade terrain undo` and `stats`). `colossal` needs `terrainMaxVolume` ≥ 600000 and is refused on a default server. See [TERRAIN-0.16.6.md](TERRAIN-0.16.6.md#8-terrain-laboratory-vfx-sample-1163).
 
 ## Advanced Beam & Trail Laboratory (VFX Sample 1.16.2)
 
@@ -37,6 +41,7 @@ existing scripts and tests do not break. New documentation, examples and scripts
 | `/calamidade boss detach <entity>` | Removes the boss controller from an entity. |
 | `/calamidade terrain list` | Lists terrain edits that can still be undone. |
 | `/calamidade terrain undo [last \| <id>]` | Undoes the last terrain edit, or edit `id`. |
+| `/calamidade terrain stats` | (0.16.6) Terrain queues (planning, writing, fronts, overlap waits), chunks kept loaded, revalidations, cancels and the measured costs of the last commit: plan time and section classification, guard, commit and worst tick, MSPT, light checks, section packets, border updates, memory estimate. |
 
 ## Engine: `/calamidade_client` (client)
 
@@ -172,7 +177,7 @@ English task names are canonical; the Portuguese names stay operational.
 
 | English | Legacy | Notes |
 |---|---|---|
-| `testGame` | `testeJogo` | Dedicated server, Terrain API; two server runs. |
+| `testGame` | `testeJogo` | Dedicated server, Terrain API; two server runs. Since 0.16.6 also progressive terrain (order, pause, tickets, cancel + undo, halt, overlap queue, protection, cost); with `-PtesteMods=<folder with vfx-sample-1.16.3.jar>` it also runs every Terrain Lab demo. |
 | `testClient` | `testeCliente` | Needs a screen (`xvfb-run -a`). |
 | `testMeasure` | `testeMedicao` | Cost measure on the client. |
 | `testAtlas` | `testeAtlas` | Atlas panel. |
@@ -186,6 +191,7 @@ English task names are canonical; the Portuguese names stay operational.
 | `testEmission` | — | (0.16.1) Pure Emission checks; also inside `checkBudget`. |
 | `testCelestial` | — | (0.16.1) Celestial overrides in game (`xvfb-run -a`): hide, replace, phases, sunrise/sunset, rain, orbits, emission, transitions, eclipse, backdrop, blindness, missing texture, precedence, world event, reload, Nether, profile and engine-owned sky, relog. Run `testGame` and build the vfx-sample first. |
 | `testImpactShaders` | — | (0.16.3) Impact & Distortion shader probes in a hidden OpenGL context (`xvfb-run -a` without a display): fallback copy, compositor intervals, history, depth occlusion, overlapping palettes and distortions. |
+| `testTerrain` | — | (0.16.6) Advanced Terrain pure checks: fast planner = dense reference (232 cases), large sparse shapes, schedule determinism and wave order, progression math and validation, planner measurements. Also in `checkBudget`. |
 | `testBeams` | — | (0.16.5) Advanced Beam & Trail pure tests: API compatibility of the additions, path mathematics and dynamic control points, curvature and adaptive tessellation, strands and branches, admission under shared pressure (HERO first), the GLSL packing mirror, trail strands, cross-sections and caps, CPU cost. Also in `checkBudget`. |
 | `testBeamsGame` | — | (0.16.5) One client launch under `xvfb-run -a`: idle beams pass, every Advanced Beam & Trail Laboratory demo with captures, the HERO to its natural end, HERO admission under stress on HIGH/BALANCED/LOW, cancellation, idle lane afterwards. Report in `run/test-beams/`. Requires `testGame` and the vfx-sample built. |
 | `testMaterials` | — | (0.16.4) Material & Emission pure tests: oscillator tracks, EnergyMaterial and its GLSL mirror, emission rows, primitives and their geometry, light surface response. Also in `checkBudget`. |

@@ -672,7 +672,11 @@ public final class TerrainWorks {
      */
     public static long[] progress(long order, int index) {
         Run run = find(order, index);
-        if (run == null) return FINISHED.get(finishedKey(order, index));
+        // A finished or refused edit reports the state recorded when it ended (its clock and lag stop there).
+        if (run == null || run.state == State.DONE || run.state == State.REFUSED) {
+            long[] kept = FINISHED.get(finishedKey(order, index));
+            if (kept != null || run == null) return kept;
+        }
         return progressOf(run);
     }
 
@@ -691,7 +695,7 @@ public final class TerrainWorks {
         if (job == null) return new long[] {state, planned, 0, 0, 0, run.plan == null ? 0 : Math.max(1, run.plan.waves()), 0, 0};
         int waves = Math.max(1, job.plan.waves());
         int released = job.progression == null ? (job.section >= job.plan.sections().size() ? 1 : 0)
-            : job.finishNow ? waves : job.released;
+            : job.finishNow || (run.state == State.DONE && !job.halted) ? waves : job.released;
         int lag = job.progression == null ? 0 : (int) Math.max(0, job.level.getGameTime() - run.commitTick - job.clock);
         return new long[] {state, planned, job.visited, job.writer.written(), released, waves, job.clock, lag};
     }

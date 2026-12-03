@@ -1,3 +1,32 @@
+# 0.16.6 - Advanced Terrain (experimental)
+
+Engine **0.16.6**, VFX Sample **1.16.3**, on top of `9005d25` (0.16.5). **Network: new channel `terrain_progress_v1`**
+(job clock corrections of progressive terrain edits, sent only on state changes); run the same engine version on the
+server and every client (a 0.16.5 client draws the front on the uncorrected schedule). Public API: additive only
+(`checkApiCompat` green; `Point.Source.TERRAIN_FRONT` appended last). Chapter: [docs/TERRAIN-0.16.6.md](docs/TERRAIN-0.16.6.md).
+
+- **Planner fast path**: sections classified EMPTY / FULL / PARTIAL from conservative bounds; only partial sections are
+  scanned; entry-for-entry equal to the dense planner (`TerrainPlanner.planReference`, 232 cases). `MAX_CELLS` limits
+  scanned cells, so large sparse shapes are planned. Measured: rotated trench 8.9 vs 75.7 ms, crater r64 103.7 vs
+  203.6 ms (worker thread).
+- **`TerrainProgression`** + `TerrainEdit.Builder.progressive`: radial, inward, forward/backward, descent/ascent and
+  axis fronts; duration and easing or a timeline track; delay; FINISH or HALT when the instance ends; visual front
+  band. Plans are scheduled in whole-block waves on the worker (`TerrainSchedule`), committed by a job clock with
+  backpressure, the world border rechecked at each write.
+- **`TerrainJobs`**: progress (state, planned, visited, written, waves, clock, lag), pause, resume, cancel (before the
+  commit: nothing changes; during it: halts, the written part is recorded for undo exactly).
+- **Server**: bounded chunk tickets on already-loaded chunks (`terrainChunkTickets`, default 256), overlap queue with
+  protection revalidation, `/calamidade terrain stats` (plan, guard, commit, worst tick, MSPT, light checks, packets,
+  tickets, memory estimate, queue depth).
+- **Client**: per-pixel front mask, leading glow band and delayed cooling in the terrain pass, front lights,
+  `Point.terrainFront(edit, up)`; `TerrainPalette.molten()` and `vitrified()`.
+- **VFX Sample 1.16.3**: Terrain Laboratory, `/vfxsample terrain crater|trench|shockwave|meteor|excavate|hero|colossal|
+  stress <n>|pause|resume|cancel|progress|stop|undo|stats`.
+- **Tests**: `testTerrain` (`AdvancedTerrainCheck`, also in `checkBudget`); `testeJogo` gains progressive terrain
+  scenarios and runs the Terrain Lab when the vfx-sample is in `-PtesteMods` (106/106).
+- **Roadmap**: Advanced Terrain done; next Decal API, Particle Engine, Sky Objects & Cinematics; Shooting Star
+  recommendations kept; image-textured beams and selective bloom on beams recorded as deferred refinements.
+
 # 0.16.5 - Advanced Beam & Trail (experimental)
 
 Engine **0.16.5**, VFX Sample **1.16.2**, on top of `8adc6f6` (0.16.4). **No network channel added or changed** (run the

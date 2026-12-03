@@ -1,6 +1,6 @@
 ---
 name: calamidade-efeitos
-description: Creates or changes visual effects of Calamidade_Awakening (a VFX engine for Minecraft 1.21.1, NeoForge, RimuLib) and its addons — definition, HERO priority, Timeline, Atmosphere (sky, fog, exposure), Beam, Light (light on the world, cookies, spotlights, projectors), Trails and ribbons (0.16: projectile, sword and weapon trails, swept arcs, procedural ribbons), Emission (0.16.1: neon, plasma, glow, halo, bloom, luminous gradients on trails, beams and lights; 0.16.4: rim, heat, texture detail), EnergyMaterial (0.16.4: procedural plasma, electric filaments, coronas, cells, runes, streaks), Advanced beams (0.16.5: curved, spline and segmented beam paths, helix strands, branching lightning, whips, flares, caps, retraction, lights along curves, ribbon strands and cross-sections), Primitive (0.16.4: billboards, flares, discs, rings, planes, energy columns), Terrain API (craters, trenches, burnt edge, a meteor that becomes a block, a falling structure), Sky API, bosses, post-processing passes with GLSL shaders, world meshes, camera, server gameplay cues and tests with F7 and bench. Use it when asked for an effect, ability, attack, shader, beam, trail, ribbon, slash, sword trail, ring, bubble, impact frame, sky, fog, crater or terrain destruction for Calamidade, or for an addon that uses the dev.calamidade_awakening.api.v1 API.
+description: Creates or changes visual effects of Calamidade_Awakening (a VFX engine for Minecraft 1.21.1, NeoForge, RimuLib) and its addons — definition, HERO priority, Timeline, Atmosphere (sky, fog, exposure), Beam, Light (light on the world, cookies, spotlights, projectors), Trails and ribbons (0.16: projectile, sword and weapon trails, swept arcs, procedural ribbons), Emission (0.16.1: neon, plasma, glow, halo, bloom, luminous gradients on trails, beams and lights; 0.16.4: rim, heat, texture detail), EnergyMaterial (0.16.4: procedural plasma, electric filaments, coronas, cells, runes, streaks), Advanced beams (0.16.5: curved, spline and segmented beam paths, helix strands, branching lightning, whips, flares, caps, retraction, lights along curves, ribbon strands and cross-sections), Primitive (0.16.4: billboards, flares, discs, rings, planes, energy columns), Terrain API (craters, trenches, burnt edge, a meteor that becomes a block, a falling structure; 0.16.6: large craters and progressive fronts that open outward, travel along a trench or descend, synchronized with beams and lights), Sky API, bosses, post-processing passes with GLSL shaders, world meshes, camera, server gameplay cues and tests with F7 and bench. Use it when asked for an effect, ability, attack, shader, beam, trail, ribbon, slash, sword trail, ring, bubble, impact frame, sky, fog, crater or terrain destruction for Calamidade, or for an addon that uses the dev.calamidade_awakening.api.v1 API.
 ---
 
 # Creating effects in Calamidade_Awakening
@@ -138,6 +138,26 @@ Start from the skeleton: `python3 scripts/novo_efeito.py <namespace> <name> --pr
 - World (0.11.1): light, heightmaps, POI, counters and saving as with `setBlock`; the outer shell gets shape and neighbour updates and a fluid tick at the end (no cascade); block entity data reaches the client. FULL chunks only; nothing is loaded.
 - Chapter: `docs/TERRENO-0.11.md`. Recipes: 18 (lightning and trench), 19 (meteor), 20 (simple crater), 21 (falling tower).
 
+### 3e-bis. Advanced Terrain: large and progressive edits (optional, 0.16.6, experimental)
+
+- Big shapes need no special path: the planner skips empty sections and evaluates full ones without SDF (exactly the
+  same blocks). Keep sizes within `terrainMaxVolume` (150 000 by default); a larger workload is the server owner's
+  choice (config), never a hard-coded limit in the addon.
+- **Fronts**: `.progressive(TerrainProgression.radial().over(40, Timeline.Easing.EASE_OUT).front(3, 0xffffb060, 1.4f).build())`.
+  Orders: `radial()`, `inward()`, `forward()`/`backward()` (a trench cut travelling along the instance forward axis),
+  `descent()`/`ascent()`, `axis(right, up, forward)`. `.track("name")` drives the front with a timeline track (use the
+  same track, scaled to the front radius `extent + shell + 1`, for a `Light.ring`, `Primitive.ring` or a `SHOCKWAVE`
+  distortion: one clock). `.interrupt(HALT)` stops when the instance ends (default FINISH writes the rest).
+- **Visuals on the front**: `Point.terrainFront(editIndex, up)` follows the authoritative front (beam end, light,
+  primitive). The terrain pass draws the band ahead and delayed cooling behind; `TerrainPalette.molten()` and
+  `vitrified()` give melted or glassed walls that stay.
+- **Server control**: `TerrainJobs.progress/pause/resume/cancel(handle, editIndex)`; `Progress.fraction()` is the
+  authoritative fraction for gameplay. Cancel during a commit keeps what was written (undoable).
+- **Cost**: a front spreads writes over its duration but costs more total server time and section packets than a
+  classic commit, and did not reliably lower the worst tick in measurements; use it for presentation. Check `/calamidade terrain stats` (plan vs server-thread cost, MSPT).
+- Reference: `docs/TERRAIN-0.16.6.md`; lab `/vfxsample terrain crater|trench|shockwave|meteor|excavate|hero`
+  (`examples/vfx-sample/.../terrain/TerrainLab.java`).
+
 ### 3f. Sky, global events and per-dimension sky (optional, 0.12.0)
 
 - **Sky layers:** `Effects.sky(id, Sky.blackHole()|portal()|eclipse()|rift()|body()|aurora()|bolts()...build())` after `register` and `timeline` (up to 6). Anchor: `direction(azimuth, elevation)` (0 = south, 90 = west), `toward(x, y, z)`, `centerOffset(x, y, z)` (instance frame: with `Placement` and the player's yaw, it appears in front of them) or `onSun()`/`onMoon()`. Tracks: `SIZE`, `PROGRESS` (opening, coverage, phase, activity), `LENS`, `DARKEN`, `AZIMUTH`/`ELEVATION` (degrees added), `ROTATION`, `SPIN`, `TILT`, `INTENSITY`, `WEIGHT`.
@@ -221,6 +241,7 @@ Since 0.12.0: sky layers 2/4/6/8 per frame (LOW/BALANCED/HIGH/ULTRA) in their ow
 - Ignoring the empty `Optional` of a `start` (per-source limit, reserve, cooldown): it is not an error, it is a refusal.
 - Starting effects or damage from animation keyframes on the client: the effect starts on the server.
 - Terrain without a marker on the impact frame (the block swap becomes visible) or a definition radius smaller than the stand-in's fall (the stand-in disappears when the center leaves the screen).
-- Expecting the Terrain API to load chunks: chunks with nobody nearby are skipped (`/forceload` in tests).
+- Expecting the Terrain API to load chunks: chunks with nobody nearby are skipped (`/forceload` in tests). Since 0.16.6 a running job keeps the chunks it writes loaded (only those already loaded when it started).
+- Repeated vanilla explosions or per-tick `setBlock` loops for a big crater or a moving trench: use one `TerrainEdit` with `.progressive(...)`.
 - Treating "destruction" as excavate + `burn` + `fill` (+ structure) by default, copying the meteor; using a structure or fill for debris, fire or dust that only needs to appear; replacing blocks on every pulse of a repeated attack; raising `terrainBlocksPerTick`/`terrainMaxVolume` as the first answer to a stall.
 - New user-facing text hardcoded in Java instead of an `en_us.json` key, or Portuguese command names in new docs (use the English canonical names of `docs/COMMANDS.md`).

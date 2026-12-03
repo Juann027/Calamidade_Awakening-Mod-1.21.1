@@ -977,6 +977,61 @@ final class Roteiro implements Runnable {
         overlapQueue();
         frontProtection();
         frontCost();
+        terrainLab();
+    }
+
+    /**
+     * The vfx-sample Terrain Laboratory, when its JAR is in mods/ ({@code -PtesteMods=<folder>}): every demo starts on
+     * its own spot, plans, commits and finishes; the colossal demo is refused for its volume on the default config.
+     */
+    private void terrainLab() throws Exception {
+        boolean present = net.neoforged.fml.ModList.get().isLoaded("vfxsample");
+        if (!present) {
+            escrever("SKIP terrain lab: vfx-sample not in mods/ (-PtesteMods)", true);
+            return;
+        }
+        String[] demos = {"crater", "trench", "shockwave", "meteor", "excavate", "hero", "stress"};
+        int x = 7000;
+        for (String demo : demos) {
+            ResourceLocation id = ResourceLocation.fromNamespaceAndPath("vfxsample", "terrain_" + demo);
+            int cx = x;
+            x += 300;
+            carregar(cx, 0, 80);
+            var handle = startHandle(id, cx, 0);
+            aguardar(() -> TerrainWorks.busy(), 200);
+            aguardar(() -> {
+                for (int i = 0; i < 4; i++) {
+                    var p = dev.calamidade_awakening.api.v1.TerrainJobs.progress(handle, i).orElse(null);
+                    if (p != null && p.state() != dev.calamidade_awakening.api.v1.TerrainJobs.State.DONE) return false;
+                }
+                return !TerrainWorks.busy();
+            }, 700);
+            List<String> lines = new ArrayList<>();
+            boolean ok = true;
+            for (int i = 0; i < 4; i++) {
+                var p = progressOf2(handle, i);
+                if (p == null) continue;
+                lines.add(p.toString());
+                ok &= p.state() == dev.calamidade_awakening.api.v1.TerrainJobs.State.DONE && p.written() > 0;
+            }
+            List<String> stats = no(TerrainWorks::stats);
+            check("terrain lab: " + demo + " commits progressively and finishes", ok && !lines.isEmpty(),
+                String.join("; ", lines) + " | " + (stats.size() > 1 ? stats.get(1) + " | " + stats.get(2) + " | " + stats.get(3) : ""));
+        }
+        int refused = contador(REFUSED + TerrainWorks.Reason.VOLUME.ordinal());
+        int cx = x;
+        carregar(cx, 0, 16);
+        var colossal = startHandle(ResourceLocation.fromNamespaceAndPath("vfxsample", "terrain_colossal"), cx, 0);
+        aguardar(() -> dev.calamidade_awakening.api.v1.TerrainJobs.progress(colossal, 0)
+            .map(p -> p.state() == dev.calamidade_awakening.api.v1.TerrainJobs.State.REFUSED).orElse(false), 300);
+        var p = progressOf2(colossal, 0);
+        check("terrain lab: colossal refused for its volume on the default config (planned " + (p == null ? "?" : p.planned()) + ")",
+            p != null && p.state() == dev.calamidade_awakening.api.v1.TerrainJobs.State.REFUSED
+                && contador(REFUSED + TerrainWorks.Reason.VOLUME.ordinal()) > refused, String.valueOf(p));
+    }
+
+    private dev.calamidade_awakening.api.v1.TerrainJobs.Progress progressOf2(Effects.Handle handle, int index) throws Exception {
+        return no(() -> dev.calamidade_awakening.api.v1.TerrainJobs.progress(handle, index).orElse(null));
     }
 
     private static BoundingBox craterBox(int cx, int cz) { return new BoundingBox(cx - 13, -9, cz - 13, cx + 13, 6, cz + 13); }
