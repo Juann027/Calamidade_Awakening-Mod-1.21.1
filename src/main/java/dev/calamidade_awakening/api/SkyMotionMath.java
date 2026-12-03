@@ -170,6 +170,12 @@ public final class SkyMotionMath {
         boolean broken;
         /** Frame children attach to: this frame, turned, at the attachment point (shared by all children). */
         public double[] anchor;
+        /**
+         * 0.17.0: sockets of a sky model, or null: a bone or locator name to its direction {azimuth, elevation} (degrees)
+         * in this node's own frame, or null when it has no such socket. Children anchored with
+         * {@link SkyAnchor#socket(String, String)} attach there instead of at {@link #anchor} (there when the socket is unknown).
+         */
+        public java.util.function.Function<String, double[]> sockets;
 
         public Node(long group, String id, SkyMotion motion, boolean celestial, double turn, double anchorAzimuth,
                     double anchorElevation, double ageTicks, float ownVisibility) {
@@ -238,6 +244,11 @@ public final class SkyMotionMath {
                 Node p = find(n, anchor.id(), byId);
                 if (p != null) visit(p, byId, dayTime, timeOfDay, sun, moon);
                 parentAnchor = p == null || p.frame == null ? null : p.anchor;
+                if (parentAnchor != null && anchor.bone() != null) {
+                    // A socket not resolved yet (model loading) or missing attaches to the model's center.
+                    double[] at = socket(p, anchor.bone());
+                    if (at != null) parentAnchor = at;
+                }
                 parentVisibility = p == null ? 0 : p.ownVisibility * p.visibility;
                 n.parent = parentAnchor == null ? null : p;
             } else {
@@ -265,6 +276,14 @@ public final class SkyMotionMath {
             n.anchor = at(withTurn, n.anchorAzimuth, n.anchorElevation);
         }
         n.state = 2;
+    }
+
+    /** 0.17.0: the frame at a parent's socket (its own frame, turned, at the socket's direction), or null when missing. */
+    private static double[] socket(Node p, String bone) {
+        double[] local = p.sockets == null ? null : p.sockets.apply(bone);
+        if (local == null) return null;
+        double[] withTurn = p.turn == 0 ? p.frame : multiply(p.frame, SkyObjectsMath.frame(Double.NaN, false, p.turn));
+        return at(withTurn, local[0], local[1]);
     }
 
     /** Parent by id: the same group first, then the first in list order; never the child itself. */

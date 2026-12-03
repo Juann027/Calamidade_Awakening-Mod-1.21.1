@@ -19,6 +19,7 @@ import dev.calamidade_awakening.api.v1.SkyBlend;
 import dev.calamidade_awakening.api.v1.SkyDarkening;
 import dev.calamidade_awakening.api.v1.SkyImage;
 import dev.calamidade_awakening.api.v1.SkyImpostor;
+import dev.calamidade_awakening.api.v1.SkyModel;
 import dev.calamidade_awakening.api.v1.StarField;
 import dev.calamidade_awakening.config.ClientConfig;
 import net.minecraft.client.Camera;
@@ -114,6 +115,21 @@ final class SkyObjectsFrame {
         }
     }
 
+    /**
+     * 0.17.0: adds the sky models of one instance or profile state as candidates, sampled at {@code now} and one tick later
+     * ({@code ahead}, for {@code PATH} facing), with the sampler kept for their animation tracks.
+     */
+    static void models(List<SkyObjectsMath.Candidate<Source>> out, List<SkyModel> models,
+                       dev.calamidade_awakening.api.v1.Timeline.Sampler now, dev.calamidade_awakening.api.v1.Timeline.Sampler ahead,
+                       boolean hero, float weight, long order, int rank, double seconds) {
+        for (SkyModel model : models) {
+            var state = model.sample(now, 1f);
+            var sampled = new SkyModels.Sampled(state, model.sample(ahead, 1f), now);
+            out.add(new SkyObjectsMath.Candidate<>(new Source(model, state.brightness(), 0, 0, seconds, sampled, null, order),
+                hero, weight, state.opacity(), order, rank, model.order()));
+        }
+    }
+
     /** One object drawn this frame: the source, its opacity, how many stars (fields) and its turn in degrees. */
     record Drawn(Source source, float opacity, int stars, double rotation, double[] frame) {
         /** 0.16.1 shape: no motion frame (the object's own FIXED or CELESTIAL frame). */
@@ -143,6 +159,8 @@ final class SkyObjectsFrame {
     private RenderTarget coverage, frontLayer;
     private SkyTextures textures;
     private SkySprites sprites;
+    /** 0.17.0: Blockbench models drawn among the objects. */
+    private SkyModels models;
     /** 0.16.2: celestial replacements with a surface or an order are drawn here, among the objects. */
     private CelestialFrame celestial;
     private BackdropFrame backdrop;
@@ -175,9 +193,11 @@ final class SkyObjectsFrame {
     void textures(SkyTextures value) {
         textures = value;
         sprites = new SkySprites(value);
+        models = new SkyModels(value);
     }
 
     void spriteShader(ShaderInstance shader) { if (sprites != null) sprites.shader(shader); }
+    void modelShader(ShaderInstance shader) { if (models != null) models.shader(shader); }
     void starShader(ShaderInstance shader) { starShader = shader; }
     void nebulaShader(ShaderInstance shader) { nebulaShader = shader; }
 
@@ -217,16 +237,20 @@ final class SkyObjectsFrame {
         var caps = SkyObjectsMath.caps(ClientHooks.coordinator().limits());
         var spriteCaps = SkySpriteMath.caps(ClientHooks.coordinator().limits());
         List<SkyObjectsMath.Candidate<Source>> fields = new ArrayList<>(), nebulae = new ArrayList<>(), images = new ArrayList<>(),
-            impostors = new ArrayList<>();
+            impostors = new ArrayList<>(), shapes = new ArrayList<>();
         for (var c : all) {
             Object o = c.value().object();
             if (o instanceof CelestialFrame.Slot) continue;
-            (o instanceof StarField ? fields : o instanceof Nebula ? nebulae : o instanceof SkyImage ? images : impostors).add(c);
+            (o instanceof StarField ? fields : o instanceof Nebula ? nebulae : o instanceof SkyImage ? images
+                : o instanceof SkyModel ? shapes : impostors).add(c);
         }
         fields = SkyObjectsMath.select(fields, caps.fields());
         nebulae = SkyObjectsMath.select(nebulae, caps.nebulae());
         images = SkyObjectsMath.select(images, spriteCaps.images());
         impostors = SkyObjectsMath.select(impostors, spriteCaps.impostors());
+        // 0.17.0: models compete again in SkyModels.plan (priority, apparent size, geometry budgets); fallbacks are cheap.
+        shapes = SkyObjectsMath.select(shapes, dev.calamidade_awakening.api.ModelMath.caps(ClientHooks.coordinator().limits())
+            .instances() * 2 + 4);
         int[] counts = new int[fields.size()];
         for (int i = 0; i < counts.length; i++) counts[i] = ((StarField) fields.get(i).value().object()).count();
         int[] share = SkyObjectsMath.share(counts, caps.stars());
@@ -236,6 +260,7 @@ final class SkyObjectsFrame {
         chosen.addAll(nebulae);
         chosen.addAll(images);
         chosen.addAll(impostors);
+        chosen.addAll(shapes);
         chosen.addAll(bodies);
         boolean motion = ClientConfig.motionEffects();
         List<Drawn> out = new ArrayList<>(chosen.size());
@@ -282,6 +307,12 @@ final class SkyObjectsFrame {
             Object o = s.object();
             if (o instanceof CelestialFrame.Slot) continue;
             var node = node(c, o, motion);
+            if (o instanceof SkyModel model && models != null && s.state() instanceof SkyModels.Sampled sampled) {
+                // 0.17.0: children anchored to a socket of this model (its last pose; one frame behind while animated).
+                double seconds = s.seconds(), worldSeconds = (mc.level.getGameTime() + partial) / 20.0;
+                double clock = model.clock() == SkyImage.Clock.WORLD ? worldSeconds : seconds;
+                node.sockets = bone -> models.localSocket(model, sampled, s.key(), bone, motion, clock);
+            }
             nodes.put(c, node);
             list.add(node);
         }
@@ -316,6 +347,7 @@ final class SkyObjectsFrame {
             case SkyImpostor i -> i.motion();
             case StarField f -> f.motion();
             case Nebula n -> n.motion();
+            case SkyModel m -> m.motion();
             default -> null;
         };
     }
@@ -346,6 +378,10 @@ final class SkyObjectsFrame {
                 id = n.id(); celestial = n.celestial();
                 turn = s.rotation() + (motion ? s.spin() * s.seconds() : 0);
                 if (n.shape() == Nebula.Shape.CLOUD) { az = n.azimuth(); el = n.elevation(); }
+            }
+            case SkyModel m -> {
+                id = m.id(); celestial = m.celestial();
+                if (s.state() instanceof SkyModels.Sampled st) { az = st.now().azimuth(); el = st.now().elevation(); }
             }
             default -> { id = null; celestial = false; }
         }
@@ -380,6 +416,7 @@ final class SkyObjectsFrame {
     void draw(RenderLevelStageEvent event) {
         drawnImages = drawnImpostors = 0;
         List<Drawn> list = drawn();
+        if (list.isEmpty() && models != null) models.plan(list, null);   // no stale model counters
         if (list.isEmpty() || starShader == null || nebulaShader == null) return;
         Minecraft mc = Minecraft.getInstance();
         Camera view = mc.gameRenderer.getMainCamera();
@@ -390,11 +427,15 @@ final class SkyObjectsFrame {
         FrameValues values = values(mc, camera, partial);
         // 0.14.0 (phase 4): images and impostors of the frame, built once for the three targets below.
         RenderTarget main = mc.getMainRenderTarget();
-        boolean anySprites = sprites != null && sprites.prepare(list, new SkySprites.Context(values.timeOfDay(),
+        var spriteContext = new SkySprites.Context(values.timeOfDay(),
             (mc.level.getGameTime() + partial) / 20.0, mc.options.hideLightningFlash().get(), ClientConfig.screenEffects(),
             SkySpriteMath.caps(ClientHooks.coordinator().limits()), modelView, projection, main.width, main.height,
             ClientConfig.motionEffects(), dev.calamidade_awakening.api.CelestialSolidMath.caps(ClientHooks.coordinator().limits()),
-            mc.level.getMoonPhase()));
+            mc.level.getMoonPhase());
+        // 0.17.0: models are placed, admitted and posed first; those shown as their fallback become sprites below.
+        if (models != null) list = models.plan(list, new SkyModels.Context(spriteContext,
+            dev.calamidade_awakening.api.ModelMath.caps(ClientHooks.coordinator().limits())));
+        boolean anySprites = sprites != null && sprites.prepare(list, spriteContext);
         if (anySprites) {
             drawnImages = sprites.images();
             drawnImpostors = sprites.impostors();
@@ -443,6 +484,7 @@ final class SkyObjectsFrame {
     private void drawAll(List<Drawn> list, Matrix4f modelView, Matrix4f projection, FrameValues values, boolean toCoverage,
                          boolean skipFront) {
         List<Drawn> run = new ArrayList<>();
+        boolean depth = false;
         for (Drawn d : list) {
             Object o = d.source().object();
             if (o instanceof SkyImage || o instanceof SkyImpostor) {
@@ -450,6 +492,13 @@ final class SkyObjectsFrame {
                 continue;
             }
             flushSprites(run, modelView, projection, values, toCoverage, skipFront);
+            if (o instanceof SkyModel) {
+                // 0.17.0: the main depth buffer holds no world depth yet; it is cleared around the models (SkyModels).
+                if (models == null || !models.drawn(d)) continue;
+                if (!toCoverage && !depth) { SkyModels.clearDepth(); depth = true; }
+                draws += models.draw(d, modelView, projection, sh -> frameUniforms(sh, values), toCoverage);
+                continue;
+            }
             if (o instanceof CelestialFrame.Slot slot) {
                 // 0.16.2: a solid celestial replacement, in order: it hides the stars and objects drawn before it.
                 if (celestial != null) celestial.drawSlot(slot, modelView, projection, toCoverage,
@@ -460,6 +509,7 @@ final class SkyObjectsFrame {
             drawOne(d, modelView, projection, values, toCoverage);
         }
         flushSprites(run, modelView, projection, values, toCoverage, skipFront);
+        if (depth) SkyModels.clearDepth();
     }
 
     private void flushSprites(List<Drawn> run, Matrix4f modelView, Matrix4f projection, FrameValues values, boolean toCoverage,
@@ -713,6 +763,7 @@ final class SkyObjectsFrame {
             textures.sweep();
         }
         if (sprites != null) sprites.sweep();
+        if (models != null) models.pump();
         if (frame % 300 != 0 || meshes.isEmpty()) return;
         meshes.entrySet().removeIf(e -> {
             if (frame - e.getValue().lastUsed < KEEP_FRAMES) return false;
@@ -735,9 +786,21 @@ final class SkyObjectsFrame {
         frontLayer = null;
         frontFrame = -1;
         if (sprites != null) sprites.clear();
+        if (models != null) models.clear();
         computed = false;
         drawn = List.of();
     }
+
+    /** 0.17.0: counters of the models of the last frame ({@link SkyModels#counters}), or zeros. */
+    int[] modelCounters() { return models == null ? new int[13] : models.counters(); }
+    /** 0.17.0: GPU bytes of the resident model meshes and meshes uploaded since start. */
+    long[] modelMemory() { return models == null ? new long[2] : new long[] {models.meshBytes(), models.uploadsTotal()}; }
+    /** 0.17.0: last model problem, empty when none. */
+    String modelProblem() { return models == null ? "" : models.lastProblem(); }
+    /** 0.17.0: status of a model asset by geometry resource (tests), or null. */
+    SkyModels.Status modelStatus(String geometry) { return models == null ? null : models.status(geometry); }
+    /** 0.17.0: camera-relative direction of a socket of the model with that id drawn this frame, or null. */
+    double[] modelSocket(String id, String bone) { return models == null ? null : models.socketDirection(id, bone); }
 
     /** Images and impostors drawn in the last frame (0.14.0, phase 4). */
     int[] spritesDrawn() { return new int[] {drawnImages, drawnImpostors}; }

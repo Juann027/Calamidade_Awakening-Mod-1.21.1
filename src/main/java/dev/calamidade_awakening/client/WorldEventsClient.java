@@ -179,6 +179,9 @@ final class WorldEventsClient {
             if (!kind.images().isEmpty() || !kind.impostors().isEmpty())
                 SkyObjectsFrame.sprites(out, kind.images(), kind.impostors(), sampler, kind.clock().at(local + 1), kind.hero(), weight,
                     -e.sync().key(), rank, age / 20.0);
+            if (!kind.models().isEmpty())
+                SkyObjectsFrame.models(out, kind.models(), sampler, kind.clock().at(local + 1), kind.hero(), weight,
+                    -e.sync().key(), rank, age / 20.0);
         }
         return out;
     }

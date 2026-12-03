@@ -89,6 +89,7 @@ public final class ClientHooks {
         SKY.celestial(CELESTIAL);
         BACKDROP.celestial(CELESTIAL);
         SKY_OBJECTS.celestial(CELESTIAL, BACKDROP);
+        StageScene.skySockets = SKY_OBJECTS::modelSocket;
     }
 
     /** Game time of the client level (0, without one). */
@@ -299,6 +300,11 @@ public final class ClientHooks {
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "sky_sprite"), SkySprites.FORMAT),
                 SKY_OBJECTS::spriteShader);
+            // 0.17.0: Blockbench sky models (static meshes, bone matrices in a data texture).
+            SKY_OBJECTS.modelShader(null);
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "sky_model"), SkyModels.FORMAT),
+                SKY_OBJECTS::modelShader);
         }
     }
 
@@ -569,7 +575,25 @@ public final class ClientHooks {
             dev.calamidade_awakening.api.SkySpriteMath.caps(COORDINATOR.limits()).vramBytes(), (int) cache.uploads()[0],
             cache.pending(), cache.failures(), cache.refusals(), SKY_OBJECTS.spritesFrozen(), cache.lastProblem());
         PerfOverlay.solids(SKY_OBJECTS.solidCounts(), CELESTIAL.solidsDrawn(), SKY_OBJECTS.solidLoad());
+        PerfOverlay.models(SKY_OBJECTS.modelCounters(), SKY_OBJECTS.modelMemory()[0], SKY_OBJECTS.modelProblem());
     }
+
+    /**
+     * 0.17.0 (tests): sky models of the last frame: {full, reduced, fallback, hidden, culled, pending, demoted, quads,
+     * bones posed, draws, meshes resident, failed, uploads this frame}.
+     */
+    public static int[] skyModels() { return SKY_OBJECTS.modelCounters(); }
+    /** 0.17.0 (tests): GPU bytes of the resident model meshes and meshes uploaded since start. */
+    public static long[] skyModelMemory() { return SKY_OBJECTS.modelMemory(); }
+    /** 0.17.0 (tests): status name of a model asset by geometry resource (PENDING, READY, FAILED), or null when unknown. */
+    public static String skyModelStatus(String geometry) {
+        var s = SKY_OBJECTS.modelStatus(geometry);
+        return s == null ? null : s.name();
+    }
+    /** 0.17.0 (tests): last model problem, empty when none. */
+    public static String skyModelProblem() { return SKY_OBJECTS.modelProblem(); }
+    /** 0.17.0 (tests): camera-relative unit direction of a socket of the sky model with that id, or null. */
+    public static double[] skyModelSocket(String id, String bone) { return SKY_OBJECTS.modelSocket(id, bone); }
 
     /**
      * 0.16.9 (tests): analytical celestial bodies of the last frame: {images, level 0, 1, 2, 3, demoted, complexity,

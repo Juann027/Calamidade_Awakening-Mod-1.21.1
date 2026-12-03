@@ -214,6 +214,8 @@ public final class StageScene {
     }
 
     static FrontResolver fronts;
+    /** 0.17.0: camera-relative unit direction of a sky model socket (model id, bone) of the last drawn frame, or null. */
+    static java.util.function.BiFunction<String, String, double[]> skySockets;
 
     /** Forgets the aim rays of the previous frame. */
     void newFrame() { aims.clear(); }
@@ -229,6 +231,13 @@ public final class StageScene {
         if (source == dev.calamidade_awakening.api.v1.Point.Source.WORLD) return new Vec3(point.x(), point.y(), point.z());
         if (source == dev.calamidade_awakening.api.v1.Point.Source.TERRAIN_FRONT)
             return fronts == null ? null : fronts.resolve(event, center, basis, point.terrainEdit(), point.y(), partial);
+        if (source == dev.calamidade_awakening.api.v1.Point.Source.SKY_SOCKET) {
+            // 0.17.0: a direction in the sky (no world position): the point is placed at the requested camera distance.
+            double[] dir = skySockets == null ? null : skySockets.apply(point.skyModel(), point.skyBone());
+            if (dir == null) return null;
+            Vec3 eye = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            return eye.add(dir[0] * point.reach(), dir[1] * point.reach(), dir[2] * point.reach());
+        }
         net.minecraft.world.entity.Entity entity = source.caster() ? caster(event) : anchor(event);
         if (entity == null) return null;
         // 0.13.0: rig anchors (visual pose: capture, carried capture, provider, static, eyes).
@@ -562,6 +571,10 @@ public final class StageScene {
             // 0.14.0 (phase 4): images and impostors, on the instance clock.
             if (!kind.images().isEmpty() || !kind.impostors().isEmpty())
                 SkyObjectsFrame.sprites(out, kind.images(), kind.impostors(), sampler, kind.clock().at(local + 1), kind.hero(), weight,
+                    effect.order(), dev.calamidade_awakening.api.SkyObjectsMath.RANK_EFFECT, age / 20.0);
+            // 0.17.0: Blockbench models, on the instance clock.
+            if (!kind.models().isEmpty())
+                SkyObjectsFrame.models(out, kind.models(), sampler, kind.clock().at(local + 1), kind.hero(), weight,
                     effect.order(), dev.calamidade_awakening.api.SkyObjectsMath.RANK_EFFECT, age / 20.0);
         }
         return out;

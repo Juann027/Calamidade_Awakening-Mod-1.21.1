@@ -134,6 +134,9 @@ final class SkyProfilesClient {
             // 0.14.0 (phase 4): images and impostors are constant in a profile; flipbooks run on the world clock.
             SkyObjectsFrame.sprites(out, entry.getKey().images(), entry.getKey().impostors(), sampler, sampler, false, weight,
                 Long.MIN_VALUE + index, dev.calamidade_awakening.api.SkyObjectsMath.RANK_PROFILE, now / 20.0);
+            // 0.17.0: models of a profile are constant (no tracks); their animations run on the world clock.
+            SkyObjectsFrame.models(out, entry.getKey().models(), sampler, sampler, false, weight,
+                Long.MIN_VALUE + index, dev.calamidade_awakening.api.SkyObjectsMath.RANK_PROFILE, now / 20.0);
         }
         return out;
     }

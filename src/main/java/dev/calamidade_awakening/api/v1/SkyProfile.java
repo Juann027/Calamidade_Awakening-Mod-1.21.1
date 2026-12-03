@@ -48,8 +48,10 @@ public final class SkyProfile {
         private final List<SkyImage> images;
         private final List<SkyImpostor> impostors;
         private final List<Celestial> celestial;
+        private final List<SkyModel> models;
 
         private State(StateBuilder b) {
+            models = List.copyOf(b.models);
             celestial = List.copyOf(b.celestial);
             images = List.copyOf(b.images);
             impostors = List.copyOf(b.impostors);
@@ -92,6 +94,8 @@ public final class SkyProfile {
         public List<SkyImpostor> impostors() { return impostors; }
         /** Celestial overrides of this state (0.16.1; at most {@link Celestial#MAX_PER_EFFECT}). */
         public List<Celestial> celestial() { return celestial; }
+        /** Sky models of this state (0.17.0; at most {@link SkyModel#MAX_PER_EFFECT}). */
+        public List<SkyModel> models() { return models; }
     }
 
     /** Builder of a {@link State}. */
@@ -105,8 +109,24 @@ public final class SkyProfile {
         private final java.util.ArrayList<SkyImage> images = new java.util.ArrayList<>();
         private final java.util.ArrayList<SkyImpostor> impostors = new java.util.ArrayList<>();
         private final java.util.ArrayList<Celestial> celestial = new java.util.ArrayList<>();
+        private final java.util.ArrayList<SkyModel> models = new java.util.ArrayList<>();
 
         private StateBuilder() {}
+
+        /**
+         * Adds sky models (0.17.0; constant: no tracks nor phases; animations and spin run on the world clock), up to
+         * {@link SkyModel#MAX_PER_EFFECT} in total. States crossfade their models like their images.
+         */
+        public StateBuilder models(SkyModel... values) {
+            for (SkyModel model : values) {
+                if (Objects.requireNonNull(model).animated())
+                    throw new IllegalArgumentException("The models of a profile cannot read tracks or phases (no timeline)");
+                if (models.size() >= SkyModel.MAX_PER_EFFECT)
+                    throw new IllegalArgumentException("At most " + SkyModel.MAX_PER_EFFECT + " models per state");
+                models.add(model);
+            }
+            return this;
+        }
 
         /**
          * Adds overrides of the vanilla sun and moon (0.16.1; constant: no tracks nor phase; animated sheets and spin run

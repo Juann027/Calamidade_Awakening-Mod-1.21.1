@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.calamidade_awakening'
-version = '0.16.9'
+version = '0.17.0'
 base { archivesName = 'calamidade_awakening' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -393,6 +393,16 @@ tasks.register('testSolids', JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'dev.calamidade_awakening.SolidCheck'
+}
+
+// 0.17.0: Sky Objects & Blockbench Integration pure tests (geometry and animation parsing, UV, bones, sockets, sky
+// placement, LOD and budgets, socket anchors, API, wiring). Also part of checkBudget.
+tasks.register('testModels', JavaExec) {
+    group = 'verification'
+    description = 'Sky models: Blockbench parsing, poses, placement, LOD and budget tests (pure, no game launch).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.calamidade_awakening.ModelCheck'
 }
 
 // 0.16.4: WebGL preview data of primitives and materials (real PrimitiveMesher geometry and EmissionRows packing),

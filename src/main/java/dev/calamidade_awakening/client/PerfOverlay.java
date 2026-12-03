@@ -191,6 +191,16 @@ public final class PerfOverlay {
         solidCounts = counts; solidCelestial = celestial; solidLoad = load;
     }
     private static int[] solidCounts = new int[7];
+    /**
+     * 0.17.0: sky models of the frame ({@code SkyModels.counters}: full, reduced, fallback, hidden, culled, pending,
+     * demoted, quads, bones, draws, resident, failed, uploads), resident mesh memory and the last problem.
+     */
+    static void models(int[] counts, long meshBytes, String problem) {
+        modelCounts = counts; modelBytes = meshBytes; modelProblem = problem;
+    }
+    private static int[] modelCounts = new int[13];
+    private static long modelBytes;
+    private static String modelProblem = "";
     private static int solidCelestial;
     private static float[] solidLoad = new float[2];
     /**
@@ -508,6 +518,17 @@ public final class PerfOverlay {
                 "Celestial bodies: %s analytic (+%s sun/moon) · LOD %s/%s/%s/%s · demoted %s · coverage %s%% · cost %s · complexity %s",
                 solidCounts[0], solidCelestial, solidCounts[1], solidCounts[2], solidCounts[3], solidCounts[4], solidCounts[5],
                 format(solidLoad[0] * 100), format(solidLoad[1]), solidCounts[6]));
+        int[] m = modelCounts;
+        if (m[0] + m[1] + m[2] + m[3] + m[4] + m[5] + m[10] + m[11] > 0) {
+            lines.add(Component.translatableWithFallback(PREFIX + "models",
+                "Sky models: %s full · %s reduced · %s fallback · %s hidden · %s culled · %s pending · demoted %s",
+                m[0], m[1], m[2], m[3], m[4], m[5], m[6]));
+            lines.add(Component.translatableWithFallback(PREFIX + "modelcost",
+                "Model cost: %s quads · %s bones posed · %s draws · %s meshes (%s KiB) · uploads %s · invalid %s",
+                m[7], m[8], m[9], m[10], modelBytes >> 10, m[12], m[11]));
+            if (!modelProblem.isEmpty())
+                lines.add(Component.literal(modelProblem.length() > 110 ? modelProblem.substring(0, 110) + "…" : modelProblem));
+        }
         lines.add(Component.translatableWithFallback(PREFIX + "world", "Global events: %s", worldEvents));
         section(lines, 4);
         trailLines(lines);

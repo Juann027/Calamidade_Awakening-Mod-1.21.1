@@ -74,10 +74,15 @@ public final class Point {
          * (0.16.6) Front of a progressive terrain edit of the same instance ({@link #terrainFront}), resolved on the
          * client from the authoritative job clock.
          */
-        TERRAIN_FRONT;
+        TERRAIN_FRONT,
+        /**
+         * (0.17.0) A bone or locator of a {@link SkyModel} seen in the sky, turned into a world point at an explicit
+         * distance from the camera ({@link #skySocket}); resolved on the client only, visual only.
+         */
+        SKY_SOCKET;
 
         /** True when the point needs an entity (anchor or caster) loaded on the client. */
-        public boolean entity() { return this != CENTER && this != WORLD && this != TERRAIN_FRONT; }
+        public boolean entity() { return this != CENTER && this != WORLD && this != TERRAIN_FRONT && this != SKY_SOCKET; }
         /** True for the caster's points. */
         public boolean caster() { return this == CASTER || this == CASTER_EYE || this == CASTER_AIM; }
         /** True for the look-ray points ({@code *_AIM}). */
@@ -150,6 +155,31 @@ public final class Point {
         if (!Double.isFinite(up) || Math.abs(up) > MAX_OFFSET) throw new IllegalArgumentException("Point offset must be finite and within " + MAX_OFFSET + " blocks");
         return new Point(Source.TERRAIN_FRONT, 0, up, 0, edit);
     }
+
+    /**
+     * (0.17.0) A socket of a sky model: the bone or locator {@code bone} of the {@link SkyModel} with id {@code model},
+     * as the player sees it in the sky this frame, placed {@code distance} blocks from the camera along that sky
+     * direction (1..{@value #MAX_REACH}). A sky model is at infinity, so this is the explicit conversion from sky space
+     * to world space: the point moves with the camera like the sky does and is meant for visuals (a beam, particles or
+     * a trail leaving a station's cannon toward the world). It is unresolved (the beam or light is not drawn) while the
+     * model is not drawn on this client; server code never sees it as a position.
+     *
+     * <pre>{@code
+     * Beam.builder(Point.skySocket("station", "cannon", 200), Point.center(0, 0, 0))   // a strike from the sky
+     * }</pre>
+     */
+    public static Point skySocket(String model, String bone, double distance) {
+        SkyAnchor.checkId(model);
+        if (bone == null || !bone.matches("[A-Za-z0-9_.\\-]{1,64}")) throw new IllegalArgumentException("Bad bone name: " + bone);
+        if (!(distance >= 1 && distance <= MAX_REACH)) throw new IllegalArgumentException("Sky socket distance must be within 1.." + MAX_REACH + " blocks");
+        return new Point(Source.SKY_SOCKET, 0, 0, 0, distance, model + "#" + bone);
+    }
+
+    /** (0.17.0) Model id of a {@link Source#SKY_SOCKET} point, or null. */
+    public String skyModel() { return source == Source.SKY_SOCKET ? socket.substring(0, socket.indexOf('#')) : null; }
+
+    /** (0.17.0) Bone or locator of a {@link Source#SKY_SOCKET} point, or null. */
+    public String skyBone() { return source == Source.SKY_SOCKET ? socket.substring(socket.indexOf('#') + 1) : null; }
 
     /** (0.16.6) Edit index of a {@link Source#TERRAIN_FRONT} point, -1 for other sources. */
     public int terrainEdit() { return source == Source.TERRAIN_FRONT ? (int) reach : -1; }
@@ -225,9 +255,9 @@ public final class Point {
     public double y() { return y; }
     /** Offset (or world coordinate for {@link Source#WORLD}) on z, blocks; 0 for aim points. */
     public double z() { return z; }
-    /** Aim distance in blocks for {@code *_AIM} points; 0 for the others. */
+    /** Aim distance in blocks for {@code *_AIM} points (and the camera distance of a {@code SKY_SOCKET}); 0 for the others. */
     public double reach() { return reach; }
-    /** (0.13.0) Rig anchor name of {@code ANCHOR_SOCKET*} points; null for the others. */
+    /** (0.13.0) Rig anchor name of {@code ANCHOR_SOCKET*} points ({@code model#bone} for {@code SKY_SOCKET}); null for the others. */
     public String socket() { return socket; }
 
     /** Same source, offsets, reach and anchor name. */

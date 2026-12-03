@@ -372,8 +372,29 @@ public final class VisualKind {
     public java.util.List<dev.calamidade_awakening.api.v1.SkyImage> images() { return images; }
     /** Registered sky impostors, possibly empty. */
     public java.util.List<dev.calamidade_awakening.api.v1.SkyImpostor> impostors() { return impostors; }
-    /** True when the kind has any sky object (stars, nebulae, images or impostors). */
-    public boolean hasSkyObjects() { return !stars.isEmpty() || !nebulae.isEmpty() || !images.isEmpty() || !impostors.isEmpty(); }
+    /** True when the kind has any sky object (stars, nebulae, images, impostors or, since 0.17.0, models). */
+    public boolean hasSkyObjects() {
+        return !stars.isEmpty() || !nebulae.isEmpty() || !images.isEmpty() || !impostors.isEmpty() || !models.isEmpty();
+    }
+
+    // 0.17.0: optional sky models (Blockbench geometry) of an external effect, drawn in AFTER_SKY among the objects.
+    private volatile java.util.List<dev.calamidade_awakening.api.v1.SkyModel> models = java.util.List.of();
+
+    /** Registered sky models, possibly empty (0.17.0). */
+    public java.util.List<dev.calamidade_awakening.api.v1.SkyModel> models() { return models; }
+
+    /** Binds 1..4 sky models once; tracks and phases they read must exist in the timeline registered before them. */
+    public static synchronized void setModels(net.minecraft.resources.ResourceLocation id,
+            java.util.List<dev.calamidade_awakening.api.v1.SkyModel> list) {
+        VisualKind kind = BY_NAME.get(id.toString());
+        if (kind == null || kind.externalKey == null)
+            throw new IllegalArgumentException("Register the external effect before its sky models: " + id);
+        if (!kind.models.isEmpty()) throw new IllegalArgumentException("Duplicate sky models: " + id);
+        if (list.isEmpty() || list.size() > dev.calamidade_awakening.api.v1.SkyModel.MAX_PER_EFFECT)
+            throw new IllegalArgumentException("Expected 1.." + dev.calamidade_awakening.api.v1.SkyModel.MAX_PER_EFFECT + " sky models");
+        for (var model : list) java.util.Objects.requireNonNull(model, "sky model").validate(kind.timeline);
+        kind.models = java.util.List.copyOf(list);
+    }
 
     /** Binds 1..8 images once; tracks and phases they read must exist in the timeline registered before them. */
     public static synchronized void setImages(net.minecraft.resources.ResourceLocation id,

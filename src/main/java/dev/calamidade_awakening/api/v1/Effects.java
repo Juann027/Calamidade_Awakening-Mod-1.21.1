@@ -576,6 +576,21 @@ public final class Effects {
     }
 
     /**
+     * Attaches 1..{@value SkyModel#MAX_PER_EFFECT} {@link SkyModel sky models} (Blockbench geometry shown as sky
+     * objects) to a registered external effect (0.17.0). Same rules as {@link #stars}: once per effect, during mod
+     * construction, after {@link #register} and, when a model reads tracks or phases, after {@link #timeline}. The
+     * geometry, animations and textures are read on the client (on a worker) the first time an instance shows them; a
+     * missing or invalid file is logged once and the model shows its fallback, if any.
+     *
+     * <pre>{@code
+     * Effects.models(ID, SkyModel.of(STATION).direction(40, 35).size(24).build());
+     * }</pre>
+     */
+    public static void models(ResourceLocation id, SkyModel... models) {
+        VisualKind.setModels(Objects.requireNonNull(id), List.of(Objects.requireNonNull(models)));
+    }
+
+    /**
      * Schedules a server callback at {@code tick} (0 .. duration-1) of every instance of a registered external effect.
      * Call during mod construction, after {@link #register} (and after {@link #timeline}, if any). Several cues per
      * effect and per tick are allowed and run in registration order. Exceptions are logged and do not stop the effect.

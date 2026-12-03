@@ -31,8 +31,11 @@ public final class SkyAnchor {
 
     private final Kind kind;
     private final String id;
+    private final String bone;
 
-    private SkyAnchor(Kind kind, String id) { this.kind = kind; this.id = id; }
+    private SkyAnchor(Kind kind, String id) { this(kind, id, null); }
+
+    private SkyAnchor(Kind kind, String id, String bone) { this.kind = kind; this.id = id; this.bone = bone; }
 
     /** The sun as the player sees it (vanilla or replacement, including a custom orbit or a fixed spot). */
     public static SkyAnchor sun() { return SUN; }
@@ -42,7 +45,7 @@ public final class SkyAnchor {
 
     /**
      * Another sky object by its id ({@code [a-z0-9_]}, up to 64): a {@link SkyImage}, {@link SkyImpostor},
-     * {@link StarField} or {@link Nebula} that called {@code id(...)}. Looked up first among the objects of the same
+     * {@link StarField}, {@link Nebula} or (0.17.0) {@link SkyModel} that called {@code id(...)}. Looked up first among the objects of the same
      * effect instance, global event or profile state, then among every active source.
      */
     public static SkyAnchor object(String id) {
@@ -50,6 +53,25 @@ public final class SkyAnchor {
         if (!NAME.matcher(id).matches()) throw new IllegalArgumentException("Invalid sky object id (expected [a-z0-9_], up to 64): " + id);
         return new SkyAnchor(Kind.OBJECT, id);
     }
+
+    /**
+     * (0.17.0) A bone or locator of a {@link SkyModel} by the model's id: followers and satellites attach to the
+     * socket's sky direction as the model animates (one frame behind its pose), instead of the model's center. A
+     * missing bone, or a parent that is not a model, attaches to the parent's center. Kind {@link Kind#OBJECT}.
+     *
+     * <pre>{@code
+     * SkyMotion.follow(SkyAnchor.socket("station", "beacon"))   // a glow image riding the station's beacon
+     * }</pre>
+     */
+    public static SkyAnchor socket(String id, String bone) {
+        SkyAnchor base = object(id);
+        Objects.requireNonNull(bone, "bone");
+        if (!bone.matches("[A-Za-z0-9_.\\-]{1,64}")) throw new IllegalArgumentException("Bad bone name: " + bone);
+        return new SkyAnchor(Kind.OBJECT, base.id, bone);
+    }
+
+    /** (0.17.0) Bone or locator of a {@link #socket socket} anchor, or null. */
+    public String bone() { return bone; }
 
     /** Kind of parent. */
     public Kind kind() { return kind; }
@@ -64,12 +86,14 @@ public final class SkyAnchor {
 
     /** Same kind and the same id. */
     @Override public boolean equals(Object o) {
-        return o instanceof SkyAnchor a && a.kind == kind && Objects.equals(a.id, id);
+        return o instanceof SkyAnchor a && a.kind == kind && Objects.equals(a.id, id) && Objects.equals(a.bone, bone);
     }
 
     /** Hash of the kind and the id. */
-    @Override public int hashCode() { return kind.hashCode() * 31 + Objects.hashCode(id); }
+    @Override public int hashCode() { return (kind.hashCode() * 31 + Objects.hashCode(id)) * 31 + Objects.hashCode(bone); }
 
     /** Readable form: {@code sun}, {@code moon} or the object id. */
-    @Override public String toString() { return kind == Kind.OBJECT ? id : kind.name().toLowerCase(java.util.Locale.ROOT); }
+    @Override public String toString() {
+        return kind == Kind.OBJECT ? (bone == null ? id : id + "#" + bone) : kind.name().toLowerCase(java.util.Locale.ROOT);
+    }
 }
