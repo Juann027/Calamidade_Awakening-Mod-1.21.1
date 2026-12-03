@@ -49,7 +49,11 @@ import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
  * <li>{@code models} (1.17.0, engine 0.17.0, {@link example.vfxsample.models.ModelLab}): Blockbench sky models
  * {@code satellite}, {@code station}, {@code planet}, {@code animated}, {@code creature}, {@code portal},
  * {@code lighting}, {@code lod}, {@code hero}; plus {@code /vfxsample models stress <n>}. {@code /vfxsample models ...}
- * is a shortcut of this category. Addons register more with {@link #add(Category, String, String, ResourceLocation...)}
+ * is a shortcut of this category.</li>
+ * <li>{@code space} (1.17.1, engine 0.17.1, {@link example.vfxsample.space.SpaceLab}): synthetic cinematic scenes
+ * {@code orbit}, {@code approach}, {@code station}, {@code creature}, {@code portal}, {@code battle}, {@code hero}; plus
+ * {@code /vfxsample space stress <n> [models|bodies|mixed]}. {@code /vfxsample space ...} is a shortcut of this category.
+ * Addons register more with {@link #add(Category, String, String, ResourceLocation...)}
  * and they get the same lifecycle, listing and F7 inspection.</li>
  * </ul>
  * Compatibility: the flat 1.15.x paths ({@code /vfxsample celestial hide_sun}, {@code ... phases}, {@code ... eclipse},
@@ -67,7 +71,9 @@ public final class CelestialLab {
         ANALYTIC("analytic solid bodies (Celestial.Solid): phases from geometry, planets, stars, rings"),
         ECLIPSE("eclipses: a Sky eclipse disk and an analytic occluding body"),
         EXAMPLES("the compiled examples of the celestial chapter"),
-        MODELS("Blockbench sky models (SkyModel): satellites, stations, planets, creatures, portals, lighting, LOD");
+        MODELS("Blockbench sky models (SkyModel): satellites, stations, planets, creatures, portals, lighting, LOD"),
+        /** 1.17.1 (engine 0.17.1): synthetic cinematic space ({@code /vfxsample space}). */
+        SPACE("synthetic cinematic space (CinematicScene): orbits, approaches, stations, creatures, portals, battles, HERO");
 
         /** One-line description printed by {@code list}. */
         public final String summary;
@@ -204,6 +210,8 @@ public final class CelestialLab {
         example.vfxsample.cosmos.CosmosLab.register();
         // 1.17.0 (engine 0.17.0): Blockbench sky models.
         example.vfxsample.models.ModelLab.register();
+        // 1.17.1 (engine 0.17.1): the Synthetic Space Laboratory.
+        example.vfxsample.space.SpaceLab.register();
         // Compatibility aliases: the flat 1.15.x paths and the 1.16.6 /vfxsample cosmos tree keep working.
         for (String legacy : new String[] {"vanilla", "hide_sun", "hide_moon", "hide_both", "replace_sun", "replace_moon", "big",
             "dramatic", "backdrop", "transition"}) alias(legacy, Category.OVERRIDES, legacy);
@@ -274,6 +282,24 @@ public final class CelestialLab {
                 return start(ctx.getSource(), "models stress " + chunks * 4, MODEL_STRESS.subList(0, chunks).toArray(ResourceLocation[]::new));
             })));
         return tree;
+    }
+
+    /**
+     * 1.17.1: {@code /vfxsample <literal> ...}, a shortcut of one category: its demos, {@code list}, {@code stop} and
+     * {@code reset} (callers add their own {@code stress}).
+     */
+    public static LiteralArgumentBuilder<CommandSourceStack> categoryAlias(String literal, Category category) {
+        Node root = new Node();
+        for (Demo d : CATALOG.getOrDefault(category, Map.of()).values()) root.child(d.name()).run = ctx -> start(ctx.getSource(), d);
+        root.child("list").run = ctx -> list(ctx.getSource(), category);
+        root.child("stop").run = ctx -> stopCommand(ctx.getSource(), true);
+        root.child("reset").run = ctx -> stopCommand(ctx.getSource(), false);
+        return root.build(Commands.literal(literal));
+    }
+
+    /** 1.17.1: starts effects together as one demo of the player (released together by {@code stop}). */
+    public static int startIds(CommandSourceStack source, String name, ResourceLocation... ids) throws CommandSyntaxException {
+        return start(source, name, ids);
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> stressCommand() {

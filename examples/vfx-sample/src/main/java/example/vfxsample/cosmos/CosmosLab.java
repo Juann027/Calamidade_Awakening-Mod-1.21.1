@@ -59,29 +59,29 @@ public final class CosmosLab {
 
     // ---------------------------------------------------------------- bodies
 
-    static Solid.Builder rockMoon() {
+    public static Solid.Builder rockMoon() {
         return Solid.sphere().surface(Solid.Surface.ROCK).colors(0xffbcb6aa, 0xff6c665e, 0xff8e887e).scale(4).terminator(.12f);
     }
 
-    static Solid.Builder earth(SkyAnchor light) {
+    public static Solid.Builder earth(SkyAnchor light) {
         return Solid.sphere().tilt(18).spin(1.5f).surface(Solid.Surface.TERRAIN)
             .colors(0xff1a3a7a, 0xff3f7a3a, 0xffb8a070, 0xfff0f0f0).sea(.55f).seed(7)
             .clouds(0xffffffff, .45f, 2.5f).glow(Solid.Glow.CITIES, 0xffffc070, 1.2f)
             .atmosphere(0xff6aa8ff, 0xffff8040, 1, .35f, .35f).light(light);
     }
 
-    static Solid.Builder giant(float tilt) {
+    public static Solid.Builder giant(float tilt) {
         return Solid.ellipsoid(.9f).tilt(tilt).spin(4).surface(Solid.Surface.BANDS)
             .colors(0xffe0c090, 0xffa06838, 0xfff0e0c0, 0xff804020).bands(9).storms(.7f).activity(.4f)
             .rings(1.35f, 2.3f, 0xffd8c8a0, 0xff806850, .85f);
     }
 
-    static Solid.Builder star() {
+    public static Solid.Builder star() {
         return Solid.sphere().selfLit().surface(Solid.Surface.STAR).colors(0xffffe0a0, 0xffff8020, 0xffffffff)
             .activity(.6f).flares(1).limb(.7f).pulse(.03f, 6);
     }
 
-    static Emission corona(int inner, int outer) {
+    public static Emission corona(int inner, int outer) {
         return Emission.builder().coreWidth(1).halo(inner, outer, .9f, 1.4f).body(1).build();
     }
 

@@ -101,6 +101,7 @@ final class CinematicFrame {
         float[] opacity;
         float openness = 1;
         double bpu;
+        int unattached;            // broken parent chains at the evaluated tick
     }
 
     /** A window drawn this frame. */
@@ -196,29 +197,36 @@ final class CinematicFrame {
         e.origin = new double[] {c.center().x + e.scene.originX(), c.center().y + e.scene.originY(), c.center().z + e.scene.originZ()};
         long order = c.event().order();
         e.nodes = nodes(e, e.tick, e.sampler, models, order);
-        // Camera first needs the objects; the objects' CAMERA facing then needs the camera: resolve, camera, facing.
+        fallbacks += e.unattached;
+        // Order: objects with their PATH / TARGET facing (a follow shot rides the turned object), then the camera, then
+        // the objects that face the camera.
+        facePaths(e, models, order);
         CinematicCamera cam = e.scene.camera();
         e.shot = cam == null ? null : cameraPose(e, e.tick, models, order);
         e.camera = e.scene.mode() == CinematicScene.Mode.DETACHED && e.shot != null ? e.shot.position()
             : CinematicMath.coupled(eye, e.origin, e.bpu);
-        boolean faces = false, path = false;
-        for (CinematicObject o : e.scene.objects()) {
-            if (o.facing() == CinematicObject.Facing.CAMERA) faces = true;
-            if (o.facing() == CinematicObject.Facing.PATH) path = true;
-        }
-        if (faces || path) {
-            if (path) {
-                var ahead = nodes(e, e.tick + 1, c.kind().clock().at(c.local() + 1), models, order);
-                for (int i = 0; i < e.nodes.length; i++) e.nodes[i].ahead = ahead[i].position.clone();
-            }
-            fallbacks += CinematicMath.resolve(e.nodes, sockets(e, models, order), e.camera);
-        }
+        boolean faces = false;
+        for (CinematicObject o : e.scene.objects()) if (o.facing() == CinematicObject.Facing.CAMERA) { faces = true; break; }
+        if (faces) CinematicMath.resolve(e.nodes, sockets(e, models, order), e.camera);
         CinematicWindow w = e.scene.window();
         if (w != null) e.openness = w.openness(e.sampler);
         return e;
     }
 
-    /** Object nodes at {@code tick}: local positions (position, path, orbit, tracks), orientation, spin; resolved. */
+    /** Resolves PATH facing (the position one tick ahead) of a scene's nodes; nothing when no object faces its path. */
+    private void facePaths(Eval e, SkyModels models, long order) {
+        boolean path = false;
+        for (CinematicObject o : e.scene.objects()) if (o.facing() == CinematicObject.Facing.PATH) { path = true; break; }
+        if (!path) return;
+        var ahead = nodes(e, e.tick + 1, e.cine.kind().clock().at(e.cine.local() + 1), models, order);
+        for (int i = 0; i < e.nodes.length; i++) e.nodes[i].ahead = ahead[i].position.clone();
+        CinematicMath.resolve(e.nodes, sockets(e, models, order), null);
+    }
+
+    /**
+     * Object nodes at {@code tick}: local positions (position, path, orbit, tracks), orientation, spin; resolved (TARGET
+     * facing included, PATH and CAMERA facing not). At the evaluated tick, {@code e.unattached} gets the broken chains.
+     */
     private CinematicMath.Node[] nodes(Eval e, double tick, Timeline.Sampler sampler, SkyModels models, long order) {
         List<CinematicObject> list = e.scene.objects();
         int n = list.size();
@@ -265,7 +273,8 @@ final class CinematicFrame {
             }
             nodes[i] = node;
         }
-        fallbacks += CinematicMath.resolve(nodes, sockets(e, models, order), null);
+        int broken = CinematicMath.resolve(nodes, sockets(e, models, order), null);
+        if (tick == e.tick) e.unattached = broken;
         return nodes;
     }
 
@@ -409,6 +418,7 @@ final class CinematicFrame {
         e.bpu = e.scene.blocksPerUnit();
         e.origin = new double[] {c.center().x + e.scene.originX(), c.center().y + e.scene.originY(), c.center().z + e.scene.originZ()};
         e.nodes = nodes(e, e.tick, e.sampler, modelsRef, order);
+        facePaths(e, modelsRef, order);
         CinematicMath.Pose p = cameraPose(e, e.tick, modelsRef, order);
         Vec3 position = e.scene.mode() == CinematicScene.Mode.ANCHORED
             ? new Vec3(e.origin[0] + p.position()[0] * e.bpu, e.origin[1] + p.position()[1] * e.bpu, e.origin[2] + p.position()[2] * e.bpu)

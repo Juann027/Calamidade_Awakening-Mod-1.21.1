@@ -24,7 +24,7 @@ public final class CalamidadeAwakening {
      * Build kind: "release" on a release candidate or a published release. A development build says what it is in the
      * log, in the mod list description and in F7, so nobody mistakes it for a published file.
      */
-    public static final String BUILD = "experimental (0.16.9 Advanced Celestial Rendering)";
+    public static final String BUILD = "experimental (0.17.1 Synthetic Space & Cinematics)";
 
     public CalamidadeAwakening(IEventBus bus, ModContainer container) {
         if (!"release".equals(BUILD))

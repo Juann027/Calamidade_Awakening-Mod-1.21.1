@@ -370,6 +370,14 @@ public final class CinematicCheck {
         int scan = frame.indexOf("List<StageScene.Cine> list = scene.cinematics(");
         int early = frame.indexOf("if (list.isEmpty()) {", scan);
         check(scan > 0 && early > scan && early - scan < 200, "an inactive frame returns right after the scan");
+        // A follow shot rides the turned object: PATH facing is resolved before the camera, in the frame and in the film.
+        int eval = frame.indexOf("Eval evaluate("), film = frame.indexOf("CameraPose film(");
+        check(eval > 0 && frame.indexOf("facePaths(e, models, order);", eval) > 0
+            && frame.indexOf("facePaths(e, models, order);", eval) < frame.indexOf("cameraPose(e, e.tick, models, order)", eval),
+            "PATH facing before the camera (frame)");
+        check(film > 0 && frame.indexOf("facePaths(e, modelsRef, order);", film) > 0
+            && frame.indexOf("facePaths(e, modelsRef, order);", film) < frame.indexOf("cameraPose(e, e.tick, modelsRef, order)", film),
+            "PATH facing before the camera (film)");
         String sky = read("src/main/java/dev/calamidade_awakening/client/SkyObjectsFrame.java");
         check(sky.contains("if (!cinematic.active() || plannedFrame != frame"), "late stages skipped without a scene");
         check(sky.contains("CinematicMath.visibleFirst("), "view-aware model admission");

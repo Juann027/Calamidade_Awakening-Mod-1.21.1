@@ -54,29 +54,29 @@ public final class ModelLab {
 
     // ------------------------------------------------------------------------------------------------ models (once)
 
-    static final Model SATELLITE = Model.of(GEO + "satellite.geo.json").texture(TEX + "satellite.png")
+    public static final Model SATELLITE = Model.of(GEO + "satellite.geo.json").texture(TEX + "satellite.png")
         .animations(ANIM + "satellite.animation.json")
         .material(Model.Material.builder().emissive(TEX + "satellite_glow.png").emission(0xffff8060, 2.5f).bones("lamp").build())
         .build();
-    static final Model STATION = Model.of(GEO + "station.geo.json").texture(TEX + "station.png")
+    public static final Model STATION = Model.of(GEO + "station.geo.json").texture(TEX + "station.png")
         .animations(ANIM + "station.animation.json")
         .material(Model.Material.builder().emissive(TEX + "station_glow.png").emission(0xffffd8a0, 1.6f).bones("ring", "beacon_a").build())
         .material(Model.Material.builder().surface(Model.Surface.TRANSLUCENT).opacity(.7f).emission(0xff80d0ff, .4f).bones("dome").build())
         .build();
-    static final Model PLANET = Model.of(GEO + "planet.geo.json").texture(TEX + "planet.png")
+    public static final Model PLANET = Model.of(GEO + "planet.geo.json").texture(TEX + "planet.png")
         .animations(ANIM + "planet.animation.json")
         .material(Model.Material.builder().surface(Model.Surface.TRANSLUCENT).opacity(.85f).bones("clouds").build())
         .material(Model.Material.builder().surface(Model.Surface.TRANSLUCENT).opacity(.8f).bones("rings").build())
         .build();
-    static final Model ORRERY = Model.of(GEO + "orrery.geo.json").texture(TEX + "orrery.png")
+    public static final Model ORRERY = Model.of(GEO + "orrery.geo.json").texture(TEX + "orrery.png")
         .animations(ANIM + "orrery.animation.json")
         .material(Model.Material.builder().emissive(TEX + "orrery_glow.png").emission(0xffffc070, 3f).lit(false).bones("core").build())
         .build();
-    static final Model LEVIATHAN = Model.of(GEO + "leviathan.geo.json").texture(TEX + "leviathan.png")
+    public static final Model LEVIATHAN = Model.of(GEO + "leviathan.geo.json").texture(TEX + "leviathan.png")
         .animations(ANIM + "leviathan.animation.json")
         .material(Model.Material.builder().emissive(TEX + "leviathan_glow.png").emission(0xff60f0ff, 2f).bones("seg*").build())
         .build();
-    static final Model PORTAL = Model.of(GEO + "portal.geo.json").texture(TEX + "portal.png")
+    public static final Model PORTAL = Model.of(GEO + "portal.geo.json").texture(TEX + "portal.png")
         .animations(ANIM + "portal.animation.json")
         .material(Model.Material.builder().emissive(TEX + "portal_glow.png").emission(0xffc080ff, 2.5f).bones("frame").build())
         .material(Model.Material.builder().surface(Model.Surface.TRANSLUCENT).lit(false).emission(0xffb070ff, 1.5f).bones("vortex*").build())
@@ -85,7 +85,7 @@ public final class ModelLab {
     static final SkyImpostor SATELLITE_FAR = SkyImpostor.of("vfxsample:satellite").build();
     static final SkyImpostor STATION_FAR = SkyImpostor.of("vfxsample:station").build();
 
-    static SkyImage far(String name) { return SkyImage.of(TEX + name + "_far.png").build(); }
+    public static SkyImage far(String name) { return SkyImage.of(TEX + name + "_far.png").build(); }
 
     static ResourceLocation id(String name) { return ResourceLocation.fromNamespaceAndPath("vfxsample", "models_" + name); }
 
