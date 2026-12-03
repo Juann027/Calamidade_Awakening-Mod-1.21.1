@@ -58,6 +58,17 @@ final class SkyProfilesClient {
         return c == null ? null : c.transition().dominant(level.getGameTime());
     }
 
+    /** Sampler of states without a timeline (shared: nothing is allocated per frame). */
+    private static final dev.calamidade_awakening.api.v1.Timeline.Sampler CONSTANT = dev.calamidade_awakening.api.v1.Timeline.empty(1).at(0);
+
+    /** 0.17.1: a state's timeline at world time {@code now} (looping over its period), or the constant sampler. */
+    static dev.calamidade_awakening.api.v1.Timeline.Sampler sampler(dev.calamidade_awakening.api.v1.SkyProfile.State state, double now) {
+        var timeline = state.timeline();
+        if (timeline == null) return CONSTANT;
+        double t = now % state.period();
+        return timeline.at(t < 0 ? t + state.period() : t);
+    }
+
     /** Sky layers of the level's profile, weighted by the transition. */
     List<SkyMath.Candidate<SkyFrame.Resolved>> skies(ClientLevel level, Vec3 camera, float partial, double timeOfDay) {
         Current c = current(level);
@@ -65,9 +76,9 @@ final class SkyProfilesClient {
         double now = level.getGameTime() + partial;
         long seed = c.dimension().hashCode() * 0x9E3779B97F4A7C15L;
         List<SkyMath.Candidate<SkyFrame.Resolved>> out = new ArrayList<>();
-        var sampler = dev.calamidade_awakening.api.v1.Timeline.empty(1).at(0);
         int index = 0;
         for (var entry : states(c, now)) {
+            var sampler = sampler(entry.getKey(), now);
             for (var layer : entry.getKey().layers()) {
                 var state = layer.sample(sampler, entry.getValue());
                 index++;
@@ -91,10 +102,10 @@ final class SkyProfilesClient {
         Current c = current(level);
         if (c == null) return List.of();
         double now = level.getGameTime() + partial;
-        var sampler = dev.calamidade_awakening.api.v1.Timeline.empty(1).at(0);
         List<dev.calamidade_awakening.api.BackdropMath.Candidate<BackdropFrame.Source>> out = new ArrayList<>(2);
         int index = 0;
         for (var entry : states(c, now)) {
+            var sampler = sampler(entry.getKey(), now);
             index++;
             var backdrop = entry.getKey().backdrop();
             if (backdrop == null) continue;
@@ -113,10 +124,10 @@ final class SkyProfilesClient {
         Current c = current(level);
         if (c == null) return List.of();
         double now = level.getGameTime() + partial;
-        var sampler = dev.calamidade_awakening.api.v1.Timeline.empty(1).at(0);
         List<dev.calamidade_awakening.api.SkyObjectsMath.Candidate<SkyObjectsFrame.Source>> out = new ArrayList<>(4);
         int index = 0;
         for (var entry : states(c, now)) {
+            var sampler = sampler(entry.getKey(), now);
             index++;
             float weight = entry.getValue();
             for (var field : entry.getKey().stars()) {
@@ -132,10 +143,11 @@ final class SkyProfilesClient {
                     Long.MIN_VALUE + index, dev.calamidade_awakening.api.SkyObjectsMath.RANK_PROFILE, nebula.order()));
             }
             // 0.14.0 (phase 4): images and impostors are constant in a profile; flipbooks run on the world clock.
-            SkyObjectsFrame.sprites(out, entry.getKey().images(), entry.getKey().impostors(), sampler, sampler, false, weight,
+            var ahead = sampler(entry.getKey(), now + 1);
+            SkyObjectsFrame.sprites(out, entry.getKey().images(), entry.getKey().impostors(), sampler, ahead, false, weight,
                 Long.MIN_VALUE + index, dev.calamidade_awakening.api.SkyObjectsMath.RANK_PROFILE, now / 20.0);
             // 0.17.0: models of a profile are constant (no tracks); their animations run on the world clock.
-            SkyObjectsFrame.models(out, entry.getKey().models(), sampler, sampler, false, weight,
+            SkyObjectsFrame.models(out, entry.getKey().models(), sampler, ahead, false, weight,
                 Long.MIN_VALUE + index, dev.calamidade_awakening.api.SkyObjectsMath.RANK_PROFILE, now / 20.0);
         }
         return out;
@@ -150,9 +162,9 @@ final class SkyProfilesClient {
         Current c = current(level);
         if (c == null) return;
         double now = level.getGameTime() + partial;
-        var sampler = dev.calamidade_awakening.api.v1.Timeline.empty(1).at(0);
         int index = 0;
         for (var entry : states(c, now)) {
+            var sampler = sampler(entry.getKey(), now);
             index++;
             for (var override : entry.getKey().celestial()) {
                 var state = override.sample(sampler, entry.getValue());
@@ -168,10 +180,11 @@ final class SkyProfilesClient {
     List<Atmosphere.State> atmospheres(ClientLevel level, float partial) {
         Current c = current(level);
         if (c == null) return List.of();
-        var sampler = dev.calamidade_awakening.api.v1.Timeline.empty(1).at(0);
         List<Atmosphere.State> out = new ArrayList<>(2);
-        for (var entry : states(c, level.getGameTime() + partial))
-            if (entry.getKey().atmosphere() != null) out.add(entry.getKey().atmosphere().sample(sampler, entry.getValue()));
+        double now = level.getGameTime() + partial;
+        for (var entry : states(c, now))
+            if (entry.getKey().atmosphere() != null)
+                out.add(entry.getKey().atmosphere().sample(sampler(entry.getKey(), now), entry.getValue()));
         return out;
     }
 

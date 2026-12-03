@@ -217,6 +217,13 @@ public final class StageScene {
     /** 0.17.0: camera-relative unit direction of a sky model socket (model id, bone) of the last drawn frame, or null. */
     static java.util.function.BiFunction<String, String, double[]> skySockets;
 
+    /** 0.17.1: world point of an object (or socket) of an instance's cinematic scene, from the last evaluated frame. */
+    interface CinematicPoints {
+        Vec3 resolve(long order, String object, String socket);
+    }
+
+    static CinematicPoints cinematicPoints;
+
     /** Forgets the aim rays of the previous frame. */
     void newFrame() { aims.clear(); }
 
@@ -238,6 +245,8 @@ public final class StageScene {
             Vec3 eye = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
             return eye.add(dir[0] * point.reach(), dir[1] * point.reach(), dir[2] * point.reach());
         }
+        if (source == dev.calamidade_awakening.api.v1.Point.Source.CINEMATIC)
+            return cinematicPoints == null ? null : cinematicPoints.resolve(event.order(), point.cinematicObject(), point.cinematicSocket());
         net.minecraft.world.entity.Entity entity = source.caster() ? caster(event) : anchor(event);
         if (entity == null) return null;
         // 0.13.0: rig anchors (visual pose: capture, carried capture, provider, static, eyes).
@@ -578,6 +587,47 @@ public final class StageScene {
                     effect.order(), dev.calamidade_awakening.api.SkyObjectsMath.RANK_EFFECT, age / 20.0);
         }
         return out;
+    }
+
+    /**
+     * 0.17.1: one instance with a synthetic cinematic scene: its event, kind, interpolated center, local age (ticks,
+     * partial included, the timeline's clock), real age (ticks) and weight (opacity envelope times the range fade).
+     */
+    record Cine(StageEvent event, VisualKind kind, Vec3 center, double local, double age, float weight) {}
+
+    /** 0.17.1: every active instance whose effect has a cinematic scene (empty, without allocation, when none does). */
+    List<Cine> cinematics(Vec3 camera, float partial) {
+        if (level == null || active.isEmpty()) return List.of();
+        List<Cine> out = null;
+        double now = level.getGameTime() + partial;
+        for (StageEvent effect : active.values()) {
+            VisualKind kind = VisualKind.byId(effect.visual());
+            if (kind.cinematic() == null) continue;
+            Cine c = cine(effect, kind, camera, now, partial);
+            if (c == null) continue;
+            if (out == null) out = new ArrayList<>(2);
+            out.add(c);
+        }
+        return out == null ? List.of() : out;
+    }
+
+    /** 0.17.1: the cinematic state of one instance, or null (no scene, not started, ended). */
+    Cine cinematic(long order, Vec3 camera, float partial) {
+        StageEvent effect = active.get(order);
+        if (effect == null || level == null) return null;
+        VisualKind kind = VisualKind.byId(effect.visual());
+        return kind.cinematic() == null ? null : cine(effect, kind, camera, level.getGameTime() + partial, partial);
+    }
+
+    private Cine cine(StageEvent effect, VisualKind kind, Vec3 camera, double now, float partial) {
+        double age = now - effect.tick();
+        Vec3 origin = age < 0 ? null : center(effect, partial);
+        if (origin == null) return null;
+        double local = localAge(effect, age);
+        float weight = (float) FrameBudget.envelope(local, kind.duration)
+            * dev.calamidade_awakening.api.AtmosphereMath.rangeFade(origin.distanceTo(camera), kind.range);
+        if (!(weight > 0)) return null;
+        return new Cine(effect, kind, origin, local, age, weight);
     }
 
     /** Anchor direction of a sky layer from the camera, or null when its point coincides with the camera. */

@@ -30,6 +30,9 @@ void main() {
     vWorld = w;
     vUv = UV0;
     gl_Position = ProjMat * ModelViewMat * vec4(w, 1.0);
-    float d = clamp((length(w) - CaModelDepth.x) / max(CaModelDepth.y - CaModelDepth.x, 1e-3), 0.0, 1.0);
-    gl_Position.z = (d * 2.0 - 1.0) * gl_Position.w;
+    // 0.17.1: CaModelDepth.w = 1 draws with the projection's own depth (a cinematic model near the player, with the world).
+    if (CaModelDepth.w < 0.5) {
+        float d = clamp((length(w) - CaModelDepth.x) / max(CaModelDepth.y - CaModelDepth.x, 1e-3), 0.0, 1.0);
+        gl_Position.z = (d * 2.0 - 1.0) * gl_Position.w;
+    }
 }

@@ -396,6 +396,23 @@ public final class VisualKind {
         kind.models = java.util.List.copyOf(list);
     }
 
+    // 0.17.1: optional synthetic cinematic scene of an external effect (one per effect; one copy per instance).
+    private volatile dev.calamidade_awakening.api.v1.CinematicScene cinematic;
+
+    /** Registered cinematic scene, or null (0.17.1). */
+    public dev.calamidade_awakening.api.v1.CinematicScene cinematic() { return cinematic; }
+
+    /** Binds a cinematic scene once; tracks and phases it reads must exist in the timeline registered before it. */
+    public static synchronized void setCinematic(net.minecraft.resources.ResourceLocation id,
+            dev.calamidade_awakening.api.v1.CinematicScene scene) {
+        VisualKind kind = BY_NAME.get(id.toString());
+        if (kind == null || kind.externalKey == null)
+            throw new IllegalArgumentException("Register the external effect before its cinematic scene: " + id);
+        if (kind.cinematic != null) throw new IllegalArgumentException("Duplicate cinematic scene: " + id);
+        java.util.Objects.requireNonNull(scene, "scene").validate(kind.timeline, kind.duration);
+        kind.cinematic = scene;
+    }
+
     /** Binds 1..8 images once; tracks and phases they read must exist in the timeline registered before them. */
     public static synchronized void setImages(net.minecraft.resources.ResourceLocation id,
             java.util.List<dev.calamidade_awakening.api.v1.SkyImage> list) {

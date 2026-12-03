@@ -79,10 +79,12 @@ public final class Point {
          * (0.17.0) A bone or locator of a {@link SkyModel} seen in the sky, turned into a world point at an explicit
          * distance from the camera ({@link #skySocket}); resolved on the client only, visual only.
          */
-        SKY_SOCKET;
+        SKY_SOCKET,
+        /** (0.17.1) An object (or one of its sockets) of a {@link CinematicScene}, as the player sees it. */
+        CINEMATIC;
 
         /** True when the point needs an entity (anchor or caster) loaded on the client. */
-        public boolean entity() { return this != CENTER && this != WORLD && this != TERRAIN_FRONT && this != SKY_SOCKET; }
+        public boolean entity() { return this != CENTER && this != WORLD && this != TERRAIN_FRONT && this != SKY_SOCKET && this != CINEMATIC; }
         /** True for the caster's points. */
         public boolean caster() { return this == CASTER || this == CASTER_EYE || this == CASTER_AIM; }
         /** True for the look-ray points ({@code *_AIM}). */
@@ -173,6 +175,39 @@ public final class Point {
         if (bone == null || !bone.matches("[A-Za-z0-9_.\\-]{1,64}")) throw new IllegalArgumentException("Bad bone name: " + bone);
         if (!(distance >= 1 && distance <= MAX_REACH)) throw new IllegalArgumentException("Sky socket distance must be within 1.." + MAX_REACH + " blocks");
         return new Point(Source.SKY_SOCKET, 0, 0, 0, distance, model + "#" + bone);
+    }
+
+    /**
+     * (0.17.1) An object of the instance's {@link CinematicScene} as the player sees it: the world point
+     * {@code eye + (object − sceneCamera) × blocksPerUnit}. In an {@link CinematicScene.Mode#ANCHORED} scene this is the
+     * object's exact world position; in a {@link CinematicScene.Mode#DETACHED} one it is where the object appears from
+     * the player's eye. Client-side and visual only (beams between ships, particles on a planet, a trail behind a
+     * creature); unresolved while the scene is not active on this client. Server code never sees it as a position.
+     *
+     * <pre>{@code
+     * Beam.builder(Point.cinematic("cruiser", "cannon"), Point.cinematic("drone")).build()
+     * }</pre>
+     */
+    public static Point cinematic(String object) {
+        SkyAnchor.checkId(object);
+        return new Point(Source.CINEMATIC, 0, 0, 0, 0, object + "#");
+    }
+
+    /** (0.17.1) A bone pivot or locator of a model object of the instance's {@link CinematicScene}; see {@link #cinematic(String)}. */
+    public static Point cinematic(String object, String bone) {
+        SkyAnchor.checkId(object);
+        if (bone == null || !bone.matches("[A-Za-z0-9_.\\-]{1,64}")) throw new IllegalArgumentException("Bad bone name: " + bone);
+        return new Point(Source.CINEMATIC, 0, 0, 0, 0, object + "#" + bone);
+    }
+
+    /** (0.17.1) Object id of a {@link Source#CINEMATIC} point, or null. */
+    public String cinematicObject() { return source == Source.CINEMATIC ? socket.substring(0, socket.indexOf('#')) : null; }
+
+    /** (0.17.1) Socket of a {@link Source#CINEMATIC} point, or null (the object's center). */
+    public String cinematicSocket() {
+        if (source != Source.CINEMATIC) return null;
+        String b = socket.substring(socket.indexOf('#') + 1);
+        return b.isEmpty() ? null : b;
     }
 
     /** (0.17.0) Model id of a {@link Source#SKY_SOCKET} point, or null. */

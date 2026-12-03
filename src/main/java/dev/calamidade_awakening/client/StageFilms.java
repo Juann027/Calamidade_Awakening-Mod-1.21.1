@@ -23,6 +23,18 @@ public final class StageFilms {
         subject = FilmApi.follow(mc.player, center);
         kind = selected;
         var addon = selected.addon();
+        // 0.17.1: a cinematic scene's camera, evaluated every frame by the scene (RimuLib plays, blends and restores it).
+        var scene = selected.cinematic();
+        if (scene != null && scene.camera() != null) {
+            String tier = addon != null ? addon.card().tier() : "AWAKENING";
+            long id = instance;
+            var shot = FilmApi.cut(0, Math.max(1, selected.duration), (s, partial, k) -> {
+                var pose = ClientHooks.cinematicPose(id, s, partial);
+                return pose != null ? pose : FilmApi.pose(s.eye(partial), s.target(), Minecraft.getInstance().options.fov().get());
+            });
+            FilmApi.play(FilmApi.film(subject, tier, kind.localizedTitle(), kind.color, List.of(shot)));
+            return;
+        }
         // 0.6.0: an addon film builder replaces the card's linear shots.
         var builder = dev.calamidade_awakening.api.v1.client.AddonLayers.film(selected.networkKey());
         if (builder != null) {
@@ -84,6 +96,11 @@ public final class StageFilms {
                 FilmApi.pose(s.aroundTarget(partial, -8 + k * 6, 8 - k * 4, radius - k * 3), s.target(), 70f))
         );
         FilmApi.play(FilmApi.film(subject, "AWAKENING", kind.localizedTitle(), kind.color, shots));
+    }
+
+    /** 0.17.1: true while the playing film is a cinematic scene camera. */
+    public boolean cinematic() {
+        return subject != null && kind != null && kind.cinematic() != null && kind.cinematic().camera() != null && FilmApi.active();
     }
 
     public float orbitalMix(float partial) {

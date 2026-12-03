@@ -90,6 +90,8 @@ public final class ClientHooks {
         BACKDROP.celestial(CELESTIAL);
         SKY_OBJECTS.celestial(CELESTIAL, BACKDROP);
         StageScene.skySockets = SKY_OBJECTS::modelSocket;
+        StageScene.cinematicPoints = (order, object, socket) -> SKY_OBJECTS.cinematicPoint(order, object, socket);
+        CelestialFrame.objectDirections = SKY_OBJECTS::objectDirection;
     }
 
     /** Game time of the client level (0, without one). */
@@ -305,6 +307,11 @@ public final class ClientHooks {
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                 ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "sky_model"), SkyModels.FORMAT),
                 SKY_OBJECTS::modelShader);
+            // 0.17.1: background and depth reset of cinematic windows (one screen quad per open window).
+            SKY_OBJECTS.windowShader(null);
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "cinematic_window"), DefaultVertexFormat.POSITION),
+                SKY_OBJECTS::windowShader);
         }
     }
 
@@ -331,9 +338,13 @@ public final class ClientHooks {
             }
         }
         boolean customFilm = dev.calamidade_awakening.api.v1.client.AddonLayers.film(kind.networkKey()) != null;
+        // 0.17.1: a cinematic scene camera plays for the caster or, with Audience.EVERYONE, for every recipient.
+        var cinematicCamera = kind.cinematic() == null ? null : kind.cinematic().camera();
+        boolean audience = caster || cinematicCamera != null
+            && cinematicCamera.audience() == dev.calamidade_awakening.api.v1.CinematicCamera.Audience.EVERYONE;
         // Late recipients receive effects at their actual age, but never a delayed film.
-        if ((kind.film || customFilm || kind.addon() != null && !kind.addon().card().camera().isEmpty()) && caster
-            && Math.abs(age) <= 8) FILMS.start(packet.center(), kind, packet.order());
+        if ((kind.film || customFilm || cinematicCamera != null || kind.addon() != null && !kind.addon().card().camera().isEmpty())
+            && audience && Math.abs(age) <= 8) FILMS.start(packet.center(), kind, packet.order());
     }
 
     @SubscribeEvent
@@ -355,6 +366,8 @@ public final class ClientHooks {
         if (mc.level != null) TERRAIN.dust(mc.level, SCENE.events());
         COORDINATOR.invalidate();
         while (CANCEL.consumeClick()) FILMS.cancel();
+        // 0.17.1: death ends any film (the camera returns to the player at once).
+        if (mc.player != null && mc.player.isDeadOrDying()) FILMS.cancel();
         PerfOverlay.tick();
         CostProbe.tick();
         while (QUALITY.consumeClick()) {
@@ -534,6 +547,7 @@ public final class ClientHooks {
     /** 0.12.0: global events are cleared when the client leaves the server. */
     @SubscribeEvent
     public static void loggedOut(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        FILMS.cancel();
         WORLD.clear();
         PROFILES.clear();
         BACKDROP.clear();
@@ -576,7 +590,44 @@ public final class ClientHooks {
             cache.pending(), cache.failures(), cache.refusals(), SKY_OBJECTS.spritesFrozen(), cache.lastProblem());
         PerfOverlay.solids(SKY_OBJECTS.solidCounts(), CELESTIAL.solidsDrawn(), SKY_OBJECTS.solidLoad());
         PerfOverlay.models(SKY_OBJECTS.modelCounters(), SKY_OBJECTS.modelMemory()[0], SKY_OBJECTS.modelProblem());
+        PerfOverlay.cinematic(SKY_OBJECTS.cinematic().counters(), FILMS.cinematic());
     }
+
+    /**
+     * 0.17.1: cinematic objects near the player, with the world's depth, after the block entities (terrain, entities and
+     * block entities are in the depth buffer; translucent blocks, particles and trails come after and compose on top).
+     */
+    @SubscribeEvent
+    public static void cinematicWorld(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES || Minecraft.getInstance().level == null) return;
+        SKY_OBJECTS.drawWorld(event);
+    }
+
+    /**
+     * 0.17.1: cinematic windows after the translucent blocks and tripwires, before particles, trails, beams and the
+     * screen passes, which compose on top of the window as on any sky pixel.
+     */
+    @SubscribeEvent
+    public static void cinematicWindows(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRIPWIRE_BLOCKS || Minecraft.getInstance().level == null) return;
+        SKY_OBJECTS.drawWindows(event);
+    }
+
+    /** 0.17.1: the world camera pose of an instance's cinematic scene camera (called by its film), or null. */
+    static cyou.rimuru.rimulib.mc1211.client.cinematic.CameraPose cinematicPose(long order,
+            cyou.rimuru.rimulib.mc1211.client.cinematic.Subject subject, float partial) {
+        return SKY_OBJECTS.cinematic().film(order, subject, partial);
+    }
+
+    /**
+     * 0.17.1 (tests): cinematic scenes of the last frame: {scenes, objects, sky stage, near-world, window, culled, over
+     * the cap, windows open, hierarchy fallbacks}.
+     */
+    public static int[] cinematicCounters() { return SKY_OBJECTS.cinematic().counters(); }
+    /** 0.17.1 (tests): world point of an object (or socket) of an instance's cinematic scene, or null. */
+    public static Vec3 cinematicPoint(long order, String object, String socket) { return SKY_OBJECTS.cinematicPoint(order, object, socket); }
+    /** 0.17.1 (tests): true while a cinematic scene camera is playing. */
+    public static boolean cinematicCamera() { return FILMS.cinematic(); }
 
     /**
      * 0.17.0 (tests): sky models of the last frame: {full, reduced, fallback, hidden, culled, pending, demoted, quads,

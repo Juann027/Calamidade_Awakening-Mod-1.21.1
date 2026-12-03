@@ -59,6 +59,7 @@
   "perf.calamidade_awakening.skysprites": "Sky images: %s · impostors: %s · front layer %s · frozen %s",
   "perf.calamidade_awakening.models": "Sky models: %s full · %s reduced · %s fallback · %s hidden · %s culled · %s pending · demoted %s",
   "perf.calamidade_awakening.modelcost": "Model cost: %s quads · %s bones posed · %s draws · %s meshes (%s KiB) · uploads %s · invalid %s",
+  "perf.calamidade_awakening.cinematic": "Cinematic: %s scenes · %s objects · %s sky · %s near · %s window · %s culled · %s capped · %s open · camera %s",
   "perf.calamidade_awakening.solids": "Celestial bodies: %s analytic (+%s sun/moon) · LOD %s/%s/%s/%s · demoted %s · coverage %s%% · cost %s · complexity %s",
   "perf.calamidade_awakening.skytextures": "Sky textures: %s · %s/%s MiB · uploads %s · pending %s · invalid %s · refused %s",
   "perf.calamidade_awakening.backdrop.blocked": "blocked (game sky hidden)",

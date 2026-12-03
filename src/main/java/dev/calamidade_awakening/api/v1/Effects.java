@@ -591,6 +591,23 @@ public final class Effects {
     }
 
     /**
+     * Attaches a {@link CinematicScene synthetic cinematic scene} to a registered external effect (0.17.1): every
+     * instance of the effect plays its own copy of the scene on the client, driven by the instance clock and the
+     * effect's timeline, and ends with the instance. Once per effect, during mod construction, after {@link #register}
+     * and, when the scene reads tracks or phases, after {@link #timeline}. Compose it with the effect's other visuals
+     * ({@link #stars}, {@link #backdrop}, {@link #beams}, {@link #particles}, {@link #trails}, {@link #lights},
+     * {@link #atmosphere}); world-space visuals reach scene objects through {@link Point#cinematic}. Nothing is loaded
+     * or drawn unless an instance is active.
+     *
+     * <pre>{@code
+     * Effects.cinematic(ID, CinematicScene.builder().object(...).camera(...).build());
+     * }</pre>
+     */
+    public static void cinematic(ResourceLocation id, CinematicScene scene) {
+        VisualKind.setCinematic(Objects.requireNonNull(id), Objects.requireNonNull(scene));
+    }
+
+    /**
      * Schedules a server callback at {@code tick} (0 .. duration-1) of every instance of a registered external effect.
      * Call during mod construction, after {@link #register} (and after {@link #timeline}, if any). Several cues per
      * effect and per tick are allowed and run in registration order. Exceptions are logged and do not stop the effect.

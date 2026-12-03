@@ -28,12 +28,14 @@ import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import dev.calamidade_awakening.api.CinematicMath;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -77,10 +79,19 @@ final class SkyObjectsFrame {
      */
     record Source(Object object, float brightness, float rotation, float spin, double seconds, Object state, Object ahead, long key,
                   dev.calamidade_awakening.api.v1.Emission.State emission,
-                  dev.calamidade_awakening.api.v1.Celestial.Solid.State solid) {
+                  dev.calamidade_awakening.api.v1.Celestial.Solid.State solid, CinematicFrame.Placed placed) {
         Source(Object object, float brightness, float rotation, float spin, double seconds) {
-            this(object, brightness, rotation, spin, seconds, null, null, 0, null, null);
+            this(object, brightness, rotation, spin, seconds, null, null, 0, null, null, null);
         }
+
+        /** 0.16.9 shape: no cinematic placement. */
+        Source(Object object, float brightness, float rotation, float spin, double seconds, Object state, Object ahead, long key,
+               dev.calamidade_awakening.api.v1.Emission.State emission, dev.calamidade_awakening.api.v1.Celestial.Solid.State solid) {
+            this(object, brightness, rotation, spin, seconds, state, ahead, key, emission, solid, null);
+        }
+
+        /** 0.17.1: how a cinematic object is drawn this frame (null: an ordinary sky object, drawn in the sky stage). */
+        CinematicMath.Representation stage() { return placed == null ? CinematicMath.Representation.SYNTHETIC : placed.rep(); }
 
         Source(Object object, float brightness, float rotation, float spin, double seconds, Object state, Object ahead, long key,
                dev.calamidade_awakening.api.v1.Emission.State emission) {
@@ -171,11 +182,24 @@ final class SkyObjectsFrame {
     private int candidates, drawnFields, drawnStars, drawnNebulae, draws;
     private long builtMeshes;
 
+    /** 0.17.1: synthetic cinematic scenes, drawn as sky objects with exact placements. */
+    private final CinematicFrame cinematic;
+    /** 0.17.1: the list planned at {@code AFTER_SKY} and its frame values, for the near-world and window stages. */
+    private List<Drawn> planned = List.of();
+    private FrameValues plannedValues;
+    private long plannedFrame = -1;
+
     SkyObjectsFrame(StageScene scene, WorldEventsClient world, SkyProfilesClient profiles) {
         this.scene = scene;
         this.world = world;
         this.profiles = profiles;
+        this.cinematic = new CinematicFrame(scene);
     }
+
+    /** 0.17.1: the cinematic scenes of the frame. */
+    CinematicFrame cinematic() { return cinematic; }
+
+    void windowShader(ShaderInstance shader) { cinematic.windowShader(shader); }
 
     /** The sky pass (exposure of the last frame) and the atmosphere (veil of this frame). */
     void bind(SkyFrame sky, AtmosphereFrame atmosphere) {
@@ -215,10 +239,15 @@ final class SkyObjectsFrame {
         candidates = drawnFields = drawnStars = drawnNebulae = 0;
         blocked = false;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || !ClientConfig.customSkies()) return drawn;
+        if (mc.level == null || !ClientConfig.customSkies()) {
+            if (cinematic.active()) cinematic.clear();
+            return drawn;
+        }
         Camera view = mc.gameRenderer.getMainCamera();
         Vec3 camera = view.getPosition();
         float partial = mc.getTimer().getGameTimeDeltaPartialTick(false);
+        // 0.17.1: cinematic scenes first (their objects may replace sky objects by id); nothing runs without one.
+        List<Drawn> cine = cinematic.frame(mc, view, partial, models);
         List<SkyObjectsMath.Candidate<Source>> all = new ArrayList<>(scene.skyObjects(camera, partial));
         all.addAll(world.skyObjects(mc.level, partial));
         all.addAll(profiles.skyObjects(mc.level, partial));
@@ -229,9 +258,22 @@ final class SkyObjectsFrame {
         all.addAll(bodies);
         candidates = all.size() - bodies.size();
         all = motion(all, mc, partial);
-        if (all.isEmpty()) return drawn;
+        if (!cine.isEmpty() && !cinematic.replaced().isEmpty()) {
+            // A visible cinematic object takes over the sky object it continues (same id): no double image.
+            Set<String> gone = cinematic.replaced();
+            all.removeIf(c -> gone.contains(idOf(c.value().object())));
+        }
+        if (all.isEmpty() && cine.isEmpty()) return drawn;
         if (BackdropFrame.skyBlocked(mc, view)) {
             blocked = true;
+            // Under a roof the sky stage is hidden, but near-world and window objects are still seen.
+            List<Drawn> kept = new ArrayList<>();
+            for (Drawn d : cine) if (d.source().placed().rep() != CinematicMath.Representation.SYNTHETIC) kept.add(d);
+            drawn = kept;
+            return drawn;
+        }
+        if (all.isEmpty()) {
+            drawn = cine;
             return drawn;
         }
         var caps = SkyObjectsMath.caps(ClientHooks.coordinator().limits());
@@ -249,8 +291,10 @@ final class SkyObjectsFrame {
         images = SkyObjectsMath.select(images, spriteCaps.images());
         impostors = SkyObjectsMath.select(impostors, spriteCaps.impostors());
         // 0.17.0: models compete again in SkyModels.plan (priority, apparent size, geometry budgets); fallbacks are cheap.
-        shapes = SkyObjectsMath.select(shapes, dev.calamidade_awakening.api.ModelMath.caps(ClientHooks.coordinator().limits())
-            .instances() * 2 + 4);
+        // 0.17.1: those in view are kept first (an object behind the camera no longer takes a visible one's place).
+        double timeOfDay = mc.level.effects().skyType() == DimensionSpecialEffects.SkyType.NORMAL ? mc.level.getTimeOfDay(partial) : Double.NaN;
+        shapes = CinematicMath.visibleFirst(SkyObjectsMath.select(shapes, Integer.MAX_VALUE), c -> modelInView(c.value(), view, timeOfDay),
+            dev.calamidade_awakening.api.ModelMath.caps(ClientHooks.coordinator().limits()).instances() * 2 + 4);
         int[] counts = new int[fields.size()];
         for (int i = 0; i < counts.length; i++) counts[i] = ((StarField) fields.get(i).value().object()).count();
         int[] share = SkyObjectsMath.share(counts, caps.stars());
@@ -274,8 +318,32 @@ final class SkyObjectsFrame {
                 drawnStars += n;
             } else if (s.object() instanceof Nebula) drawnNebulae++;
         }
+        out.addAll(cine);
         drawn = out;
         return drawn;
+    }
+
+    /** True when a sky model's bounding sphere is in the view (frustum of the last frame, with a margin). */
+    private boolean modelInView(Source s, Camera view, double timeOfDay) {
+        if (!(s.object() instanceof SkyModel model) || !(s.state() instanceof SkyModels.Sampled st)) return true;
+        double[] m = motionFrames.get(s);
+        if (m == null) m = SkyObjectsMath.frame(timeOfDay, model.celestial(), 0);
+        double[] c = SkyObjectsMath.direction(st.now().azimuth(), st.now().elevation());
+        double[] w = SkyObjectsMath.apply(m, c[0], c[1], c[2]);
+        double rb = dev.calamidade_awakening.api.ModelMath.skyRadius(st.now().size(), RADIUS);
+        return cinematic.inView(new double[] {w[0] * RADIUS, w[1] * RADIUS, w[2] * RADIUS}, rb * 1.3, view);
+    }
+
+    /** Id of a sky object (models, images, impostors, fields, nebulae), or null. */
+    private static String idOf(Object o) {
+        return switch (o) {
+            case SkyImage i -> i.id();
+            case SkyImpostor i -> i.id();
+            case StarField f -> f.id();
+            case Nebula n -> n.id();
+            case SkyModel m -> m.id();
+            case null, default -> null;
+        };
     }
 
     /**
@@ -415,6 +483,8 @@ final class SkyObjectsFrame {
     /** {@code AFTER_SKY}, after the backgrounds: draws the frame's objects and, when the passes need it, the coverage layer. */
     void draw(RenderLevelStageEvent event) {
         drawnImages = drawnImpostors = 0;
+        planned = List.of();
+        cinematic.projection(event.getProjectionMatrix());
         List<Drawn> list = drawn();
         if (list.isEmpty() && models != null) models.plan(list, null);   // no stale model counters
         if (list.isEmpty() || starShader == null || nebulaShader == null) return;
@@ -440,6 +510,12 @@ final class SkyObjectsFrame {
             drawnImages = sprites.images();
             drawnImpostors = sprites.impostors();
         }
+        // 0.17.1: the near-world and window stages draw from this plan later in the frame (one plan, one bone upload).
+        if (cinematic.active()) {
+            planned = list;
+            plannedValues = values;
+            plannedFrame = frame;
+        }
         // FRONT goes to its own layer only when the sky pass runs and will compose it over the procedural layers.
         boolean front = anySprites && sprites.anyFront() && sky != null && sky.needsPass();
         RenderSystem.depthMask(false);
@@ -462,7 +538,7 @@ final class SkyObjectsFrame {
                 target.setClearColor(0, 0, 0, 0);
                 target.clear(Minecraft.ON_OSX);
                 target.bindWrite(true);
-                draws += sprites.draw(list, false, true, modelView, projection, sh -> frameUniforms(sh, values), true);
+                draws += sprites.draw(skyStage(list), false, true, modelView, projection, sh -> frameUniforms(sh, values), true);
                 main.bindWrite(true);
                 frontFrame = frame;
             }
@@ -486,6 +562,7 @@ final class SkyObjectsFrame {
         List<Drawn> run = new ArrayList<>();
         boolean depth = false;
         for (Drawn d : list) {
+            if (!skyStage(d)) continue;   // 0.17.1: near-world and window objects are drawn later in the frame
             Object o = d.source().object();
             if (o instanceof SkyImage || o instanceof SkyImpostor) {
                 run.add(d);
@@ -519,8 +596,93 @@ final class SkyObjectsFrame {
         run.clear();
     }
 
+    /** True when an entry is drawn in the sky stage (every sky object; cinematic objects of the sky stage). */
+    private static boolean skyStage(Drawn d) {
+        var p = d.source().placed();
+        return p == null || p.rep() == CinematicMath.Representation.SYNTHETIC;
+    }
+
+    private static List<Drawn> skyStage(List<Drawn> list) {
+        List<Drawn> out = new ArrayList<>(list.size());
+        for (Drawn d : list) if (skyStage(d)) out.add(d);
+        return out;
+    }
+
+    /**
+     * 0.17.1, {@code AFTER_BLOCK_ENTITIES}: cinematic models near the player, with the world's depth (terrain hides
+     * them and they hide terrain). Nothing runs without an active scene.
+     */
+    void drawWorld(RenderLevelStageEvent event) {
+        if (!cinematic.active() || plannedFrame != frame || models == null || plannedValues == null) return;
+        FrameValues values = plannedValues;
+        boolean any = false;
+        for (Drawn d : planned) {
+            var p = d.source().placed();
+            if (p == null || p.rep() != CinematicMath.Representation.WORLD || !models.drawn(d)) continue;
+            if (!any) {
+                any = true;
+                RenderSystem.disableCull();
+                RenderSystem.enableBlend();
+            }
+            draws += models.draw(d, event.getModelViewMatrix(), event.getProjectionMatrix(), sh -> frameUniforms(sh, values), false, true);
+        }
+        if (any) restoreWorldState();
+    }
+
+    /**
+     * 0.17.1, {@code AFTER_TRIPWIRE_BLOCKS}: each open window: its background, a masked depth reset to far, the scene's
+     * objects in order (masked to the window), and the reset again so later passes read the window as sky.
+     */
+    void drawWindows(RenderLevelStageEvent event) {
+        if (!cinematic.active() || cinematic.windows().isEmpty() || plannedFrame != frame || plannedValues == null) return;
+        FrameValues values = plannedValues;
+        Matrix4f modelView = event.getModelViewMatrix(), projection = event.getProjectionMatrix();
+        try {
+            for (CinematicFrame.Window w : cinematic.windows()) {
+                if (w.openness() <= 0 || w.radius() <= 0) continue;
+                cinematic.drawWindowVeil(w, modelView, false);
+                cinematic.drawWindowVeil(w, modelView, true);
+                RenderSystem.disableCull();
+                RenderSystem.disableDepthTest();
+                RenderSystem.depthMask(false);
+                RenderSystem.enableBlend();
+                Consumer<ShaderInstance> uniforms = sh -> {
+                    frameUniforms(sh, values);
+                    CinematicFrame.windowUniforms(sh, w);
+                };
+                List<Drawn> run = new ArrayList<>();
+                for (Drawn d : planned) {
+                    var p = d.source().placed();
+                    if (p == null || p.rep() != CinematicMath.Representation.WINDOW || p.scene() != w.scene()) continue;
+                    Object o = d.source().object();
+                    if (o instanceof SkyImage || o instanceof SkyImpostor) { run.add(d); continue; }
+                    if (!run.isEmpty() && sprites != null) { draws += sprites.draw(run, false, false, modelView, projection, uniforms, false); run.clear(); }
+                    if (o instanceof SkyModel && models != null && models.drawn(d)) draws += models.draw(d, modelView, projection, uniforms, false);
+                }
+                if (!run.isEmpty() && sprites != null) draws += sprites.draw(run, false, false, modelView, projection, uniforms, false);
+                cinematic.drawWindowVeil(w, modelView, true);
+            }
+        } finally {
+            VertexBuffer.unbind();
+            restoreWorldState();
+        }
+    }
+
+    private static void restoreWorldState() {
+        GL11.glDepthRange(0, 1);
+        RenderSystem.setShaderColor(1, 1, 1, 1);
+        RenderSystem.colorMask(true, true, true, true);
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableBlend();
+        RenderSystem.enableCull();
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthFunc(GL11.GL_LEQUAL);
+        RenderSystem.depthMask(true);
+    }
+
     /** Uniforms of sky_objects.glsl shared by every object of the frame (the sprite shader reads the rest per object). */
     private static void frameUniforms(ShaderInstance shader, FrameValues v) {
+        shader.safeGetUniform("CaWindow").set(0f, 0f, 0f, 0f);
         shader.safeGetUniform("CaFrame").set(v.exposure(), v.night(), 0, 0);
         shader.safeGetUniform("CaVeilTop").set(v.top()[0], v.top()[1], v.top()[2]);
         shader.safeGetUniform("CaVeilHorizon").set(v.horizon()[0], v.horizon()[1], v.horizon()[2]);
@@ -774,6 +936,8 @@ final class SkyObjectsFrame {
 
     /** Releases every mesh and the coverage layer (resource reload, leaving the world, shader reload). */
     void clear() {
+        cinematic.clear();
+        planned = List.of();
         for (Mesh m : meshes.values()) if (m.buffer != null) m.buffer.close();
         meshes.clear();
         if (cloud != null) cloud.close();
@@ -796,6 +960,46 @@ final class SkyObjectsFrame {
     /** 0.17.0: GPU bytes of the resident model meshes and meshes uploaded since start. */
     long[] modelMemory() { return models == null ? new long[2] : new long[] {models.meshBytes(), models.uploadsTotal()}; }
     /** 0.17.0: last model problem, empty when none. */
+    /**
+     * 0.17.1: camera-relative world direction of the sky object with that id this frame (images, impostors, models and
+     * cinematic objects; the first drawn), or null. Lights of solid bodies (sun and moon replacements included) use it.
+     */
+    double[] objectDirection(String id) {
+        if (id == null) return null;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return null;
+        boolean normal = mc.level.effects().skyType() == DimensionSpecialEffects.SkyType.NORMAL;
+        double timeOfDay = normal ? mc.level.getTimeOfDay(mc.getTimer().getGameTimeDeltaPartialTick(false)) : Double.NaN;
+        boolean motion = ClientConfig.motionEffects();
+        for (Drawn d : drawn()) {
+            Source s = d.source();
+            Object o = s.object();
+            if (!id.equals(idOf(o))) continue;
+            if (s.placed() != null) {
+                double[] r = s.placed().rel();
+                double len = Math.sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+                return len < 1e-9 ? null : new double[] {r[0] / len, r[1] / len, r[2] / len};
+            }
+            double az, el;
+            boolean celestial;
+            switch (o) {
+                case SkyImage i when s.state() instanceof SkyImage.State st -> {
+                    az = st.azimuth() + (i.drift() == 0 || !motion ? 0 : (i.drift() * s.seconds()) % 360.0); el = st.elevation(); celestial = i.celestial();
+                }
+                case SkyImpostor i when s.state() instanceof SkyImpostor.State st -> { az = st.azimuth(); el = st.elevation(); celestial = i.celestial(); }
+                case SkyModel m when s.state() instanceof SkyModels.Sampled st -> { az = st.now().azimuth(); el = st.now().elevation(); celestial = m.celestial(); }
+                default -> { continue; }
+            }
+            double[] frame = d.frame() != null ? d.frame() : SkyObjectsMath.frame(timeOfDay, celestial, 0);
+            double[] c = SkyObjectsMath.direction(az, el);
+            return SkyObjectsMath.apply(frame, c[0], c[1], c[2]);
+        }
+        return null;
+    }
+
+    /** 0.17.1: world point of an object (or socket) of an instance's cinematic scene, or null. */
+    Vec3 cinematicPoint(long order, String object, String socket) { return cinematic.point(order, object, socket, models); }
+
     String modelProblem() { return models == null ? "" : models.lastProblem(); }
     /** 0.17.0: status of a model asset by geometry resource (tests), or null. */
     SkyModels.Status modelStatus(String geometry) { return models == null ? null : models.status(geometry); }

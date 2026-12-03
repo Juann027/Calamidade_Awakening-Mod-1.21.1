@@ -38,7 +38,7 @@ vec4 caSpriteRow(int k) {
     return texelFetch(CaSpriteData, ivec2(k, vRow), 0);
 }
 
-void main() {
+void caMain() {
     // 0.16.2: the quad may reach past the picture (room for an emission halo): corner is the picture's own 0..1.
     vec4 bodyA = caSpriteRow(8);   // extent, disc, emission on, surface
     vec4 bodyB = caSpriteRow(9);   // metric scale x, y (half the smaller side = 1), DISC outline, emission mask
@@ -150,4 +150,12 @@ void main() {
     vec3 rgb = veiled + display * (op * react.y * (1.0 - veil) * (1.0 - fogv));
     if (rgb.r + rgb.g + rgb.b + a < 1.0 / 1024.0) discard;
     fragColor = vec4(rgb, clamp(a, 0.0, 1.0));
+}
+
+// 0.17.1: a windowed cinematic scene shows only through its window (caWindowMask is 1 otherwise).
+void main() {
+    float win = caWindowMask();
+    if (win <= 0.0) discard;
+    caMain();
+    fragColor *= win;
 }

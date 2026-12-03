@@ -1,0 +1,83 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "1",
+    "dstrgb": "1-srcalpha",
+    "srcalpha": "0",
+    "dstalpha": "1"
+  },
+  "vertex": "calamidade_awakening:cinematic_window",
+  "fragment": "calamidade_awakening:cinematic_window",
+  "attributes": [
+    "Position"
+  ],
+  "samplers": [],
+  "uniforms": [
+    {
+      "name": "CaWindow",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "CaWindowTop",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "CaWindowBottom",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "CaWindowFwd",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0,
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "CaWindowUp",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0,
+        1,
+        0,
+        1
+      ]
+    },
+    {
+      "name": "CaWindowRight",
+      "type": "float",
+      "count": 4,
+      "values": [
+        1,
+        0,
+        0,
+        1
+      ]
+    }
+  ]
+}

@@ -193,6 +193,43 @@ public final class CelestialSolidMath {
             (float) z[0], (float) z[1], (float) z[2]};
     }
 
+    /**
+     * 0.17.1: billboard-to-body rotation of a body with world axes: {@code axes} (row-major 3 × 3, the body's frame in the
+     * world: a cinematic object's rotation), or the body's {@link Celestial.Solid#pole pole}, or null axes and no pole
+     * for the viewer-relative {@link #orientation(Celestial.Solid, double)}. The body turns by {@code rotation + spin ×
+     * seconds} about its own y axis; {@code right}, {@code up} and {@code body} are the quad's world right, up and the
+     * world direction from the camera to the body (the billboard's z points back at the viewer).
+     */
+    public static float[] orientation(Celestial.Solid s, double seconds, double[] axes, double[] right, double[] up, double[] body) {
+        if (axes == null && !s.hasPole()) return orientation(s, seconds);
+        double[] a = axes != null ? axes : poleAxes(s.poleAzimuth(), s.poleElevation());
+        double sigma = Math.toRadians(s.rotation() + (s.spin() * seconds) % 360.0);
+        double cs = Math.cos(sigma), ss = Math.sin(sigma);
+        double[][] local = {{cs, 0, ss}, {0, 1, 0}, {-ss, 0, cs}};
+        double[] back = {-body[0], -body[1], -body[2]};
+        float[] out = new float[9];
+        for (int i = 0; i < 3; i++) {
+            double[] l = local[i];
+            double wx = a[0] * l[0] + a[1] * l[1] + a[2] * l[2];
+            double wy = a[3] * l[0] + a[4] * l[1] + a[5] * l[2];
+            double wz = a[6] * l[0] + a[7] * l[1] + a[8] * l[2];
+            out[i * 3] = (float) (wx * right[0] + wy * right[1] + wz * right[2]);
+            out[i * 3 + 1] = (float) (wx * up[0] + wy * up[1] + wz * up[2]);
+            out[i * 3 + 2] = (float) (wx * back[0] + wy * back[1] + wz * back[2]);
+        }
+        return out;
+    }
+
+    /** 0.17.1: a world frame (row-major 3 × 3, columns x, y, z) whose y axis points to sky direction (az, el). */
+    public static double[] poleAxes(double azimuth, double elevation) {
+        double[] y = SkyObjectsMath.direction(azimuth, elevation);
+        double[] x = {y[2], 0, -y[0]};   // y × world up, horizontal
+        double len = Math.sqrt(x[0] * x[0] + x[2] * x[2]);
+        if (len < 1e-6) { x[0] = 1; x[2] = 0; } else { x[0] /= len; x[2] /= len; }
+        double[] z = {x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]};
+        return new double[] {x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]};
+    }
+
     /** Angle of the cloud layer relative to the surface at {@code seconds}, radians. */
     public static float cloudAngle(Celestial.Solid s, double seconds) {
         return (float) Math.toRadians((s.cloudSpeed() * seconds) % 360.0);

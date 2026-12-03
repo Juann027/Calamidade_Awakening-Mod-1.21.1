@@ -18,6 +18,15 @@ uniform vec3 CaVeilTop;     // céu da Atmosphere do quadro: zênite, horizonte 
 uniform vec3 CaVeilHorizon;
 uniform vec3 CaVeilFog;
 uniform vec4 CaVeil;        // x: mistura do céu da atmosfera (0 sem atmosfera), y: densidade da névoa
+uniform vec4 CaWindow;      // 0.17.1: cinematic window, xy: center (pixels), z: radius (pixels, 0: no window), w: soft edge (pixels)
+
+// 0.17.1: coverage of the cinematic window at this pixel (1 without a window): objects of a windowed scene are seen only
+// through it (CinematicFrame).
+float caWindowMask() {
+    if (CaWindow.z <= 0.0) return 1.0;
+    float d = length(gl_FragCoord.xy - CaWindow.xy);
+    return 1.0 - smoothstep(CaWindow.z - max(CaWindow.w, 1.0), CaWindow.z, d);
+}
 
 // SkyObjectsMath.dayVisibility, darkening e o degradê do horizonte: (visibilidade, ganho de luz). objB tem o formato de
 // CaObjB; a fase 4 passa os parâmetros de cada imagem por aqui (vindos da textura de dados), as estrelas e nebulosas

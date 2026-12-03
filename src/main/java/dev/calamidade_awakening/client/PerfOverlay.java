@@ -199,6 +199,15 @@ public final class PerfOverlay {
         modelCounts = counts; modelBytes = meshBytes; modelProblem = problem;
     }
     private static int[] modelCounts = new int[13];
+    /**
+     * 0.17.1: cinematic scenes of the frame ({@code CinematicFrame.counters}: scenes, objects, sky stage, near-world,
+     * window, culled, over the cap, windows open, hierarchy fallbacks) and whether a scene camera is playing.
+     */
+    static void cinematic(int[] counts, boolean camera) {
+        cineCounts = counts; cineCamera = camera;
+    }
+    private static int[] cineCounts = new int[9];
+    private static boolean cineCamera;
     private static long modelBytes;
     private static String modelProblem = "";
     private static int solidCelestial;
@@ -529,6 +538,11 @@ public final class PerfOverlay {
             if (!modelProblem.isEmpty())
                 lines.add(Component.literal(modelProblem.length() > 110 ? modelProblem.substring(0, 110) + "…" : modelProblem));
         }
+        if (cineCounts[0] > 0)
+            lines.add(Component.translatableWithFallback(PREFIX + "cinematic",
+                "Cinematic: %s scenes · %s objects · %s sky · %s near · %s window · %s culled · %s capped · %s open · camera %s",
+                cineCounts[0], cineCounts[1], cineCounts[2], cineCounts[3], cineCounts[4], cineCounts[5], cineCounts[6], cineCounts[7],
+                cineCamera ? "on" : "off"));
         lines.add(Component.translatableWithFallback(PREFIX + "world", "Global events: %s", worldEvents));
         section(lines, 4);
         trailLines(lines);

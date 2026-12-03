@@ -435,8 +435,11 @@ final class CelestialFrame {
     /**
      * 0.16.9: packs and uploads the solid body of a replacement. The billboard frame is (−right, −up, −forward) of the
      * quad (its local y grows toward the image's bottom; the shader reads −p). Lights: self, fixed, the lunar calendar,
-     * or the sun or moon as drawn this frame; an object anchor falls back to the fixed direction.
+     * the sun or moon as drawn this frame, or (0.17.1) another sky object with the anchor's id (fixed direction without one).
      */
+    /** 0.17.1: world direction of the sky object with an id this frame, or null (set by the client hooks). */
+    static java.util.function.Function<String, double[]> objectDirections;
+
     private void solidRow(Celestial c, Source s, double dx, double dy, double dz, float radiusBlocks, Matrix4f proj,
                           boolean motion, int moonPhase, boolean toLayer) {
         Celestial.Solid solid = c.solid();
@@ -455,6 +458,9 @@ final class CelestialFrame {
                     int other = a.kind() == dev.calamidade_awakening.api.v1.SkyAnchor.Kind.MOON ? MOON : SUN;
                     Sky.Direction dir = anchor(other == MOON, timeOfDay);
                     source = new double[] {dir.x(), dir.y(), dir.z()};
+                } else if (a != null && a.kind() == dev.calamidade_awakening.api.v1.SkyAnchor.Kind.OBJECT && objectDirections != null) {
+                    // 0.17.1: another sky object (image, model or cinematic object) with that id lights the body.
+                    source = objectDirections.apply(a.id());
                 }
                 lightB = dev.calamidade_awakening.api.CelestialSolidMath.billboard(
                     dev.calamidade_awakening.api.CelestialSolidMath.light(solid, st, bodyDir, source), right, up, bodyDir);
@@ -464,7 +470,7 @@ final class CelestialFrame {
         double pixels = 2 * radiusBlocks / 100.0 * proj.m11() * Minecraft.getInstance().getWindow().getHeight() / 2;
         var caps = dev.calamidade_awakening.api.CelestialSolidMath.caps(ClientHooks.coordinator().limits());
         int level = Math.min(caps.maxLevel(), dev.calamidade_awakening.api.CelestialSolidMath.sizeLevel(pixels));
-        float[] m = dev.calamidade_awakening.api.CelestialSolidMath.orientation(solid, seconds);
+        float[] m = dev.calamidade_awakening.api.CelestialSolidMath.orientation(solid, seconds, null, right, up, bodyDir);
         dev.calamidade_awakening.api.CelestialSolidMath.pack(solidRow, 0, solid, st, lightB, m, level,
             dev.calamidade_awakening.api.CelestialSolidMath.octaves(level, caps), seconds,
             dev.calamidade_awakening.api.CelestialSolidMath.pulse(solid, seconds), !Celestial.Solid.PLAIN_TEXTURE.equals(c.texture()));

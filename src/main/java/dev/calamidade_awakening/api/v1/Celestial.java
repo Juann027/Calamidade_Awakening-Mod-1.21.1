@@ -762,6 +762,7 @@ public final class Celestial {
 
         private final Shape shape;
         private final float flattening, tilt, rotation, spin;
+        private final float poleAzimuth, poleElevation;
         private final int pixels;
         private final Light light;
         private final SkyAnchor anchor;
@@ -792,6 +793,7 @@ public final class Celestial {
 
         private Solid(Builder b) {
             shape = b.shape; flattening = b.flattening; tilt = b.tilt; rotation = b.rotation; spin = b.spin; pixels = b.pixels;
+            poleAzimuth = b.poleAzimuth; poleElevation = b.poleElevation;
             light = b.light; anchor = b.anchor; lightAzimuth = b.lightAzimuth; lightElevation = b.lightElevation;
             proximity = b.proximity; lightColor = b.lightColor; lightIntensity = b.lightIntensity; terminator = b.terminator;
             ambient = b.ambient; ambientColor = b.ambientColor; limb = b.limb >= 0 ? b.limb : b.light == Light.SELF ? .6f : 0;
@@ -828,6 +830,12 @@ public final class Celestial {
         public float rotation() { return rotation; }
         /** Axial rotation speed, degrees per second (stops with "motion effects" off, like image spin). */
         public float spin() { return spin; }
+        /** (0.17.1) True when the rotation axis is fixed in the world ({@link Builder#pole}) instead of tipped toward the viewer. */
+        public boolean hasPole() { return !Float.isNaN(poleAzimuth); }
+        /** (0.17.1) Azimuth of the world rotation axis, degrees, or NaN (axis tipped toward the viewer by {@link #tilt}). */
+        public float poleAzimuth() { return poleAzimuth; }
+        /** (0.17.1) Elevation of the world rotation axis, degrees, or NaN. */
+        public float poleElevation() { return poleElevation; }
         /** Pixel grid: 0 smooth; otherwise pixels across the diameter (sphere, ellipsoid) or texels per face (cube). */
         public int pixels() { return pixels; }
         /** Light source kind. */
@@ -977,6 +985,7 @@ public final class Celestial {
             private final Shape shape;
             private final float flattening;
             private float tilt, rotation, spin;
+            private float poleAzimuth = Float.NaN, poleElevation = Float.NaN;
             private int pixels;
             private Light light = Light.FIXED;
             private SkyAnchor anchor;
@@ -1009,6 +1018,18 @@ public final class Celestial {
 
             /** Axial tilt toward the viewer, degrees (−90..90; positive shows the north pole). */
             public Builder tilt(float degrees) { tilt = range("tilt", degrees, -90, 90); return this; }
+
+            /**
+             * (0.17.1) Independent orientation: the rotation axis points to a fixed world direction (azimuth 0..360,
+             * elevation −90..90, in sky coordinates) instead of being tipped toward the viewer, so the body keeps its
+             * orientation as the camera moves around it, and {@link #spin} turns it about that axis. {@link #tilt} is then
+             * ignored. Bodies of a {@link CinematicScene} always use their object's orientation instead.
+             */
+            public Builder pole(float azimuth, float elevation) {
+                poleAzimuth = range("pole azimuth", azimuth, -360, 360);
+                poleElevation = range("pole elevation", elevation, -90, 90);
+                return this;
+            }
 
             /** Starting rotation about the axis, degrees (−3600..3600). */
             public Builder rotation(float degrees) { rotation = range("rotation", degrees, -3600, 3600); return this; }

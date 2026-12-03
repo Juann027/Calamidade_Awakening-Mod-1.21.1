@@ -49,8 +49,12 @@ public final class SkyProfile {
         private final List<SkyImpostor> impostors;
         private final List<Celestial> celestial;
         private final List<SkyModel> models;
+        private final Timeline timeline;
+        private final int period;
 
         private State(StateBuilder b) {
+            timeline = b.timeline;
+            period = b.period;
             models = List.copyOf(b.models);
             celestial = List.copyOf(b.celestial);
             images = List.copyOf(b.images);
@@ -64,6 +68,11 @@ public final class SkyProfile {
             vanillaMoon = b.vanillaMoon;
             vanillaSky = b.vanillaSky;
         }
+
+        /** (0.17.1) The state's looping timeline on the world clock, or null (constant state). */
+        public Timeline timeline() { return timeline; }
+        /** (0.17.1) Period of the state's timeline, ticks (0 without one). */
+        public int period() { return period; }
 
         /** New state builder: no layers, no atmosphere, vanilla sun, moon and sky visible. */
         public static StateBuilder builder() { return new StateBuilder(); }
@@ -111,7 +120,23 @@ public final class SkyProfile {
         private final java.util.ArrayList<Celestial> celestial = new java.util.ArrayList<>();
         private final java.util.ArrayList<SkyModel> models = new java.util.ArrayList<>();
 
+        private Timeline timeline;
+        private int period;
+
         private StateBuilder() {}
+
+        /**
+         * (0.17.1) Gives the state a looping {@link Timeline} on the world clock (game time modulo {@code periodTicks},
+         * 20..2 400 000 ticks), so its objects, layers, backdrop and atmosphere may read that timeline's tracks and
+         * phases like an effect's (a pulsing nebula, a model that turns on a schedule). Call it before adding animated
+         * objects; their tracks are checked against it.
+         */
+        public StateBuilder timeline(Timeline value, int periodTicks) {
+            if (periodTicks < 20 || periodTicks > 2_400_000) throw new IllegalArgumentException("Period must be within 20..2400000 ticks");
+            timeline = Objects.requireNonNull(value, "timeline");
+            period = periodTicks;
+            return this;
+        }
 
         /**
          * Adds sky models (0.17.0; constant: no tracks nor phases; animations and spin run on the world clock), up to
@@ -119,8 +144,8 @@ public final class SkyProfile {
          */
         public StateBuilder models(SkyModel... values) {
             for (SkyModel model : values) {
-                if (Objects.requireNonNull(model).animated())
-                    throw new IllegalArgumentException("The models of a profile cannot read tracks or phases (no timeline)");
+                if (Objects.requireNonNull(model).animated() && timeline == null)
+                    throw new IllegalArgumentException("The models of a profile cannot read tracks or phases without a state timeline (call timeline first)");
                 if (models.size() >= SkyModel.MAX_PER_EFFECT)
                     throw new IllegalArgumentException("At most " + SkyModel.MAX_PER_EFFECT + " models per state");
                 models.add(model);
@@ -138,8 +163,8 @@ public final class SkyProfile {
          */
         public StateBuilder celestial(Celestial... values) {
             for (Celestial override : values) {
-                if (Objects.requireNonNull(override).animated())
-                    throw new IllegalArgumentException("The celestial overrides of a profile cannot read tracks or a phase (no timeline)");
+                if (Objects.requireNonNull(override).animated() && timeline == null)
+                    throw new IllegalArgumentException("The celestial overrides of a profile cannot read tracks or a phase without a state timeline (call timeline first)");
                 if (celestial.size() >= Celestial.MAX_PER_EFFECT)
                     throw new IllegalArgumentException("At most " + Celestial.MAX_PER_EFFECT + " celestial overrides per state");
                 celestial.add(override);
@@ -153,8 +178,8 @@ public final class SkyProfile {
          */
         public StateBuilder images(SkyImage... values) {
             for (SkyImage image : values) {
-                if (Objects.requireNonNull(image).animated())
-                    throw new IllegalArgumentException("The images of a profile cannot read tracks or a phase (no timeline)");
+                if (Objects.requireNonNull(image).animated() && timeline == null)
+                    throw new IllegalArgumentException("The images of a profile cannot read tracks or a phase without a state timeline (call timeline first)");
                 if (images.size() >= SkyImage.MAX_PER_EFFECT)
                     throw new IllegalArgumentException("At most " + SkyImage.MAX_PER_EFFECT + " images per state");
                 images.add(image);
@@ -168,8 +193,8 @@ public final class SkyProfile {
          */
         public StateBuilder impostors(SkyImpostor... values) {
             for (SkyImpostor impostor : values) {
-                if (Objects.requireNonNull(impostor).animated())
-                    throw new IllegalArgumentException("The impostors of a profile cannot read tracks or a phase (no timeline)");
+                if (Objects.requireNonNull(impostor).animated() && timeline == null)
+                    throw new IllegalArgumentException("The impostors of a profile cannot read tracks or a phase without a state timeline (call timeline first)");
                 if (impostors.size() >= SkyImpostor.MAX_PER_EFFECT)
                     throw new IllegalArgumentException("At most " + SkyImpostor.MAX_PER_EFFECT + " impostors per state");
                 impostors.add(impostor);
@@ -183,8 +208,8 @@ public final class SkyProfile {
          */
         public StateBuilder stars(StarField... values) {
             for (StarField field : values) {
-                if (Objects.requireNonNull(field).animated())
-                    throw new IllegalArgumentException("The star fields of a profile cannot read tracks or a phase (no timeline)");
+                if (Objects.requireNonNull(field).animated() && timeline == null)
+                    throw new IllegalArgumentException("The star fields of a profile cannot read tracks or a phase without a state timeline (call timeline first)");
                 if (stars.size() >= StarField.MAX_PER_EFFECT)
                     throw new IllegalArgumentException("At most " + StarField.MAX_PER_EFFECT + " star fields per state");
                 stars.add(field);
@@ -198,8 +223,8 @@ public final class SkyProfile {
          */
         public StateBuilder nebulae(Nebula... values) {
             for (Nebula nebula : values) {
-                if (Objects.requireNonNull(nebula).animated())
-                    throw new IllegalArgumentException("The nebulae of a profile cannot read tracks or a phase (no timeline)");
+                if (Objects.requireNonNull(nebula).animated() && timeline == null)
+                    throw new IllegalArgumentException("The nebulae of a profile cannot read tracks or a phase without a state timeline (call timeline first)");
                 if (nebulae.size() >= Nebula.MAX_PER_EFFECT)
                     throw new IllegalArgumentException("At most " + Nebula.MAX_PER_EFFECT + " nebulae per state");
                 nebulae.add(nebula);
@@ -212,8 +237,8 @@ public final class SkyProfile {
          * States crossfade their backgrounds like their layers.
          */
         public StateBuilder backdrop(Backdrop value) {
-            if (Objects.requireNonNull(value).animated())
-                throw new IllegalArgumentException("The backdrop of a profile cannot read tracks or a phase (no timeline)");
+            if (Objects.requireNonNull(value).animated() && timeline == null)
+                throw new IllegalArgumentException("The backdrop of a profile cannot read tracks or a phase without a state timeline (call timeline first)");
             backdrop = value;
             return this;
         }
@@ -222,8 +247,8 @@ public final class SkyProfile {
         public StateBuilder layers(Sky... values) {
             for (Sky layer : values) {
                 Objects.requireNonNull(layer, "layer");
-                if (layer.animated())
-                    throw new IllegalArgumentException("Sky layers of a profile cannot read tracks or phases (no timeline)");
+                if (layer.animated() && timeline == null)
+                    throw new IllegalArgumentException("Sky layers of a profile cannot read tracks or phases without a state timeline (call timeline first)");
                 layers.add(layer);
             }
             if (layers.size() > Sky.MAX_PER_EFFECT)
@@ -233,8 +258,8 @@ public final class SkyProfile {
 
         /** Atmosphere of the state (constant: no tracks nor phase). */
         public StateBuilder atmosphere(Atmosphere value) {
-            if (Objects.requireNonNull(value).animated())
-                throw new IllegalArgumentException("The atmosphere of a profile cannot read tracks or phases (no timeline)");
+            if (Objects.requireNonNull(value).animated() && timeline == null)
+                throw new IllegalArgumentException("The atmosphere of a profile cannot read tracks or phases without a state timeline (call timeline first)");
             atmosphere = value;
             return this;
         }
@@ -246,8 +271,21 @@ public final class SkyProfile {
         /** Whether the whole vanilla sky stays (true by default); see {@link State#vanillaSky()}. */
         public StateBuilder vanillaSky(boolean visible) { vanillaSky = visible; return this; }
 
-        /** Immutable state. */
-        public State build() { return new State(this); }
+        /** Immutable state (animated objects checked against the state's timeline). */
+        public State build() {
+            if (timeline != null) {
+                for (Sky l : layers) l.validate(timeline);
+                if (atmosphere != null) atmosphere.validate(timeline);
+                if (backdrop != null) backdrop.validate(timeline);
+                for (StarField f : stars) f.validate(timeline);
+                for (Nebula n : nebulae) n.validate(timeline);
+                for (SkyImage i : images) i.validate(timeline);
+                for (SkyImpostor i : impostors) i.validate(timeline);
+                for (Celestial c : celestial) c.validate(timeline);
+                for (SkyModel m : models) m.validate(timeline);
+            }
+            return new State(this);
+        }
     }
 
     private final Map<String, State> states;

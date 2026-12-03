@@ -19,7 +19,7 @@ uniform vec4 CaModelAmbient;     // rgb: ambient color
 
 out vec4 fragColor;
 
-void main() {
+void caMain() {
     vec4 t = texture(Sampler0, vUv);
     float a = t.a;
     int surface = int(CaModelMat.x + 0.5);
@@ -41,4 +41,12 @@ void main() {
     }
     float alpha = surface == 2 ? clamp(a * CaModelMat.w, 0.0, 1.0) : 1.0;
     fragColor = caObjPixel(color, alpha, 1.0, normalize(vWorld));
+}
+
+// 0.17.1: a windowed cinematic scene shows only through its window (caWindowMask is 1 otherwise).
+void main() {
+    float win = caWindowMask();
+    if (win <= 0.0) discard;
+    caMain();
+    fragColor *= win;
 }

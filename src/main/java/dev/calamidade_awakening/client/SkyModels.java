@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
+import dev.calamidade_awakening.api.CinematicMath;
 import dev.calamidade_awakening.api.ModelClips;
 import dev.calamidade_awakening.api.ModelGeometry;
 import dev.calamidade_awakening.api.ModelMath;
@@ -126,6 +127,10 @@ final class SkyModels {
         float lightIntensity, emission;
         Sampled sampled;
         boolean posed;
+        /** 0.17.1: cinematic placement of this frame, or null (a sky model). */
+        CinematicFrame.Placed placed;
+        int lightColor, ambientColor;
+        float ambient;
     }
 
     private record InstanceKey(long key, SkyModel model) {}
@@ -335,6 +340,21 @@ final class SkyModels {
             double[] m = d.frame() != null ? d.frame() : SkyObjectsMath.frame(sky.timeOfDay(), model.celestial(), 0);
             SkyModel.State st = s.now();
             in.seconds = seconds(model, d, sky);
+            // 0.17.1: a cinematic object is already placed, culled and measured by the CinematicFrame.
+            CinematicFrame.Placed cp = d.source().placed();
+            in.placed = cp;
+            if (cp != null) {
+                in.pixels = cp.pixels();
+                Asset ca = in.asset;
+                if (ca.ready()) {
+                    in.place = CinematicMath.placement(cp.rel(), cp.rotation(), cp.sizeBlocks() / (2.0 * ca.radius), ca.center, cp.scale());
+                    in.near = cp.near();
+                    in.far = cp.far();
+                }
+                admitCandidate(in, model, candidates, visible);
+                seen.put(d, in);
+                continue;
+            }
             double clock = sky.motion() ? in.seconds : 0;
             double yaw = st.yaw() + (model.spin() == 0 ? 0 : (model.spin() * clock) % 360.0);
             double[] motion = null;
@@ -358,20 +378,8 @@ final class SkyModels {
                     st.roll(), motion, a.center, a.radius, SkyObjectsFrame.RADIUS);
                 in.near = SkyObjectsFrame.RADIUS - rb * 1.3;
                 in.far = SkyObjectsFrame.RADIUS + rb * 1.3;
-                if (in.pose == null || in.pose.bones != a.geometry.bones().size()) { in.pose = new ModelMath.Pose(a.geometry.bones().size()); in.posed = false; }
-                if (model.animations().isEmpty()) in.posed = false;
-                in.index = visible.size();
-                // A model without animations shows its rest pose: no bones to evaluate.
-                int animated = model.animations().isEmpty() ? 0 : a.geometry.bones().size();
-                candidates.add(new ModelMath.Candidate(visible.size(), model.priority(), in.pixels, a.quads, animated,
-                    a.groupsWithQuads + (in.opacity < .999f ? 1 : 0), model.hasFallback(), model.fallbackBelow(), model.reducedBelow(), in.tier));
-            } else {
-                if (a.status == Status.PENDING) pending++;
-                in.place = null;
-                in.tier = model.hasFallback() ? ModelMath.Tier.FALLBACK : ModelMath.Tier.HIDDEN;
-                in.index = -1;
             }
-            visible.add(in);
+            admitCandidate(in, model, candidates, visible);
             seen.put(d, in);
         }
         demoted = ModelMath.admit(candidates, ctx.caps());
@@ -390,11 +398,12 @@ final class SkyModels {
         // The list to draw and this frame's bone rows (pose × placement), in drawing order.
         List<SkyObjectsFrame.Drawn> out = new ArrayList<>(list.size());
         int rows = 0;
+        long lastCluster = Long.MIN_VALUE;
         for (SkyObjectsFrame.Drawn d : list) {
             if (!(d.source().object() instanceof SkyModel model)) { out.add(d); continue; }
             Instance in = seen.get(d);
             if (in == null) continue;
-            if (model.id() != null) byId.putIfAbsent(model.id(), in);
+            if (model.id() != null && in.placed == null) byId.putIfAbsent(model.id(), in);
             switch (in.tier) {
                 case FULL, REDUCED -> {
                     int bones = in.pose.bones;
@@ -407,7 +416,15 @@ final class SkyModels {
                     }
                     rows += bones;
                     light(in, model, list, sky);
-                    in.slot = slots++;
+                    // 0.17.1: overlapping cinematic objects share one depth slice (real occlusion between them); the
+                    // near-world stage uses the world's depth instead.
+                    CinematicFrame.Placed cp = in.placed;
+                    if (cp != null && cp.rep() == CinematicMath.Representation.WORLD) in.slot = -1;
+                    else if (cp != null && cp.clusterKey() == lastCluster && slots > 0) in.slot = slots - 1;
+                    else {
+                        in.slot = slots++;
+                        lastCluster = cp == null ? Long.MIN_VALUE : cp.clusterKey();
+                    }
                     planned.put(d, in);
                     out.add(d);
                     if (in.tier == ModelMath.Tier.FULL) full++; else reduced++;
@@ -422,6 +439,26 @@ final class SkyModels {
         }
         if (rows > 0) boneTexture = boneData.upload(boneRows, rows);
         return out;
+    }
+
+    /** Adds an instance placed this frame to the admission (or shows its fallback while its asset is not ready). */
+    private void admitCandidate(Instance in, SkyModel model, List<ModelMath.Candidate> candidates, List<Instance> visible) {
+        Asset a = in.asset;
+        if (a.ready() && in.place != null) {
+            if (in.pose == null || in.pose.bones != a.geometry.bones().size()) { in.pose = new ModelMath.Pose(a.geometry.bones().size()); in.posed = false; }
+            if (model.animations().isEmpty()) in.posed = false;
+            in.index = visible.size();
+            // A model without animations shows its rest pose: no bones to evaluate.
+            int animated = model.animations().isEmpty() ? 0 : a.geometry.bones().size();
+            candidates.add(new ModelMath.Candidate(visible.size(), model.priority(), in.pixels, a.quads, animated,
+                a.groupsWithQuads + (in.opacity < .999f ? 1 : 0), model.hasFallback(), model.fallbackBelow(), model.reducedBelow(), in.tier));
+        } else {
+            if (a.status == Status.PENDING) pending++;
+            in.place = null;
+            in.tier = model.hasFallback() ? ModelMath.Tier.FALLBACK : ModelMath.Tier.HIDDEN;
+            in.index = -1;
+        }
+        visible.add(in);
     }
 
     private static ModelMath.Facing facing(SkyModel.Facing f) {
@@ -471,6 +508,19 @@ final class SkyModels {
         SkyModel.State st = in.sampled.now();
         in.lightIntensity = model.lighting() == SkyModel.Lighting.UNLIT ? 0 : st.light();
         in.emission = st.emission();
+        in.lightColor = model.lightColor();
+        in.ambient = model.ambient();
+        in.ambientColor = model.ambientColor();
+        CinematicFrame.Placed cp = in.placed;
+        if (cp != null && cp.light() != null) {
+            // 0.17.1: the scene's light object, by position (from this object toward it).
+            if (model.lighting() != SkyModel.Lighting.UNLIT) in.lightIntensity = cp.lightIntensity();
+            in.lightColor = cp.lightColor();
+            in.ambient = cp.ambient();
+            in.ambientColor = cp.ambientColor();
+            in.light[0] = cp.light()[0]; in.light[1] = cp.light()[1]; in.light[2] = cp.light()[2];
+            return;
+        }
         double[] dir = switch (model.lighting()) {
             case DIRECTION -> SkyObjectsMath.direction(model.lightAzimuth(), model.lightElevation());
             case ANCHOR -> anchor(model.lightAnchor(), in.key, list, sky);
@@ -523,7 +573,7 @@ final class SkyModels {
             var state = new SkyImpostor.State(st.opacity(), st.brightness(), st.azimuth(), st.elevation(), Math.min(st.size(), SkyImage.MAX_SIZE),
                 st.yaw(), st.pitch(), Float.NaN);
             return new SkyObjectsFrame.Drawn(new SkyObjectsFrame.Source(imp, st.brightness(), 0, 0, src.seconds(), state, null,
-                src.key()), d.opacity(), 0, 0, m);
+                src.key(), null, null, fallbackPlacement(src.placed())), d.opacity(), 0, 0, m);
         }
         SkyImage img = model.fallbackImage();
         if (img == null) return null;
@@ -533,7 +583,13 @@ final class SkyModels {
         var emission = img.emission() == null ? null : img.emission().sample(sampler);
         var solid = img.solid() == null ? null : img.solid().sample(sampler);
         return new SkyObjectsFrame.Drawn(new SkyObjectsFrame.Source(img, st.brightness(), 0, 0, src.seconds(), state, null,
-            src.key(), emission, solid), d.opacity(), 0, 0, m);
+            src.key(), emission, solid, fallbackPlacement(src.placed())), d.opacity(), 0, 0, m);
+    }
+
+    /** 0.17.1: a cinematic model's fallback stays in its window; a near-world one goes to the sky stage (sprites have no depth). */
+    private static CinematicFrame.Placed fallbackPlacement(CinematicFrame.Placed p) {
+        if (p == null || p.rep() != CinematicMath.Representation.WORLD) return p;
+        return p.withRep(CinematicMath.Representation.SYNTHETIC);
     }
 
     /** True when a sphere (camera-relative) is outside one of the four side planes of {@code vp}. */
@@ -572,8 +628,18 @@ final class SkyModels {
      * coverage layer. Returns the draw calls made.
      */
     int draw(SkyObjectsFrame.Drawn d, Matrix4f modelView, Matrix4f projection, Consumer<ShaderInstance> frameUniforms, boolean toCoverage) {
+        return draw(d, modelView, projection, frameUniforms, toCoverage, false);
+    }
+
+    /**
+     * 0.17.1: draws one planned model; {@code world} draws a near-world cinematic object with the projection's depth
+     * against the world's depth buffer (no slice, no sky reactions).
+     */
+    int draw(SkyObjectsFrame.Drawn d, Matrix4f modelView, Matrix4f projection, Consumer<ShaderInstance> frameUniforms, boolean toCoverage,
+             boolean world) {
         Instance in = planned.get(d);
         if (in == null || shader == null || !in.asset.ready()) return 0;
+        worldDraw = world;
         Asset a = in.asset;
         SkyModel model = in.model;
         SkyModel.State st = in.sampled.now();
@@ -583,8 +649,10 @@ final class SkyModels {
         sequential.bind(a.quads * 6);
         VertexFormat.IndexType type = sequential.type();
         if (!toCoverage) {
-            double slice = 1.0 / Math.max(1, slots);
-            GL11.glDepthRange(1 - (in.slot + 1) * slice, 1 - in.slot * slice);
+            if (!world) {
+                double slice = 1.0 / Math.max(1, slots);
+                GL11.glDepthRange(1 - (in.slot + 1) * slice, 1 - in.slot * slice);
+            }
             RenderSystem.enableDepthTest();
             RenderSystem.depthFunc(GL11.GL_LEQUAL);
         }
@@ -627,8 +695,11 @@ final class SkyModels {
             VertexBuffer.unbind();
         }
         if (!toCoverage) draws += calls;
+        worldDraw = false;
         return calls;
     }
+
+    private boolean worldDraw;
 
     // Group ranges are kept after the CPU mesh is released.
     private final Map<Asset, int[][]> ranges = new IdentityHashMap<>();
@@ -682,10 +753,16 @@ final class SkyModels {
         shader.setSampler("CaBoneData", boneTexture);
         frameUniforms.accept(shader);
         SkyModel model = in.model;
-        shader.safeGetUniform("CaObjA").set(0f, Math.clamp(in.opacity, 0f, 1f), st.brightness(), model.atmosphere());
-        shader.safeGetUniform("CaObjB").set(model.darkening().ordinal(), model.darkeningStrength(), model.daylight(),
-            model.horizon() > 0 ? (float) Math.sin(Math.toRadians(model.horizon())) : 0);
-        shader.safeGetUniform("CaModelDepth").set((float) in.near, (float) in.far, (float) in.boneBase, 0f);
+        if (worldDraw) {
+            // 0.17.1 near-world stage: no sky reactions (no daylight fade, darkening, veil or horizon).
+            shader.safeGetUniform("CaObjA").set(0f, Math.clamp(in.opacity, 0f, 1f), st.brightness(), 0f);
+            shader.safeGetUniform("CaObjB").set(2f, 0f, 0f, 0f);
+        } else {
+            shader.safeGetUniform("CaObjA").set(0f, Math.clamp(in.opacity, 0f, 1f), st.brightness(), model.atmosphere());
+            shader.safeGetUniform("CaObjB").set(model.darkening().ordinal(), model.darkeningStrength(), model.daylight(),
+                model.horizon() > 0 ? (float) Math.sin(Math.toRadians(model.horizon())) : 0);
+        }
+        shader.safeGetUniform("CaModelDepth").set((float) in.near, (float) in.far, (float) in.boneBase, worldDraw ? 1f : 0f);
         Model.Surface surface = surface(m, g);
         boolean lit = (mat == null || mat.lit()) && model.lighting() != SkyModel.Lighting.UNLIT;
         float opacity = mat == null ? 1 : mat.opacity();
@@ -699,8 +776,8 @@ final class SkyModels {
         boolean albedoEmits = mat != null && mat.emissive() == null && e > 0;
         shader.safeGetUniform("CaModelEmit").set(lin[0] * e, lin[1] * e, lin[2] * e, albedoEmits ? 1f : 0f);
         shader.safeGetUniform("CaModelLight").set((float) in.light[0], (float) in.light[1], (float) in.light[2], in.lightIntensity);
-        int lc = model.lightColor(), ac = model.ambientColor();
-        shader.safeGetUniform("CaModelLightColor").set(BeamFrame.red(lc), BeamFrame.green(lc), BeamFrame.blue(lc), model.ambient());
+        int lc = in.lightColor, ac = in.ambientColor;
+        shader.safeGetUniform("CaModelLightColor").set(BeamFrame.red(lc), BeamFrame.green(lc), BeamFrame.blue(lc), in.ambient);
         shader.safeGetUniform("CaModelAmbient").set(BeamFrame.red(ac), BeamFrame.green(ac), BeamFrame.blue(ac), 0f);
         shader.apply();
         RenderSystem.enableBlend();
@@ -748,6 +825,26 @@ final class SkyModels {
             st.size(), facing(model.facing()), yaw, st.pitch(), st.roll(), null, a.center, a.radius, SkyObjectsFrame.RADIUS);
         float[] w = ModelMath.transform(place, p[0], p[1], p[2]);
         return ModelMath.angles(w[0], w[1], w[2]);
+    }
+
+    /**
+     * 0.17.1: offset of a socket (bone pivot or locator) of a cinematic model object from its bounds center, in scene
+     * units of an object of diameter {@code size} (before the object's rotation), from its last pose or the rest pose;
+     * null when the asset is not ready or the socket is missing (reported once).
+     */
+    double[] cinematicSocket(SkyModel look, long key, String bone, double size) {
+        Asset a = asset(look.model());
+        if (!a.ready() || a.geometry == null) return null;
+        Instance in = instances.get(new InstanceKey(key, look));
+        float[] matrices = in != null && in.posed && in.pose != null ? in.pose.matrices : a.rest;
+        float[] p = ModelMath.socket(a.geometry, matrices, bone);
+        if (p == null) {
+            note("csocket:" + look.model() + ":" + bone, "Cinematic model " + look.model().geometry() + " has no bone or locator '" + bone
+                + "' (the child hangs from its center)");
+            return null;
+        }
+        double k = size / (2.0 * a.radius);
+        return new double[] {(p[0] - a.center[0]) * k, (p[1] - a.center[1]) * k, (p[2] - a.center[2]) * k};
     }
 
     // ------------------------------------------------------------------------------------------------ housekeeping

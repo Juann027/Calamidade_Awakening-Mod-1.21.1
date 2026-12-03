@@ -102,6 +102,9 @@ final class SkySprites {
     private long frame;
     private List<SkyObjectsFrame.Drawn> lastList = List.of();
 
+    /** Scratch color (render thread only; 0.17.1: not allocated per sprite). */
+    private final float[] linear = new float[3];
+
     SkySprites(SkyTextures textures) { this.textures = textures; }
 
     void shader(ShaderInstance value) { shader = value; }
@@ -373,7 +376,7 @@ final class SkySprites {
         r[k + 4] = Math.max(aspect, 1); r[k + 5] = Math.max(1 / aspect, 1);
         r[k + 6] = img.silhouette() == SkySilhouette.DISC ? 1 : 0; r[k + 7] = on ? em.mask().ordinal() : 0;
         if (!on) return;
-        float[] lin = new float[3];
+        float[] lin = linear;
         Emission.linear(em.coreColor(), lin);
         r[k + 8] = lin[0] * e.coreIntensity(); r[k + 9] = lin[1] * e.coreIntensity(); r[k + 10] = lin[2] * e.coreIntensity();
         r[k + 11] = e.coreWidth();
@@ -416,13 +419,18 @@ final class SkySprites {
         double[] right = SkyObjectsMath.apply(m, plane[0][0], plane[0][1], plane[0][2]);
         double[] up = SkyObjectsMath.apply(m, plane[1][0], plane[1][1], plane[1][2]);
         float[] lightB;
+        CinematicFrame.Placed placed = d.source().placed();
         if (solid.light() == Celestial.Solid.Light.MOON_PHASE) lightB = CelestialSolidMath.moonPhase(ctx.moonPhase());
         else if (solid.light() == Celestial.Solid.Light.SELF) lightB = new float[] {0, 0, 1};
-        else {
+        else if (placed != null && placed.light() != null) {
+            // 0.17.1: a cinematic scene's positional light (from this body toward the scene's light object).
+            lightB = CelestialSolidMath.billboard(placed.light(), right, up, body);
+        } else {
             double[] source = solid.light() == Celestial.Solid.Light.ANCHOR ? anchor(solid.anchor(), d.source().key(), ctx) : null;
             lightB = CelestialSolidMath.billboard(CelestialSolidMath.light(solid, st, body, source), right, up, body);
         }
-        float[] orientation = CelestialSolidMath.orientation(solid, seconds);
+        // 0.17.1: cinematic objects turn with their own orientation; a pole fixes the axis in the world.
+        float[] orientation = CelestialSolidMath.orientation(solid, seconds, placed != null ? placed.rotation() : null, right, up, body);
         CelestialSolidMath.pack(rows, index * TEXELS * 4 + SOLID_AT, solid, st, lightB, orientation, 0, 0, seconds, pulse, textured);
         // Apparent diameter of the body (the quad holds extent radii) and its share of the screen.
         double pixels = screenWidth(world, viewProj, ctx.width(), ctx.height()) * img.disc() / Math.max(extent, 1e-3);
@@ -495,27 +503,34 @@ final class SkySprites {
     /** Sum of the features evaluated by the solid bodies (material complexity). */
     int solidComplexity() { return solidComplexity; }
 
+    /** Corner coordinates of every quad (u0 v0 u1 v1 ...): shared, not allocated per sprite (0.17.1). */
+    private static final float[] QUAD_UV = {0, 0, 1, 0, 1, 1, 0, 1};
+
     private static void emit(BufferBuilder b, float[] world, int index) {
-        float[][] uv = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
         for (int k = 0; k < 4; k++)
-            b.addVertex(world[k * 3], world[k * 3 + 1], world[k * 3 + 2]).setUv(uv[k][0], uv[k][1]).setUv2(index, 0);
+            b.addVertex(world[k * 3], world[k * 3 + 1], world[k * 3 + 2]).setUv(QUAD_UV[k * 2], QUAD_UV[k * 2 + 1]).setUv2(index, 0);
     }
 
     /** Corners from the object's frame to the world, times the sky radius. */
     private static float[] toWorld(double[] m, double[] corners) {
         float[] out = new float[12];
+        // 0.17.1: the frame applied in place (no vector per corner).
         for (int k = 0; k < 4; k++) {
-            double[] w = SkyObjectsMath.apply(m, corners[k * 3], corners[k * 3 + 1], corners[k * 3 + 2]);
-            out[k * 3] = (float) w[0] * SkyObjectsFrame.RADIUS;
-            out[k * 3 + 1] = (float) w[1] * SkyObjectsFrame.RADIUS;
-            out[k * 3 + 2] = (float) w[2] * SkyObjectsFrame.RADIUS;
+            double x = corners[k * 3], y = corners[k * 3 + 1], z = corners[k * 3 + 2];
+            out[k * 3] = (float) (m[0] * x + m[3] * y + m[6] * z) * SkyObjectsFrame.RADIUS;
+            out[k * 3 + 1] = (float) (m[1] * x + m[4] * y + m[7] * z) * SkyObjectsFrame.RADIUS;
+            out[k * 3 + 2] = (float) (m[2] * x + m[5] * y + m[8] * z) * SkyObjectsFrame.RADIUS;
         }
         return out;
     }
 
+    /** Scratch of {@link #clip} (render thread only; the result is read before the next call). */
+    private static final float[] CLIP = new float[16];
+    private static final Vector4f CLIP_V = new Vector4f();
+
     private static float[] clip(float[] world, Matrix4f viewProj) {
-        float[] out = new float[16];
-        Vector4f v = new Vector4f();
+        float[] out = CLIP;
+        Vector4f v = CLIP_V;
         for (int k = 0; k < 4; k++) {
             v.set(world[k * 3], world[k * 3 + 1], world[k * 3 + 2], 1);
             viewProj.transform(v);
