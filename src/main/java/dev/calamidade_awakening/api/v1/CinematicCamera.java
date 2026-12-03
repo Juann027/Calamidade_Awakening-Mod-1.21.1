@@ -33,8 +33,10 @@ import java.util.Objects;
 public final class CinematicCamera {
     /** Most shots in one camera. */
     public static final int MAX_SHOTS = 16;
-    /** Smallest and largest field of view, degrees. */
-    public static final float MIN_FOV = 10, MAX_FOV = 130;
+    /** Smallest field of view, degrees. */
+    public static final float MIN_FOV = 10;
+    /** Largest field of view, degrees. */
+    public static final float MAX_FOV = 130;
 
     /** Who gets the camera. */
     public enum Audience {
@@ -253,6 +255,7 @@ public final class CinematicCamera {
             if (phase == null && start >= duration) throw new IllegalArgumentException("Camera shot starts after the effect ends: " + start);
         }
 
+        /** Readable summary (diagnostics). */
         @Override public String toString() { return "Shot[" + kind + " " + (phase != null ? phase : start + ".." + end) + "]"; }
     }
 

@@ -207,6 +207,7 @@ public final class CinematicObject {
         if (impostor != null) impostor.validate(timeline);
     }
 
+    /** Readable summary (diagnostics). */
     @Override public String toString() { return "CinematicObject[" + id + " " + kind + "]"; }
 
     static double coordinate(double v) {

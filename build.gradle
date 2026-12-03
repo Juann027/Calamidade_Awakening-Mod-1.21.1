@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.calamidade_awakening'
-version = '0.17.0'
+version = '0.17.1'
 base { archivesName = 'calamidade_awakening' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -413,6 +413,16 @@ tasks.register('testModels', JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'dev.calamidade_awakening.ModelCheck'
+}
+
+// 0.17.1: Synthetic Space & Cinematics pure tests (transforms, hierarchy, motion, camera, projection, depth clusters,
+// budgets, continuity, API, wiring). Also part of checkBudget.
+tasks.register('testCinematic', JavaExec) {
+    group = 'verification'
+    description = 'Cinematic scenes: transforms, hierarchy, camera, projection, depth and budget tests (pure, no game launch).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.calamidade_awakening.CinematicCheck'
 }
 
 // 0.16.4: WebGL preview data of primitives and materials (real PrimitiveMesher geometry and EmissionRows packing),

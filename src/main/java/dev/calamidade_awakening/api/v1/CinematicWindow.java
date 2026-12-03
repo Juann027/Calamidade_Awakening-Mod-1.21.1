@@ -117,13 +117,16 @@ public final class CinematicWindow {
         public CinematicWindow build() { return new CinematicWindow(this); }
     }
 
+    /** Readable summary (diagnostics). */
     @Override public String toString() { return "CinematicWindow[" + shape + (object == null ? "" : " " + object) + "]"; }
 
+    /** Equal when every setting is equal. */
     @Override public boolean equals(Object o) {
         return o instanceof CinematicWindow w && shape == w.shape && Objects.equals(object, w.object) && radius == w.radius
             && openness == w.openness && feather == w.feather && stars == w.stars && Objects.equals(opennessTrack, w.opennessTrack)
             && top == w.top && bottom == w.bottom;
     }
 
+    /** Hash consistent with {@link #equals}. */
     @Override public int hashCode() { return Objects.hash(shape, object, radius, openness, feather, stars, opennessTrack, top, bottom); }
 }

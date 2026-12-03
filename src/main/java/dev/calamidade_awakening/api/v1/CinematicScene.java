@@ -46,8 +46,10 @@ import java.util.Objects;
 public final class CinematicScene {
     /** Most objects in one scene. */
     public static final int MAX_OBJECTS = 32;
-    /** Smallest and largest blocks per scene unit. */
-    public static final double MIN_SCALE = 1e-6, MAX_SCALE = 1e3;
+    /** Smallest blocks per scene unit. */
+    public static final double MIN_SCALE = 1e-6;
+    /** Largest blocks per scene unit. */
+    public static final double MAX_SCALE = 1e3;
     /** Largest near-world range, blocks. */
     public static final double MAX_WORLD_RANGE = 512;
 
@@ -120,6 +122,7 @@ public final class CinematicScene {
         if (window != null) window.validate(timeline);
     }
 
+    /** Readable summary (diagnostics). */
     @Override public String toString() { return "CinematicScene[" + objects.size() + " objects, " + mode + "]"; }
 
     /** Builder of a {@link CinematicScene}. */

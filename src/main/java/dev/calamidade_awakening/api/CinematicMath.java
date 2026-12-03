@@ -139,13 +139,13 @@ public final class CinematicMath {
     /**
      * Resolves positions and rotations of every node, parents first (chains deeper than {@value #MAX_DEPTH} or cyclic
      * fall back to the scene origin). Facing CAMERA and TARGET turn the front toward {@code camera} / the target after
-     * positions are known. Returns how many nodes fell back.
+     * positions are known. Returns how many nodes fell back (in a cycle, the node that closes it).
      */
     public static int resolve(Node[] nodes, Sockets sockets, double[] camera) {
         int n = nodes.length;
         int[] state = new int[n];   // 0 new, 1 resolving, 2 done
-        int fallbacks = 0;
-        for (int i = 0; i < n; i++) if (resolve(nodes, i, sockets, state, 0)) fallbacks++;
+        int[] fallbacks = {0};
+        for (int i = 0; i < n; i++) resolve(nodes, i, sockets, state, 0, fallbacks);
         for (Node node : nodes) {
             double[] dir = switch (node.facing) {
                 case CAMERA -> camera == null ? null : sub(camera, node.position);
@@ -158,11 +158,12 @@ public final class CinematicMath {
             double[] r = rotation(a[0], a[1], node.roll);
             node.rotation = node.spin == 0 ? r : mul(r, axis(1, node.spin));
         }
-        return fallbacks;
+        return fallbacks[0];
     }
 
-    private static boolean resolve(Node[] nodes, int i, Sockets sockets, int[] state, int depth) {
-        if (state[i] == 2) return false;
+    /** Resolves node {@code i} after its parent; a node whose parent chain is cyclic or too deep counts one fallback. */
+    private static void resolve(Node[] nodes, int i, Sockets sockets, int[] state, int depth, int[] fallbacks) {
+        if (state[i] == 2) return;
         Node node = nodes[i];
         boolean fell = false;
         double[] basePos = {0, 0, 0}, baseFrame = identity();
@@ -171,7 +172,7 @@ public final class CinematicMath {
             if (state[p] == 1 || depth >= MAX_DEPTH) fell = true;
             else {
                 state[i] = 1;
-                resolve(nodes, p, sockets, state, depth + 1);
+                resolve(nodes, p, sockets, state, depth + 1, fallbacks);
                 Node parent = nodes[p];
                 basePos = parent.position.clone();
                 baseFrame = parent.frame;
@@ -193,7 +194,7 @@ public final class CinematicMath {
         node.rotation = node.spin == 0 ? node.frame : mul(node.frame, axis(1, node.spin));
         node.attached = !fell;
         state[i] = 2;
-        return fell;
+        if (fell) fallbacks[0]++;
     }
 
     /**

@@ -82,11 +82,14 @@ public final class CinematicPath {
         }
     }
 
+    /** Readable summary (diagnostics). */
     @Override public String toString() { return "CinematicPath[" + times.length + " keys" + (smooth ? ", smooth" : "") + "]"; }
 
+    /** Equal when every setting is equal. */
     @Override public boolean equals(Object o) {
         return o instanceof CinematicPath p && smooth == p.smooth && Arrays.equals(times, p.times) && Arrays.equals(values, p.values);
     }
 
+    /** Hash consistent with {@link #equals}. */
     @Override public int hashCode() { return Objects.hash(smooth, Arrays.hashCode(times), Arrays.hashCode(values)); }
 }
