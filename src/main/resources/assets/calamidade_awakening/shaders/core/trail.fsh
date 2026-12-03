@@ -86,6 +86,8 @@ void main() {
     int flags = codes >> 8;
     // 0.16.4: extended controls (rim, heat, texture detail, primitive shape) and the procedural material.
     bool ext = (flags & 16) != 0, hasMat = (flags & 32) != 0;
+    // 0.16.8: particle looks: life fraction from the vertex, vertex color tint and fade.
+    bool particle = (flags & 64) != 0;
     vec4 x41 = vec4(0.0), x42 = vec4(0.0), x43 = vec4(0.0);
     if (ext) { x41 = row(41); x42 = row(42); x43 = row(43); }
     int shapeMode = ext ? int(x42.z + 0.5) : 0;
@@ -110,7 +112,7 @@ void main() {
         texUV = vec2(uvq.x + x43.w, mix(p4.x, p4.y, uvq.y));
         planar = q;
         polar = vec2(ang, x43.x > 1e-4 ? (clamp(b, -1.0, 1.0) + 1.0) * 0.5 : r);
-        age = clamp(abs(b), 0.0, 1.0);
+        age = particle ? trailAge : clamp(abs(b), 0.0, 1.0);
     } else {
         b = tipOnly ? -1.0 + (trailData.x + 1.0) * (1.0 + spread) : trailData.x * (1.0 + spread);
         float vb0 = (clamp(b, -1.0, 1.0) + 1.0) * 0.5;
@@ -171,17 +173,18 @@ void main() {
         }
     }
     vec4 along = lut16(9, age);
-    float energy = alongSet ? along.w * p4.w : vertexColor.a;
+    float energy = alongSet ? along.w * p4.w * (particle ? vertexColor.a : 1.0) : vertexColor.a;
+    vec3 particleTint = particle ? caeToLinear(vertexColor.rgb) : vec3(1.0);
     vec3 coreC = ext ? caeHeat(p0.rgb, ca, x42.x) : p0.rgb;
     vec3 glowL = coreC * ca * mCore * m.x + mix(p1.rgb, p2.rgb, hk) * ha * mHalo * m.y;
     if (ext) glowL += x41.rgb * caeRim(shapeMode == 2 ? ab : d, x41.w) * mHalo * m.w;
     if (hasMat) glowL += hotRow.rgb * hot * hot * (ca + 0.5 * ha);
-    vec3 emitL = glowL * across8(vb) * along.rgb * energy;
+    vec3 emitL = glowL * across8(vb) * along.rgb * energy * particleTint;
     vec3 bodyL = vec3(0.0);
     if (!covering) {
         vec3 edgeC = mix(row(5).rgb, row(6).rgb, vb);
         vec3 texC = maskMode == 3 ? vec3(1.0) : caeToLinear(premultTex && tex.a > 1e-4 ? tex.rgb / tex.a : tex.rgb);
-        bodyL = lut16(25, age).rgb * edgeC * texC * (p3.x * bodyMask * mBody * vertexColor.a * m.z);
+        bodyL = lut16(25, age).rgb * edgeC * texC * particleTint * (p3.x * bodyMask * mBody * vertexColor.a * m.z);
     }
     if (CaGlow > 0.5) {
         // Shared glow buffer: linear energy × bloom strength; alpha carries luminance × radius (radius estimate).

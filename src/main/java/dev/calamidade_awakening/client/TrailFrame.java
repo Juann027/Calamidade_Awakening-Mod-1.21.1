@@ -10,6 +10,7 @@ import com.mojang.blaze3d.vertex.VertexFormatElement;
 import dev.calamidade_awakening.api.Basis;
 import dev.calamidade_awakening.api.EmissionMath;
 import dev.calamidade_awakening.api.EmissionRows;
+import dev.calamidade_awakening.api.ParticleBudget;
 import dev.calamidade_awakening.api.PrimitiveMesher;
 import dev.calamidade_awakening.api.QualityProfile;
 import dev.calamidade_awakening.api.TrailBudget;
@@ -90,7 +91,7 @@ final class TrailFrame {
     /** 0.16.1: emission rows of the frame and the shared selective bloom. */
     private final TrailEmission emission = new TrailEmission();
     private final EmissionGlow glow = new EmissionGlow();
-    private final boolean[] runBloom = new boolean[TrailBudget.MAX_DRAWS];
+    private final boolean[] runBloom = new boolean[TrailBudget.MAX_DRAWS + ParticleBudget.MAX_DRAWS];
     private int emissionTexture;
     private String profile = "BALANCED";
 
@@ -166,7 +167,20 @@ final class TrailFrame {
     /** A trail competing for this frame. */
     private record Drawable(Instance instance, Emitter emitter, double distance, int key) {}
 
-    TrailFrame(StageScene scene) { this.scene = scene; }
+    /** 0.16.8: native particles, a sub-lane drawn in this lane's batch after the trails and primitives. */
+    final ParticleFrame particles;
+    private org.joml.Vector3f camLeft = new org.joml.Vector3f(1, 0, 0), camUp = new org.joml.Vector3f(0, 1, 0),
+        camLook = new org.joml.Vector3f(0, 0, 1);
+    /** Quads written so far in this frame's build (particle runs continue from it). */
+    private int laneQuads;
+    private int particleRuns;
+    private boolean particleRunOpened;
+    private ParticleBudget.Limits particleLimits = ParticleBudget.of("BALANCED");
+
+    TrailFrame(StageScene scene) {
+        this.scene = scene;
+        particles = new ParticleFrame(scene);
+    }
 
     void shader(ShaderInstance value) { shader = value; }
 
@@ -180,6 +194,7 @@ final class TrailFrame {
     void clear() {
         live.clear();
         budget.reset();
+        particles.clear();
     }
 
     /** Releases GPU buffers and the texture cache (resource reload, logout); trails keep their history. */
@@ -190,6 +205,8 @@ final class TrailFrame {
         bytes = null;
         bufferBytes = 0;
         textures.clear();
+        // 0.16.8: particles are cleared with the lane's resources (resource reload, logout).
+        particles.clear();
         emission.release();
         glow.release();
         emissionTexture = 0;
@@ -204,6 +221,7 @@ final class TrailFrame {
      * which follows each trail's {@link Trail.StopMode}.
      */
     void stopped(long order) {
+        particles.stopped(order);
         Instance inst = live.get(order);
         if (inst == null) return;
         // Natural end: the timeline reached its last ticks, and a sustained instance was released (its loop never ends).
@@ -279,7 +297,16 @@ final class TrailFrame {
         profile = limits.name();
         Vec3 cam = event.getCamera().getPosition();
         primitives(event, cam, partial);
-        if (live.isEmpty() && prims.isEmpty()) {
+        // 0.16.8: particles spawn, simulate, cull and allocate under their own budget.
+        camLeft = event.getCamera().getLeftVector();
+        camUp = event.getCamera().getUpVector();
+        camLook = event.getCamera().getLookVector();
+        Matrix4f proj = event.getProjectionMatrix();
+        var window = mc.getWindow();
+        double aspect = window.getHeight() > 0 ? window.getWidth() / (double) window.getHeight() : 16 / 9.0;
+        particleLimits = ParticleBudget.of(limits.name());
+        boolean particlesVisible = particles.update(current, now, partial, cam, event.getFrustum(), Math.abs(proj.m11()), aspect, limits.name());
+        if (live.isEmpty() && prims.isEmpty() && !particlesVisible) {
             stats.prepareMs = 0;
             glow.idleFrame();
             return;
@@ -571,17 +598,19 @@ final class TrailFrame {
 
     // Draw runs of this frame.
     private int runs;
-    private final int[] runFirst = new int[TrailBudget.MAX_DRAWS], runQuads = new int[TrailBudget.MAX_DRAWS];
-    private final Trail.Blend[] runBlend = new Trail.Blend[TrailBudget.MAX_DRAWS];
-    private final boolean[] runDepth = new boolean[TrailBudget.MAX_DRAWS], runPixel = new boolean[TrailBudget.MAX_DRAWS];
-    private final int[] runTexture = new int[TrailBudget.MAX_DRAWS];
+    private static final int RUNS = TrailBudget.MAX_DRAWS + ParticleBudget.MAX_DRAWS;
+    private final int[] runFirst = new int[RUNS], runQuads = new int[RUNS];
+    private final Trail.Blend[] runBlend = new Trail.Blend[RUNS];
+    private final boolean[] runDepth = new boolean[RUNS], runPixel = new boolean[RUNS];
+    private final int[] runTexture = new int[RUNS];
     private final net.minecraft.client.renderer.texture.AbstractTexture[] runTex =
-        new net.minecraft.client.renderer.texture.AbstractTexture[TrailBudget.MAX_DRAWS];
+        new net.minecraft.client.renderer.texture.AbstractTexture[RUNS];
 
     /** Budget, ordering, geometry and upload. Returns the trails and primitives drawn. */
     private int build(Vec3 cam, TrailBudget.Limits limits) {
         runs = 0;
-        if ((drawables.isEmpty() && prims.isEmpty()) || shader == null) return 0;
+        boolean anyParticles = particles.stats.visibleEmitters > 0;
+        if ((drawables.isEmpty() && prims.isEmpty() && !anyParticles) || shader == null) return 0;
         record Item(Drawable d, Prim p, int level, String texture, int order, boolean through, Trail.Blend gl,
                     boolean pixel, double distance, int priority, int cost) {}
         List<Item> items = new ArrayList<>();
@@ -716,6 +745,34 @@ final class TrailFrame {
             drawn++;
             used.add(it.texture());
         }
+        // 0.16.8: particle runs after the trails and primitives (own draw-call and particle caps).
+        int particleQuads = 0;
+        if (anyParticles) {
+            laneQuads = quads;
+            particleRuns = 0;
+            particleQuads = particles.build(builder, emission, bloomLevels, new ParticleFrame.Runs() {
+                @Override public boolean open(Trail.Blend gl, boolean depth, boolean pixel, String texture) {
+                    particleRunOpened = false;
+                    boolean same = runs > 0 && particleRuns > 0 && runBlend[runs - 1] == gl && runDepth[runs - 1] == depth
+                        && runPixel[runs - 1] == pixel && texture.equals(textures.name(runTexture[runs - 1]));
+                    if (same) return true;
+                    if (particleRuns >= particleLimits.draws() || runs >= runFirst.length) return false;
+                    startRun(laneQuads, gl, depth, pixel, texture);
+                    particleRuns++;
+                    particleRunOpened = true;
+                    used.add(texture);
+                    return true;
+                }
+                @Override public void add(int count, boolean bloom) {
+                    if (count == 0 && particleRunOpened && runQuads[runs - 1] == 0) { runs--; particleRuns--; return; }
+                    runQuads[runs - 1] += count;
+                    if (bloom) runBloom[runs - 1] = true;
+                    laneQuads += count;
+                }
+            }, cam, camLeft, camUp, camLook);
+            quads = laneQuads;
+            particles.stats.runs = particleRuns;
+        }
         MeshData mesh = builder.build();
         if (mesh == null || quads == 0) {
             if (mesh != null) mesh.close();
@@ -736,7 +793,7 @@ final class TrailFrame {
         stats.vertices = quads * 4;
         stats.textures = used.size();
         stats.bufferBytes = bufferBytes;
-        return drawn + stats.primitivesDrawn;
+        return drawn + stats.primitivesDrawn + (particleQuads > 0 ? 1 : 0);
     }
 
     /** Opens a draw run at quad {@code first}. */

@@ -231,6 +231,9 @@ public final class PerfOverlay {
     // 0.16.0: trail counters of the last frame.
     private static TrailFrame.Stats trailStats;
     static void trails(TrailFrame.Stats stats) { trailStats = stats; }
+    private static ParticleFrame.Stats particleStats;
+    /** 0.16.8: particle counters of the last frame (F7 trails page). */
+    static void particles(ParticleFrame.Stats stats) { particleStats = stats; }
 
     /** 0.16.0: compact one-line trail summary (tests and the trails page). */
     static String trailSummary() {
@@ -505,6 +508,18 @@ public final class PerfOverlay {
 
     /** 0.16.0: the trails page: where the trails went, geometry, GPU traffic and the limits in use. */
     private static void trailLines(Sectioned lines) {
+        // 0.16.8: native particles, drawn in this lane's batch after the trails and primitives.
+        var ps = particleStats;
+        if (ps == null || ps.instances == 0 && ps.alive == 0)
+            lines.add(Component.translatableWithFallback(PREFIX + "particles.idle", "Particles: none resident (no cost)"));
+        else {
+            lines.add(Component.translatableWithFallback(PREFIX + "particles.where", "Particles: %s alive in %s instances \u00b7 %s emitters (%s emitting, %s drawn, %s culled, %s dormant) \u00b7 %s draining", ps.alive, ps.instances, ps.emitters,
+                ps.emitting, ps.visibleEmitters, ps.culledEmitters, ps.dormant, ps.draining));
+            lines.add(Component.translatableWithFallback(PREFIX + "particles.budget", "  drawn %s \u00b7 rejected by budget %s (%s emitters) \u00b7 refused at spawn %s \u00b7 thinned by density %s \u00b7 integrated %s \u00b7 collisions %s", ps.drawn, ps.rejected,
+                ps.rejectedEmitters, ps.refused, ps.thinned, ps.integrated, ps.collisions));
+            lines.add(Component.translatableWithFallback(PREFIX + "particles.gpu", "  quads %s \u00b7 draw runs %s \u00b7 look rows %s (fallbacks %s) \u00b7 coverage %s screens \u00b7 CPU simulate %s ms + mesh %s ms \u00b7 allocated %s B \u00b7 limits %s (drawn/resident/runs)", ps.quads, ps.runs, ps.rows,
+                ps.lookFallbacks, format(ps.coverage), format(ps.simulateMs), format(ps.meshMs), ps.allocatedBytes, ps.limits));
+        }
         var t = trailStats;
         if (t == null || (t.resident == 0 && t.endedTotal == 0)) {
             lines.add(Component.translatableWithFallback(PREFIX + "trails.idle", "Trails: none resident (no cost)"));

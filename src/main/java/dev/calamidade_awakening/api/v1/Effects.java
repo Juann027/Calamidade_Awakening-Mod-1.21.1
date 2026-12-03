@@ -431,6 +431,26 @@ public final class Effects {
     }
 
     /**
+     * (0.16.8, experimental) Attaches 1..{@value ParticleEmitter#MAX_PER_EFFECT} native {@link ParticleEmitter particle
+     * emitters} (sparks, embers, smoke, dust, debris, plasma motes) to a registered external effect. Call once per effect
+     * during mod construction (common side), after {@link #register} and after {@link #timeline} when an emitter reads
+     * tracks, a phase or markers. No packet carries particles: each client spawns them deterministically from the
+     * synchronized instance (seed and clock), simulates them in pooled arrays and draws them in the trail lane's shared
+     * batch, under their own per-profile budgets (they never take the trail, primitive, beam, light or decal budgets).
+     * Visual only.
+     *
+     * <pre>{@code
+     * Effects.particles(ID,
+     *     ParticleEmitter.at(Point.center(0, .5, 0)).disc(1.5f).rate(80).speed(.3f, .8f).acceleration(0, 1.2f, 0)
+     *         .lifetime(30, 50).size(.15f, .3f).sizeOverLife(Trail.Curve.linear(.6f, 1.6f))
+     *         .alphaOverLife(Trail.Curve.taper(.1f, .6f)).colors(0xc0606060, 0x00303030).lit().build());
+     * }</pre>
+     */
+    public static void particles(ResourceLocation id, ParticleEmitter... emitters) {
+        VisualKind.setParticles(Objects.requireNonNull(id), List.of(Objects.requireNonNull(emitters)));
+    }
+
+    /**
      * Attaches 1..{@value TerrainEdit#MAX_PER_EFFECT} {@link TerrainEdit terrain edits} to a registered external effect
      * (0.11.0): excavation, burnt shell, real blocks or a structure placed at a marker of the effect's timeline, with
      * the heat and the falling stand-in drawn by the client. Call once per effect during mod construction on both sides

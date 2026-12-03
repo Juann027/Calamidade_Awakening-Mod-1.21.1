@@ -14,7 +14,8 @@ import dev.calamidade_awakening.api.v1.Trail;
  * host has an emission; a host never needs its own draw call or shader for its style.
  */
 final class TrailEmission {
-    static final int ROWS = TrailBudget.MAX_TRAILS + PrimitiveMesher.MAX_PER_FRAME;
+    static final int ROWS = TrailBudget.MAX_TRAILS + PrimitiveMesher.MAX_PER_FRAME
+        + dev.calamidade_awakening.api.ParticleBudget.MAX_LOOKS;
     private final EmissionRows rows = new EmissionRows(ROWS);
     private DataTexture texture;
 
@@ -40,6 +41,12 @@ final class TrailEmission {
     void write(Primitive p, Primitive.State st, Emission em, Emission.State es, float spread, float bloom, float v0, float v1,
                EmissionRows.Context ctx) {
         rows.writePrimitive(p, st, em, es, spread, bloom, v0, v1, ctx);
+    }
+
+    /** 0.16.8: writes the row of a particle emitter's look reserved by {@link #reserve()}. */
+    void writeParticle(Primitive p, Primitive.State st, Emission em, Emission.State es, float spread, float bloom, float v0,
+                       float v1, EmissionRows.Context ctx) {
+        rows.writeParticle(p, st, em, es, spread, bloom, v0, v1, ctx);
     }
 
     /** Uploads this frame's rows; returns the texture id (0 when nothing was written). */

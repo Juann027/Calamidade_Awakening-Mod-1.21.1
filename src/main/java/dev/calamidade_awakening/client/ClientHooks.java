@@ -495,6 +495,15 @@ public final class ClientHooks {
         };
     }
 
+    /** 0.16.8: one-line particle counters of the last frame (tests, F7, the VFX Sample's laboratory). */
+    public static String particleSummary() { return TRAILS.particles.summary(); }
+
+    /** 0.16.8: live particles and resident particle instances (tests). */
+    public static int[] particleCounts() { return new int[] {TRAILS.particles.alive(), TRAILS.particles.instances()}; }
+
+    /** 0.16.8: drops every particle at once (tests, {@code /calamidade_client particles clear}). */
+    public static void clearParticles() { TRAILS.particles.clear(); }
+
     /** 0.16.0: one-line trail counters of the last frame (tests, F7). */
     public static String trailSummary() { return PerfOverlay.trailSummary(); }
 
@@ -707,6 +716,7 @@ public final class ClientHooks {
         // 0.16.0: trails have their own lane (every resident instance with trails, not only the drawn ones).
         TRAILS.render(event, partial, plan.limits());
         PerfOverlay.trails(TRAILS.stats);
+        PerfOverlay.particles(TRAILS.particles.stats);
         PerfOverlay.plan(plan);
         PerfOverlay.vertices(GEOMETRY.lastVertices());
     }

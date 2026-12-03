@@ -224,6 +224,27 @@ public final class VisualKind {
         kind.primitives = list;
     }
 
+    // 0.16.8: optional native particle emitters, simulated and drawn by the client's trail lane (no packet).
+    private volatile java.util.List<dev.calamidade_awakening.api.v1.ParticleEmitter> particles = java.util.List.of();
+
+    /** Registered particle emitters, in registration order (empty when none). */
+    public java.util.List<dev.calamidade_awakening.api.v1.ParticleEmitter> particles() { return particles; }
+
+    /** Binds 1..8 particle emitters once; tracks, phases and markers they read must exist in the timeline registered before. */
+    public static synchronized void setParticles(net.minecraft.resources.ResourceLocation id,
+            java.util.List<dev.calamidade_awakening.api.v1.ParticleEmitter> value) {
+        VisualKind kind = BY_NAME.get(id.toString());
+        if (kind == null || kind.externalKey == null)
+            throw new IllegalArgumentException("Register the external effect before its particles: " + id);
+        if (!kind.particles.isEmpty()) throw new IllegalArgumentException("Duplicate particles: " + id);
+        var list = java.util.List.copyOf(value);
+        if (list.isEmpty() || list.size() > dev.calamidade_awakening.api.v1.ParticleEmitter.MAX_PER_EFFECT)
+            throw new IllegalArgumentException("Expected 1.." + dev.calamidade_awakening.api.v1.ParticleEmitter.MAX_PER_EFFECT
+                + " particle emitters per effect: " + id);
+        for (var emitter : list) emitter.validate(kind.clock());
+        kind.particles = list;
+    }
+
     // 0.16.7: optional surface decals, projected by the client's terrain surface pass (no packet, no block change).
     private volatile java.util.List<dev.calamidade_awakening.api.v1.Decal> decals = java.util.List.of();
 

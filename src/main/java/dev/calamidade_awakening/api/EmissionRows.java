@@ -28,6 +28,12 @@ public final class EmissionRows {
     public static final int FLAG_EXTENDED = 16;
     /** Row flag: texels 44-49 hold a material. */
     public static final int FLAG_MATERIAL = 32;
+    /**
+     * Row flag (0.16.8): a particle look. The shader reads the life fraction from the vertex (UV2) even for radial
+     * shapes, so the emission {@code along} gradient runs over each particle's life, and tints and fades the result
+     * with the vertex color. Rows without it are read exactly as before.
+     */
+    public static final int FLAG_PARTICLE = 64;
     /** Shape modes of texel 42.z. */
     public static final int STRIP = 0, RADIAL = 1, FLAT = 2;
 
@@ -96,6 +102,20 @@ public final class EmissionRows {
                                float v0, float v1, Context ctx) {
         boolean covering = p.blend() != Trail.Blend.ADDITIVE;
         int flags = (em.along() != null ? 1 : 0) | (covering ? 2 : 0) | (p.blend() == Trail.Blend.PREMULTIPLIED ? 4 : 0);
+        float[] table = tables.computeIfAbsent(p, k -> table(em, p.gradient()));
+        write(em, es, st.intensity(), Math.clamp(st.alpha() * st.weight(), 0f, 1f), covering, flags, spread, bloom, v0, v1,
+            0xffffffff, 0xffffffff, st.tint(), table, ctx);
+    }
+
+    /**
+     * Writes the row of a particle emitter's look (0.16.8): the template primitive's emission, material, texture and
+     * blend, flagged {@link #FLAG_PARTICLE}. One row per emitter per frame, shared by all its particles.
+     */
+    public void writeParticle(Primitive p, Primitive.State st, Emission em, Emission.State es, float spread, float bloom,
+                              float v0, float v1, Context ctx) {
+        boolean covering = p.blend() != Trail.Blend.ADDITIVE;
+        int flags = (em.along() != null ? 1 : 0) | (covering ? 2 : 0) | (p.blend() == Trail.Blend.PREMULTIPLIED ? 4 : 0)
+            | FLAG_PARTICLE;
         float[] table = tables.computeIfAbsent(p, k -> table(em, p.gradient()));
         write(em, es, st.intensity(), Math.clamp(st.alpha() * st.weight(), 0f, 1f), covering, flags, spread, bloom, v0, v1,
             0xffffffff, 0xffffffff, st.tint(), table, ctx);

@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.calamidade_awakening'
-version = '0.16.7'
+version = '0.16.8'
 base { archivesName = 'calamidade_awakening' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -353,6 +353,16 @@ tasks.register('testDecals', JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'dev.calamidade_awakening.DecalCheck'
+}
+
+// 0.16.8: Particle Engine pure tests (API, deterministic variation, shapes, closed-form motion, exact schedule, budgets,
+// registration, row and shader wiring, analytic cost). Also part of checkBudget.
+tasks.register('testParticles', JavaExec) {
+    group = 'verification'
+    description = 'Particle Engine API, determinism, motion, schedule and budget tests (pure, no game launch).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.calamidade_awakening.ParticleCheck'
 }
 
 // 0.16.4: WebGL preview data of primitives and materials (real PrimitiveMesher geometry and EmissionRows packing),
