@@ -1,3 +1,31 @@
+# 0.17.0 - Sky Objects & Blockbench Integration (experimental)
+
+Engine **0.17.0**, VFX Sample **1.17.0**. **No network channel added or changed** (run the same engine version on the
+server and every client). Public API: additive only. Chapter: [docs/MODELS-0.17.0.md](docs/MODELS-0.17.0.md).
+
+- **`Model`** (`api.v1`): a Blockbench / GeckoLib-style asset: `.geo.json` (Bedrock geometry 1.8–1.21: bones, pivots,
+  rotations, box and per-face UV, mirror, inflate, rotated cubes, planes, locators) + optional `.animation.json`
+  (clips, loop modes, linear / catmull-rom / step keyframes; Molang counts as 0) + materials (`Model.Material`: emissive
+  maps, `OPAQUE` / `CUTOUT` / `TRANSLUCENT`, lit or unlit, tint, emission, opacity, per bone). GeckoLib not required.
+- **`SkyModel`**: a model as a sky object: direction, angular size, orientation, spin, facing `VIEWER` / `WORLD` /
+  `PATH`, motion and anchors, animations (`Model.Animation`: play, loop, once, hold, speed, offset, weight, timeline
+  time and weight), lighting (`SUN`, `light(SkyAnchor)`, `light(az, el)`, `unlit()`), the usual sky-object reactions,
+  priority, LOD (`lod`) with an impostor or image `fallback`, tracks. Hosts: `Effects.models` (≤ 4 per effect),
+  `SkyProfile.StateBuilder.models`.
+- **Sockets**: `SkyAnchor.socket(id, bone)` attaches followers to a bone or locator; `Point.skySocket(model, bone,
+  distance)` gives other effects a camera-relative point.
+- **Rendering**: `client/SkyModels` in the sky objects frame (async parse and bake, budgeted mesh uploads, GPU skinning
+  from one data texture, per-model depth slices in the main depth buffer cleared before and after, a depth pre-pass while
+  fading, translucent after opaque, coverage layer). Core shader `sky_model`. No framebuffer, pass, entity or packet.
+- **Budgets**: per profile instances 2 / 6 / 12 / 24, quads 2 048 / 12 000 / 32 000 / 65 536, bones 64 / 256 / 768 /
+  1 536, draws 8 / 24 / 48 / 96; tiers FULL / REDUCED / FALLBACK / HIDDEN with hysteresis. F7: "Sky models" and "Model
+  cost" lines.
+- **VFX Sample 1.17.0**: Model Laboratory, `/vfxsample models satellite|station|planet|animated|creature|portal|
+  lighting|lod|hero|stress <n>|list|stop|reset` (also `/vfxsample celestial models ...`), six original models generated
+  by `scripts/make_model_lab_assets.py`.
+- **Tests**: `testModels` (pure, in `checkBudget`), `testModelsGame` (client, in game: 71 checks passed, software rendering).
+- **Experimental JARs** (no release; pinned to `fb29a07`): [calamidade_awakening-0.17.0.jar](https://github.com/Juann027/Calamidade_Awakening-Mod-1.21.1/raw/fb29a075cf24f9086a0339c0df523e788752a51c/dist/calamidade_awakening-0.17.0.jar), [vfx-sample-1.17.0.jar](https://github.com/Juann027/Calamidade_Awakening-Mod-1.21.1/raw/fb29a075cf24f9086a0339c0df523e788752a51c/dist/vfx-sample-1.17.0.jar); SHA-256 in `dist/SHA256SUMS.txt`.
+
 # VFX Sample 1.16.7 - Celestial Laboratory consolidation
 
 Sample-only change on engine **0.16.9** (no engine, API or network change). `/vfxsample celestial` is the one canonical

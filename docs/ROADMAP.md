@@ -2,13 +2,13 @@
 
 ## Current experimental priority
 
-**0.16.9 Advanced Celestial Rendering / VFX Sample 1.16.6.** Analytic solid sky bodies (`Celestial.Solid`): spheres,
-cubes and ellipsoids with directional light, phases from geometry, terminators, limb, ambient, toon ramps, procedural
-or image surfaces (terrain, rock, gas-giant bands and storms, stellar granulation), clouds, emissive regions,
-atmospheres, rings, prominences and pulsation, in pixel-art or smooth styles; hosted by sky images (`SkyImage.body`) and
-sun/moon replacements. Rendered in the existing quads (shared include `calamidade_solid.glsl`), with LOD by apparent size
-and per-profile priority admission. No new pass, packet or world light. See [CELESTIAL-0.16.9.md](CELESTIAL-0.16.9.md).
-Physical-GPU and artistic validation are pending the maintainer's manual test.
+**0.17.0 Sky Objects & Blockbench Integration / VFX Sample 1.17.0.** Blockbench / GeckoLib-style models
+(`.geo.json` + `.animation.json`) rendered as sky objects (`Model`, `SkyModel`): bones, pivots, box and per-face UV,
+locators, clips with blending and timeline control, sockets (`SkyAnchor.socket`, `Point.skySocket`), directional or
+anchored lighting, emissive and translucent materials, per-model depth with self-occlusion, LOD tiers with authored
+impostor or image fallbacks, per-profile caps and F7 lines. One more candidate type in the existing sky objects frame;
+no pass, framebuffer, entity or packet; GeckoLib not required. See [MODELS-0.17.0.md](MODELS-0.17.0.md). Physical-GPU
+and artistic validation are pending the maintainer's manual test.
 
 **Completed in this line:**
 
@@ -21,9 +21,10 @@ Physical-GPU and artistic validation are pending the maintainer's manual test.
 - **0.16.6 Advanced Terrain** — implemented, awaiting manual approval. See [TERRAIN-0.16.6.md](TERRAIN-0.16.6.md).
 - **0.16.7 Decal & Surface FX** — implemented, awaiting manual approval. See [DECALS-0.16.7.md](DECALS-0.16.7.md).
 - **0.16.8 Particle Engine** — implemented, awaiting manual approval. See [PARTICLES-0.16.8.md](PARTICLES-0.16.8.md).
-- **0.16.9 Advanced Celestial Rendering** — implemented (this version), awaiting manual approval.
+- **0.16.9 Advanced Celestial Rendering** — implemented, awaiting manual approval. See [CELESTIAL-0.16.9.md](CELESTIAL-0.16.9.md).
+- **0.17.0 Sky Objects & Blockbench Integration** — implemented (this version), awaiting manual approval.
 
-**Next, in Shooting Star-oriented order (not started):** Synthetic cinematic environments (independent cinematic spaces, cameras and scale), then model-backed sky objects reusing the `Celestial.Solid` lighting and admission. Each reuses the shared infrastructure (trail lane batches and rows, materials,
+**Next, in Shooting Star-oriented order (not started):** **Synthetic Space & Cinematics** (independent cinematic spaces, cameras and scale; a cinematic model host reusing `Model`, `ModelClips` and `ModelMath` with camera-space placement). Recorded celestial limitations to revisit there: per-frame allocation growth of the sky image pipeline, billboard-relative orientation of analytic bodies, constant (track-less) profile states, and the replaced sun/moon light anchor. Each reuses the shared infrastructure (trail lane batches and rows, materials,
 primitives, beam paths, budgets with HERO priority) instead of parallel systems, with selective quality scaling and
 backwards compatibility. The longer-term rendering recommendations of the Shooting Star investigation are kept below in
 [Shooting Star capability objective](#shooting-star-capability-objective-future-rendering-work).

@@ -1,4 +1,25 @@
-# Command reference (0.16.9 Experimental, VFX Sample 1.16.7)
+# Command reference (0.17.0 Experimental, VFX Sample 1.17.0)
+
+## Model Laboratory (VFX Sample 1.17.0: Blockbench sky models)
+
+| Command | Shows |
+|---|---|
+| `/vfxsample models satellite` | animated satellite (box UV, mirror, emissive beacon, three clips) |
+| `/vfxsample models station` | spinning station with a translucent dome; a satellite docked to its `dock` socket |
+| `/vfxsample models planet` | voxel planet with `WORLD` facing, clouds and rings, sun-lit |
+| `/vfxsample models animated` | three orreries: blended clips, a timeline-scrubbed clip, a quarter-speed clip |
+| `/vfxsample models creature` | a leviathan crossing the sky with `PATH` facing (swim, roar) |
+| `/vfxsample models portal` | an opening, swirling, growing portal (unlit, emissive, translucent) |
+| `/vfxsample models lighting` | one planet lit by the sun, a fixed direction, a lamp image, and unlit |
+| `/vfxsample models lod` | stations at 2°, 6°, 20°, 45°: impostor fallback, reduced, full |
+| `/vfxsample models hero` | a 70° hero station, its docked satellite and an orbiting leviathan |
+| `/vfxsample models stress <1..48>` | n models (four per effect) for admission, demotion and F7 |
+| `/vfxsample models list` · `stop` · `reset` | list the demos; release (fade); end at once |
+
+The same demos are under `/vfxsample celestial models <demo>` (one lifecycle with the Celestial Laboratory). Morning
+(`/time set 2500`) shows the lit sides best. F7 sky page: "Sky models" and "Model cost" lines. See
+[MODELS-0.17.0.md](MODELS-0.17.0.md#6-model-laboratory-vfx-sample-1170).
+
 
 ## Celestial Laboratory (VFX Sample 1.16.7: one tree for every sky-body demo)
 
@@ -10,7 +31,7 @@
 | `analytic` | `phases` (phases from geometry), `pixel`, `planet`, `gasgiant`, `star`, `rings`, `system`, `hero` | `/vfxsample cosmos <demo>` |
 | `eclipse` | `eclipse` (Sky eclipse disk over a replaced sun), `solid` (analytic dark body over an analytic star) | `celestial eclipse`, `cosmos eclipse` |
 | `examples` | `sun`, `boss` | `celestial example sun\|boss` |
-| `models` | reserved for model-backed sky objects (none yet) | — |
+| `models` | `satellite`, `station`, `planet`, `animated`, `creature`, `portal`, `lighting`, `lod`, `hero` (0.17.0 sky models) | `/vfxsample models <demo>` |
 
 Shared: `/vfxsample celestial stress <1..96>` (analytic bodies, rounded up to 8; alias `cosmos stress`), `list
 [category]`, `stop` (release: fade back), `reset` (end at once). One lifecycle for every demo: starting one releases the
@@ -221,6 +242,8 @@ English task names are canonical; the Portuguese names stay operational.
 | `testParticles` | — | (0.16.8) Particle Engine pure checks: API limits, determinism, shapes, ballistic motion, exact emission schedule, budgets, registration and wiring, analytic cost. Also in `checkBudget`. |
 | `testSolids` | — | (0.16.9) Advanced Celestial Rendering pure checks: `Celestial.Solid` API and hosts, compatibility, silhouettes, phases from geometry, orbits, LOD and admission per profile, row layout, shader wiring. Also in `checkBudget`. |
 | `solidPreviewData` | — | (0.16.9) Prints the scenes and silhouette probes for `node scripts/solid_preview.cjs` (WebGL: compiles both host shaders, GLSL vs Java probes, contact sheet in `build/solid-preview/`). |
+| `testModels` | — | (0.17.0) Sky Objects & Blockbench Integration pure checks: geometry and animation parsing, UV, poses, clips, invalid files, placement, budgets, admission, sockets, API, wiring, bundled sample models. Also in `checkBudget`. |
+| `testModelsGame` | — | (0.17.0) Client (xvfb-run), Model Laboratory in game: inactive cost, every demo, socket, missing/invalid geometry, reload, celestial compatibility, four profiles under `models stress 48`. Report `run/test-models/calamidade-models.txt`. Requires `testGame` and the vfx-sample built. |
 | `testCosmosGame` | — | (0.16.9) Client (xvfb-run), Cosmos Laboratory in game: inactive cost, every demo, sun/moon hosts, the four profiles under `stress 96`. Report `run/test-cosmos/calamidade-cosmos.txt`. Requires `testGame` and the vfx-sample built. |
 | `testParticlesGame` | — | (0.16.8) Client (xvfb-run), Particle Laboratory in game: inactive cost, every demo, DRAIN/CLEAR, natural end, explicit clear, caps per profile under stress, vanilla vs native comparison. Report `run/test-particles/calamidade-particles.txt`. Requires `testGame` and the vfx-sample built. |
 | `testSurfaceGame` | — | (0.16.7) Client (xvfb-run), Surface FX Laboratory in game: inactive frame, every demo, aftermath and removal, HERO end, chunk unload, caps per profile under stress. Requires `testGame` and the vfx-sample built. |
