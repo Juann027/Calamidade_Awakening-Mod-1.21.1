@@ -104,6 +104,7 @@ public final class CalamidadeTeste {
         if (FMLEnvironment.dist == Dist.CLIENT && "cosmos".equals(System.getProperty("calamidade.teste"))) CosmosScript.register();
         // 0.17.0: Sky Objects & Blockbench Integration with the Model Laboratory of the vfx-sample (xvfb-run -a ./gradlew testModelsGame).
         if (FMLEnvironment.dist == Dist.CLIENT && "models".equals(System.getProperty("calamidade.teste"))) ModelScript.register();
+        if (FMLEnvironment.dist == Dist.CLIENT && "space".equals(System.getProperty("calamidade.teste"))) SpaceScript.register();
         // 0.16.5: Advanced Beam & Trail (Advanced Beam & Trail Laboratory of the vfx-sample).
         if (FMLEnvironment.dist == Dist.CLIENT && "beams".equals(System.getProperty("calamidade.teste"))) BeamScript.register();
     }
@@ -354,7 +355,7 @@ public final class CalamidadeTeste {
     private static void started(ServerStartedEvent event) {
         String fase = System.getProperty("calamidade.teste");
         if (fase == null || fase.isBlank() || fase.equals("cliente") || fase.equals("medicao") || fase.equals("atlas")
-            || fase.equals("ceu") || fase.equals("chefe") || fase.equals("orfaos") || fase.equals("luz") || fase.equals("trails") || fase.equals("celestial") || fase.equals("impact") || fase.equals("material") || fase.equals("surface") || fase.equals("particles") || fase.equals("cosmos") || fase.equals("models") || fase.equals("beams") || fase.equals("backdrop") || fase.equals("estrelas") || fase.equals("imagens")) return;
+            || fase.equals("ceu") || fase.equals("chefe") || fase.equals("orfaos") || fase.equals("luz") || fase.equals("trails") || fase.equals("celestial") || fase.equals("impact") || fase.equals("material") || fase.equals("surface") || fase.equals("particles") || fase.equals("cosmos") || fase.equals("models") || fase.equals("space") || fase.equals("beams") || fase.equals("backdrop") || fase.equals("estrelas") || fase.equals("imagens")) return;
         Thread thread = new Thread(new Roteiro(event.getServer(), fase), "Calamidade teste em jogo");
         thread.setDaemon(true);
         thread.start();

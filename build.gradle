@@ -149,6 +149,16 @@ neoForge {
             programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
         }
+        // 0.17.1: Synthetic Space & Cinematics in game (Synthetic Space Laboratory of the vfx-sample in mods/), one client launch.
+        spaceGame {
+            client()
+            sourceSet = sourceSets.testeJogo
+            gameDirectory = layout.projectDirectory.dir('run/test-space').asFile
+            systemProperty 'calamidade.teste', 'space'
+            programArgument '--quickPlaySingleplayer'; programArgument 'teste'
+            programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
+            loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
+        }
         // 0.16.8: Particle Engine in game (Particle Laboratory of the vfx-sample in mods/), one client launch.
         particlesGame {
             client()
@@ -1586,5 +1596,46 @@ tasks.register('testModelsGame') {
         lines.findAll { it.startsWith('MEASURE') || it.startsWith('INFO') }.each { logger.lifecycle(it) }
         logger.lifecycle("testModelsGame: ${lines.count { it.startsWith('PASS') }} checks passed, ${failed.size()} failed (${report})")
         if (!failed.isEmpty()) throw new GradleException('testModelsGame:\n' + failed.join('\n'))
+    }
+}
+
+// 0.17.1: focused Synthetic Space & Cinematics validation in game (xvfb-run -a ./gradlew testSpaceGame): inactive cost,
+// every Synthetic Space Laboratory demo (scenes and stages counted, image changed, capture, release), the scene camera
+// (stop, natural end and a dimension change restore it), scene points, sky continuity and the four quality profiles under
+// space stress 64 mixed. Report in run/test-space/calamidade-space.txt. Requires testGame and the vfx-sample built.
+def testSpaceDir = layout.projectDirectory.dir('run/test-space').asFile
+def prepareSpaceGame = tasks.register('prepareSpaceGame') {
+    group = 'verification'
+    description = 'Copies the testGame world and the vfx-sample JAR to run/test-space.'
+    mustRunAfter 'testeJogo'
+    doLast {
+        def world = new File(testeJogoDir, 'world')
+        if (!world.isDirectory()) throw new GradleException('prepareSpaceGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
+        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        if (sample.isEmpty()) throw new GradleException('prepareSpaceGame: run ./gradlew -p examples/vfx-sample build first')
+        ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testSpaceDir, it)) }
+        project.delete(new File(testSpaceDir, 'calamidade-space.txt'))
+        project.copy { from world; into new File(testSpaceDir, 'saves/teste'); exclude 'session.lock'; exclude 'data/calamidade_awakening_*' }
+        project.copy { from sample; into new File(testSpaceDir, 'mods') }
+        new File(testSpaceDir, 'options.txt').text = ['onboardAccessibility:false', 'pauseOnLostFocus:false',
+            'renderDistance:8', 'simulationDistance:8', 'guiScale:2', 'tutorialStep:none', 'skipMultiplayerWarning:true',
+            'narrator:0', 'soundCategory_master:0.0', 'renderClouds:"false"', 'joinedFirstServer:true', 'lang:en_us',
+            'maxFps:260', 'enableVsync:false'].join('\n') + '\n'
+    }
+}
+tasks.configureEach { task -> if (task.name == 'runSpaceGame') task.dependsOn prepareSpaceGame }
+tasks.register('testSpaceGame') {
+    group = 'verification'
+    description = 'Synthetic Space & Cinematics in game with the Synthetic Space Laboratory (needs a screen: xvfb-run); fails if a case fails.'
+    dependsOn 'runSpaceGame'
+    doLast {
+        def report = new File(testSpaceDir, 'calamidade-space.txt')
+        if (!report.exists()) throw new GradleException('testSpaceGame: the report was not written')
+        def lines = report.readLines('UTF-8')
+        def failed = lines.findAll { it.startsWith('FAIL') }
+        if (!lines.contains('END space')) failed << "FAIL incomplete script (missing 'END space')"
+        lines.findAll { it.startsWith('MEASURE') || it.startsWith('INFO') }.each { logger.lifecycle(it) }
+        logger.lifecycle("testSpaceGame: ${lines.count { it.startsWith('PASS') }} checks passed, ${failed.size()} failed (${report})")
+        if (!failed.isEmpty()) throw new GradleException('testSpaceGame:\n' + failed.join('\n'))
     }
 }
