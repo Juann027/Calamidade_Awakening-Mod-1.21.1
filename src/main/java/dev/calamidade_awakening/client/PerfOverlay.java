@@ -184,6 +184,16 @@ public final class PerfOverlay {
     }
     private static int objFields, objStars, objNebulae, objActive;
     /**
+     * 0.16.9: analytical celestial bodies of the frame: {images, level 0..3, demoted, complexity}, sun/moon solids drawn,
+     * and {coverage, cost} (screen fractions).
+     */
+    static void solids(int[] counts, int celestial, float[] load) {
+        solidCounts = counts; solidCelestial = celestial; solidLoad = load;
+    }
+    private static int[] solidCounts = new int[7];
+    private static int solidCelestial;
+    private static float[] solidLoad = new float[2];
+    /**
      * Sprites of the frame (0.14.0, phase 4): images and impostors drawn, front layer, sprite textures, estimated memory
      * and budget, uploads this frame, pending loads, failures, refusals, frozen flipbooks and the last problem.
      */
@@ -493,6 +503,11 @@ public final class PerfOverlay {
                 spTextures, spMemory >> 20, spBudget >> 20, spUploads, spPending, spFailures, spRefusals));
             if (!spProblem.isEmpty()) lines.add(Component.literal(spProblem.length() > 110 ? spProblem.substring(0, 110) + "…" : spProblem));
         }
+        if (solidCounts[0] + solidCelestial > 0)
+            lines.add(Component.translatableWithFallback(PREFIX + "solids",
+                "Celestial bodies: %s analytic (+%s sun/moon) · LOD %s/%s/%s/%s · demoted %s · coverage %s%% · cost %s · complexity %s",
+                solidCounts[0], solidCelestial, solidCounts[1], solidCounts[2], solidCounts[3], solidCounts[4], solidCounts[5],
+                format(solidLoad[0] * 100), format(solidLoad[1]), solidCounts[6]));
         lines.add(Component.translatableWithFallback(PREFIX + "world", "Global events: %s", worldEvents));
         section(lines, 4);
         trailLines(lines);

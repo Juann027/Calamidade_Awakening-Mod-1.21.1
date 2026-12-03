@@ -568,6 +568,16 @@ public final class ClientHooks {
         PerfOverlay.skySprites(sprites[0], sprites[1], SKY_OBJECTS.frontDrawn(), cache.spriteTextures(), cache.resident(),
             dev.calamidade_awakening.api.SkySpriteMath.caps(COORDINATOR.limits()).vramBytes(), (int) cache.uploads()[0],
             cache.pending(), cache.failures(), cache.refusals(), SKY_OBJECTS.spritesFrozen(), cache.lastProblem());
+        PerfOverlay.solids(SKY_OBJECTS.solidCounts(), CELESTIAL.solidsDrawn(), SKY_OBJECTS.solidLoad());
+    }
+
+    /**
+     * 0.16.9 (tests): analytical celestial bodies of the last frame: {images, level 0, 1, 2, 3, demoted, complexity,
+     * sun/moon solids drawn}.
+     */
+    public static int[] solidBodies() {
+        int[] c = SKY_OBJECTS.solidCounts();
+        return new int[] {c[0], c[1], c[2], c[3], c[4], c[5], c[6], CELESTIAL.solidsDrawn()};
     }
 
     /**

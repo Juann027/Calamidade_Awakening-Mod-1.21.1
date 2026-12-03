@@ -57,6 +57,7 @@
   "perf.calamidade_awakening.celestial": "Sun and moon: %s",
   "perf.calamidade_awakening.skyobjects": "Sky objects: %s fields (%s stars) · %s nebulae (%s active) · coverage %s",
   "perf.calamidade_awakening.skysprites": "Sky images: %s · impostors: %s · front layer %s · frozen %s",
+  "perf.calamidade_awakening.solids": "Celestial bodies: %s analytic (+%s sun/moon) · LOD %s/%s/%s/%s · demoted %s · coverage %s%% · cost %s · complexity %s",
   "perf.calamidade_awakening.skytextures": "Sky textures: %s · %s/%s MiB · uploads %s · pending %s · invalid %s · refused %s",
   "perf.calamidade_awakening.backdrop.blocked": "blocked (game sky hidden)",
   "perf.calamidade_awakening.backdrop.opaque": "opaque",

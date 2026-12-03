@@ -75,9 +75,15 @@ final class SkyObjectsFrame {
      * sampled state, the state one tick later (direction of motion) and the key of their instance (level of detail).
      */
     record Source(Object object, float brightness, float rotation, float spin, double seconds, Object state, Object ahead, long key,
-                  dev.calamidade_awakening.api.v1.Emission.State emission) {
+                  dev.calamidade_awakening.api.v1.Emission.State emission,
+                  dev.calamidade_awakening.api.v1.Celestial.Solid.State solid) {
         Source(Object object, float brightness, float rotation, float spin, double seconds) {
-            this(object, brightness, rotation, spin, seconds, null, null, 0, null);
+            this(object, brightness, rotation, spin, seconds, null, null, 0, null, null);
+        }
+
+        Source(Object object, float brightness, float rotation, float spin, double seconds, Object state, Object ahead, long key,
+               dev.calamidade_awakening.api.v1.Emission.State emission) {
+            this(object, brightness, rotation, spin, seconds, state, ahead, key, emission, null);
         }
 
         Source(Object object, float brightness, float rotation, float spin, double seconds, Object state, Object ahead, long key) {
@@ -96,8 +102,10 @@ final class SkyObjectsFrame {
             var state = image.sample(now, 1f);
             // 0.16.2: the image's emission, sampled on the same timeline (constants without tracks).
             var emission = image.emission() == null ? null : image.emission().sample(now);
+            // 0.16.9: the image's analytical body, sampled on the same timeline (constants without tracks).
+            var solid = image.solid() == null ? null : image.solid().sample(now);
             out.add(new SkyObjectsMath.Candidate<>(new Source(image, state.brightness(), 0, 0, seconds, state,
-                image.sample(ahead, 1f), order, emission), hero, weight, state.opacity(), order, rank, image.order()));
+                image.sample(ahead, 1f), order, emission, solid), hero, weight, state.opacity(), order, rank, image.order()));
         }
         for (SkyImpostor impostor : impostors) {
             var state = impostor.sample(now, 1f);
@@ -345,6 +353,21 @@ final class SkyObjectsFrame {
             s.seconds() * 20, c.opacity());
     }
 
+    /**
+     * 0.16.9: analytical solid bodies of the last drawn frame among the images (F7, tests): {bodies, level 0, level 1,
+     * level 2, level 3, demoted, complexity}; plus their screen coverage and estimated cost ({@link #solidLoad()}).
+     */
+    int[] solidCounts() {
+        if (sprites == null || drawnImages == 0) return new int[7];   // nothing drawn this frame: no stale counters
+        int[] l = sprites.solidLevels();
+        return new int[] {sprites.solids(), l[0], l[1], l[2], l[3], sprites.solidDemoted(), sprites.solidComplexity()};
+    }
+
+    /** 0.16.9: {coverage, cost} of the solid images of the last drawn frame (screen fractions). */
+    float[] solidLoad() {
+        return sprites == null || drawnImages == 0 ? new float[2] : new float[] {sprites.solidCoverage(), sprites.solidCost()};
+    }
+
     /** Objects resolved by the motion hierarchy in the last resolved frame and how many fell back (F7, tests). */
     int[] motionCounts() { return new int[] {motionNodes, motionFallbacks}; }
 
@@ -370,7 +393,8 @@ final class SkyObjectsFrame {
         boolean anySprites = sprites != null && sprites.prepare(list, new SkySprites.Context(values.timeOfDay(),
             (mc.level.getGameTime() + partial) / 20.0, mc.options.hideLightningFlash().get(), ClientConfig.screenEffects(),
             SkySpriteMath.caps(ClientHooks.coordinator().limits()), modelView, projection, main.width, main.height,
-            ClientConfig.motionEffects()));
+            ClientConfig.motionEffects(), dev.calamidade_awakening.api.CelestialSolidMath.caps(ClientHooks.coordinator().limits()),
+            mc.level.getMoonPhase()));
         if (anySprites) {
             drawnImages = sprites.images();
             drawnImpostors = sprites.impostors();

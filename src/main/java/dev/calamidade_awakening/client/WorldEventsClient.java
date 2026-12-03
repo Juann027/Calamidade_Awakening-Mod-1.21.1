@@ -121,7 +121,8 @@ final class WorldEventsClient {
                 if (!(state.weight() > 0)) continue;
                 // Event priority (0..100) refines the rank: order = priority, then the newest key.
                 out.add(new dev.calamidade_awakening.api.CelestialMath.Candidate<>(new CelestialFrame.Source(c, state,
-                    c.emission() == null ? null : c.emission().sample(sampler), age / 20.0), c.mode(), state.weight(),
+                    c.emission() == null ? null : c.emission().sample(sampler), age / 20.0,
+                    c.solid() == null ? null : c.solid().sample(sampler)), c.mode(), state.weight(),
                     c.priority(), dev.calamidade_awakening.api.CelestialMath.RANK_EVENT,
                     ((long) e.sync().priority() << 40) + e.sync().key()));
             }

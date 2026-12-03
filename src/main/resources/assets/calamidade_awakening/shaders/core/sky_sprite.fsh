@@ -1,6 +1,7 @@
 #version 150
 #moj_import <calamidade_awakening:sky_objects.glsl>
 #moj_import <calamidade_awakening:calamidade_emission.glsl>
+#moj_import <calamidade_awakening:calamidade_solid.glsl>
 
 in vec2 vCorner;
 in vec3 vWorld;
@@ -46,7 +47,9 @@ void main() {
     vec2 size = vec2(textureSize(Sampler0, 0));
     vec2 dx = dFdx(corner), dy = dFdy(corner);
     vec4 acc = vec4(0.0);
-    bool inside = all(greaterThanEqual(corner, vec2(0.0))) && all(lessThanEqual(corner, vec2(1.0)));
+    // 0.16.9: an analytical solid body (calamidade_solid.glsl) replaces the picture lookup; the picture is its map.
+    bool solid = caSpriteRow(18).x > 0.5;
+    bool inside = !solid && all(greaterThanEqual(corner, vec2(0.0))) && all(lessThanEqual(corner, vec2(1.0)));
     if (inside) {
         // Soma ponderada em alfa pré-multiplicado: a mistura de quadros e de vistas não escurece as bordas.
         acc = vWeights.x * caSpriteTexel(vRect0, corner, dx, dy, size);
@@ -66,6 +69,32 @@ void main() {
     }
     float surface = clamp(bodyA.w, 0.0, 1.0);
     vec3 world = normalize(vWorld);
+    vec4 solidBody = vec4(0.0);
+    vec3 solidGlow = vec3(0.0);
+    if (solid) {
+        // Body radii, y toward the top of the quad (the picture's corner y grows downward).
+        vec2 sq = vec2(q.x, -q.y) / disc;
+        float foot = max(fwidth(sq.x), fwidth(sq.y));
+        casShade(CaSpriteData, vRow, 18, Sampler0, vRect0, vTint.w, sq, foot, solidBody, solidGlow);
+        solidBody.rgb *= caeToLinear(vTint.rgb);
+        alpha = solidBody.a;
+        if (bodyA.z < 0.5) {
+            // No emission: the body's light, toned like the emission branch, with the picture's sky reactions.
+            vec3 display = caeToDisplay(caeTone(solidBody.rgb * vObjA.z + solidGlow, 0.0));
+            vec2 react = caObjReactionWith(vObjB, world);
+            float veil = CaVeil.x * vObjA.w;
+            float fogv = CaVeil.y * (1.0 - smoothstep(0.0, 0.45, world.y)) * vObjA.w;
+            float op = vObjA.y * react.x;
+            int blend = int(vObjA.x + 0.5);
+            float a = blend == 1 ? 0.0 : (blend == 2 ? step(0.5, alpha) : alpha) * op * surface;
+            vec3 grad = mix(CaVeilHorizon, CaVeilTop, smoothstep(0.0, 0.6, world.y));
+            vec3 veiled = mix(mix(vec3(0.0), grad, veil), CaVeilFog, fogv) * a;
+            vec3 rgb = veiled + display * (op * react.y * (1.0 - veil) * (1.0 - fogv));
+            if (rgb.r + rgb.g + rgb.b + a < 1.0 / 1024.0) discard;
+            fragColor = vec4(rgb, clamp(a, 0.0, 1.0));
+            return;
+        }
+    }
     if (bodyA.z < 0.5) {
         vec4 pixel = caObjPixelWith(vObjA, vObjB, color * vTint.rgb, alpha, 1.0, world);
         pixel.a *= surface;
@@ -78,7 +107,7 @@ void main() {
     vec4 gA = caSpriteRow(14), gB = caSpriteRow(15);
     float d = rr / disc;
     float spread = eInner.w;
-    if (d > 1.0 + spread && alpha <= 0.0) discard;
+    if (!solid && d > 1.0 + spread && alpha <= 0.0) discard;
     float coreAmount, haloAmount;
     vec3 profile = caeProfile(d, eCore.w, int(eC.x + 0.5), eCore.rgb, eInner.rgb, eOuter.rgb, spread, int(eC.y + 0.5),
         coreAmount, haloAmount);
@@ -97,6 +126,7 @@ void main() {
     int mask = int(bodyB.w + 0.5);
     float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
     float bodyMask = 1.0;
+    if (solid) mask = 0;
     if (mask == 1) core *= alpha;
     else if (mask == 2) core *= lum * alpha;
     else if (mask == 3) { core *= color.r * alpha; bodyMask = color.b; if (alpha > 0.0) halo *= mix(1.0, color.g, alpha); }
@@ -104,6 +134,8 @@ void main() {
     vec3 body = caeToLinear(color * vTint.rgb) * alpha * eOuter.w * bodyMask * vObjA.z;
     float rad = clamp(rr / (disc * (1.0 + spread)), 0.0, 1.0);
     vec3 light = (core + halo + body) * mix(gA.rgb, gB.rgb, rad) * eC.z;
+    // 0.16.9: a solid body with an emission (a star's core and corona): the body's own light plus the emission.
+    if (solid) light = (core + halo) * mix(gA.rgb, gB.rgb, rad) * eC.z + solidBody.rgb * vObjA.z * eOuter.w + solidGlow;
     vec3 display = caeToDisplay(caeTone(light, eC.w));
     // The sky reactions of the picture (daylight, darkening, horizon, Atmosphere veil) apply to the light and the surface.
     vec2 react = caObjReactionWith(vObjB, world);

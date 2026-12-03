@@ -85,6 +85,7 @@ public final class FrameBudgetCheck {
         MaterialCheck.run();
         DecalCheck.run();
         ParticleCheck.run();
+        SolidCheck.run();
         AdvancedBeamCheck.run();
         CelestialCheck.run();
         SkyMotionCheck.run();

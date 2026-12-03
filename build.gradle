@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.calamidade_awakening'
-version = '0.16.8'
+version = '0.16.9'
 base { archivesName = 'calamidade_awakening' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -125,6 +125,16 @@ neoForge {
             sourceSet = sourceSets.testeJogo
             gameDirectory = layout.projectDirectory.dir('run/test-material').asFile
             systemProperty 'calamidade.teste', 'material'
+            programArgument '--quickPlaySingleplayer'; programArgument 'teste'
+            programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
+            loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
+        }
+        // 0.16.9: Advanced Celestial Rendering in game (Cosmos Laboratory of the vfx-sample in mods/), one client launch.
+        cosmosGame {
+            client()
+            sourceSet = sourceSets.testeJogo
+            gameDirectory = layout.projectDirectory.dir('run/test-cosmos').asFile
+            systemProperty 'calamidade.teste', 'cosmos'
             programArgument '--quickPlaySingleplayer'; programArgument 'teste'
             programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
@@ -375,6 +385,16 @@ tasks.register('testParticles', JavaExec) {
     mainClass = 'dev.calamidade_awakening.ParticleCheck'
 }
 
+// 0.16.9: Advanced Celestial Rendering pure tests (Celestial.Solid API, silhouettes, illumination and phases, orbits,
+// LOD and admission budget, data row, shader wiring). Also part of checkBudget.
+tasks.register('testSolids', JavaExec) {
+    group = 'verification'
+    description = 'Celestial solid bodies: API, silhouettes, phases, LOD and budget tests (pure, no game launch).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.calamidade_awakening.SolidCheck'
+}
+
 // 0.16.4: WebGL preview data of primitives and materials (real PrimitiveMesher geometry and EmissionRows packing),
 // printed as JSON for scripts/material_preview.cjs: ./gradlew -q materialPreviewData > build/material-preview.json
 tasks.register('materialPreviewData', JavaExec) {
@@ -383,6 +403,16 @@ tasks.register('materialPreviewData', JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'dev.calamidade_awakening.MaterialPreviewData'
+}
+
+// 0.16.9: WebGL preview data of the analytic celestial bodies (real CelestialSolidMath packing) and silhouette probes,
+// printed as JSON for scripts/solid_preview.cjs: ./gradlew -q solidPreviewData > build/solid-preview.json
+tasks.register('solidPreviewData', JavaExec) {
+    group = 'verification'
+    description = 'Prints the scenes and silhouette probes of scripts/solid_preview.cjs.'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.calamidade_awakening.SolidPreviewData'
 }
 
 tasks.register('checkFrustum', JavaExec) {
@@ -1444,5 +1474,46 @@ tasks.register('testCelestial') {
         group = 'verification'
         description = target[1] + ' English alias; the Portuguese task name stays supported.'
         dependsOn target[0]
+    }
+}
+
+// 0.16.9: focused Advanced Celestial Rendering validation in game (xvfb-run -a ./gradlew testCosmosGame): inactive cost,
+// every Cosmos Laboratory demo (bodies counted, image changed, capture, release), the sun/moon hosts, and the four
+// quality profiles under stress 96. Report in run/test-cosmos/calamidade-cosmos.txt. Requires testGame and the
+// vfx-sample built.
+def testCosmosDir = layout.projectDirectory.dir('run/test-cosmos').asFile
+def prepareCosmosGame = tasks.register('prepareCosmosGame') {
+    group = 'verification'
+    description = 'Copies the testGame world and the vfx-sample JAR to run/test-cosmos.'
+    mustRunAfter 'testeJogo'
+    doLast {
+        def world = new File(testeJogoDir, 'world')
+        if (!world.isDirectory()) throw new GradleException('prepareCosmosGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
+        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        if (sample.isEmpty()) throw new GradleException('prepareCosmosGame: run ./gradlew -p examples/vfx-sample build first')
+        ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testCosmosDir, it)) }
+        project.delete(new File(testCosmosDir, 'calamidade-cosmos.txt'))
+        project.copy { from world; into new File(testCosmosDir, 'saves/teste'); exclude 'session.lock'; exclude 'data/calamidade_awakening_*' }
+        project.copy { from sample; into new File(testCosmosDir, 'mods') }
+        new File(testCosmosDir, 'options.txt').text = ['onboardAccessibility:false', 'pauseOnLostFocus:false',
+            'renderDistance:8', 'simulationDistance:8', 'guiScale:2', 'tutorialStep:none', 'skipMultiplayerWarning:true',
+            'narrator:0', 'soundCategory_master:0.0', 'renderClouds:"false"', 'joinedFirstServer:true', 'lang:en_us',
+            'maxFps:260', 'enableVsync:false'].join('\n') + '\n'
+    }
+}
+tasks.configureEach { task -> if (task.name == 'runCosmosGame') task.dependsOn prepareCosmosGame }
+tasks.register('testCosmosGame') {
+    group = 'verification'
+    description = 'Advanced Celestial Rendering in game with the Cosmos Laboratory (needs a screen: xvfb-run); fails if a case fails.'
+    dependsOn 'runCosmosGame'
+    doLast {
+        def report = new File(testCosmosDir, 'calamidade-cosmos.txt')
+        if (!report.exists()) throw new GradleException('testCosmosGame: the report was not written')
+        def lines = report.readLines('UTF-8')
+        def failed = lines.findAll { it.startsWith('FAIL') }
+        if (!lines.contains('END cosmos')) failed << "FAIL incomplete script (missing 'END cosmos')"
+        lines.findAll { it.startsWith('MEASURE') || it.startsWith('INFO') }.each { logger.lifecycle(it) }
+        logger.lifecycle("testCosmosGame: ${lines.count { it.startsWith('PASS') }} checks passed, ${failed.size()} failed (${report})")
+        if (!failed.isEmpty()) throw new GradleException('testCosmosGame:\n' + failed.join('\n'))
     }
 }

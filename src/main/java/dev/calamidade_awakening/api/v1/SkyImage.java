@@ -196,6 +196,7 @@ public final class SkyImage {
     private final SkySilhouette silhouette;
     private final String id;
     private final SkyMotion motion;
+    private final Celestial.Solid solid;
 
     private SkyImage(Builder b) {
         texture = b.texture; columns = b.columns; rows = b.rows; frames = b.frames; startFrame = b.startFrame;
@@ -208,7 +209,7 @@ public final class SkyImage {
         tracks = Collections.unmodifiableMap(new EnumMap<>(b.tracks));
         weightPhase = b.weightPhase;
         emission = b.emission; disc = b.disc; surface = b.surface; spin = b.spin; drift = b.drift; silhouette = b.silhouette;
-        id = b.id; motion = b.motion;
+        id = b.id; motion = b.motion; solid = b.solid;
         // Relative motions: a picture whose direction was never set sits exactly on the moving point.
         if (motion != null && motion.relative() && !b.directionSet) { azimuthOverride = 0; elevationOverride = 0; }
         else { azimuthOverride = b.azimuth; elevationOverride = b.elevation; }
@@ -222,6 +223,22 @@ public final class SkyImage {
      */
     public static Builder of(String texture) {
         return new Builder(texture(texture), 1, 1);
+    }
+
+    /**
+     * Analytical solid body without a texture of its own (0.16.9): a procedural or plain-colored sphere, cube or
+     * ellipsoid ({@link Celestial.Solid}) drawn on a square quad of {@code size} degrees, with the images' motion,
+     * anchors, order, reactions and budgets. Equivalent to {@code of(Celestial.Solid.PLAIN_TEXTURE).solid(solid)}; use
+     * {@code of(texture).solid(solid)} to wrap a map (equirectangular, 2:1) around it instead.
+     *
+     * <pre>{@code
+     * SkyImage.body(Celestial.Solid.sphere().surface(Celestial.Solid.Surface.BANDS)
+     *         .colors(0xffd8b088, 0xff9a6a48, 0xfff0dcc0, 0xffc05a3a).light(SkyAnchor.sun()).build())
+     *     .size(20).direction(-30, 40).build();
+     * }</pre>
+     */
+    public static Builder body(Celestial.Solid solid) {
+        return new Builder(Celestial.Solid.PLAIN_TEXTURE, 1, 1).solid(solid);
     }
 
     /**
@@ -325,18 +342,28 @@ public final class SkyImage {
     public float drift() { return drift; }
     /** Outline of the picture (0.16.2; {@link SkySilhouette#TEXTURE} by default). */
     public SkySilhouette silhouette() { return silhouette; }
+
+    /**
+     * Analytical solid body drawn on this image's quad (0.16.9), or null for the picture itself. With a solid the
+     * picture is the body's surface map ({@link Celestial.Solid.Surface#TEXTURE}), the quad is square
+     * ({@code size} = the width), the body's radius is the {@link Builder#disc disc} and the silhouette is analytic.
+     */
+    public Celestial.Solid solid() { return solid; }
     /**
      * How far the drawn quad reaches past the picture, in picture sizes (0.16.2): 1 without an emission, more when the
      * halo spreads past the edge.
      */
     public float extent() {
-        if (emission == null) return 1;
-        return Math.max(1, disc * (1 + emission.maxSpread()) * 1.02f);
+        float e = emission == null ? 1 : Math.max(1, disc * (1 + emission.maxSpread()) * 1.02f);
+        // 0.16.9: rings, atmospheric halo, flares and cube corners of a solid body.
+        if (solid != null) e = Math.max(e, disc * solid.extent());
+        return e;
     }
 
     /** True when a parameter depends on the timeline (tracks or a weight phase); clock flipbooks are not "animated". */
     public boolean animated() {
-        return !tracks.isEmpty() || weightPhase != null || emission != null && !emission.tracks().isEmpty();
+        return !tracks.isEmpty() || weightPhase != null || emission != null && !emission.tracks().isEmpty()
+            || solid != null && solid.animated();
     }
 
     /**
@@ -345,6 +372,7 @@ public final class SkyImage {
      */
     public void validate(Timeline timeline) {
         if (emission != null) emission.validate(timeline);
+        if (solid != null) solid.validate(timeline);
         if (tracks.isEmpty() && weightPhase == null) return;
         if (timeline == null)
             throw new IllegalArgumentException("SkyImage reads tracks or a phase: register the effect's timeline first");
@@ -411,6 +439,7 @@ public final class SkyImage {
         private SkySilhouette silhouette = SkySilhouette.TEXTURE;
         private String id;
         private SkyMotion motion;
+        private Celestial.Solid solid;
         private boolean directionSet;
 
         private Builder(String texture, int columns, int rows) {
@@ -582,6 +611,16 @@ public final class SkyImage {
          * elevation 0 is the point itself); {@code celestial(...)} is then ignored.
          */
         public Builder motion(SkyMotion value) { motion = java.util.Objects.requireNonNull(value, "motion"); return this; }
+
+        /**
+         * Draws this image as an analytical solid body (0.16.9; see {@link Celestial.Solid}): the PNG becomes its
+         * surface map, the quad is square (the {@link #size(float) width}), the body's radius is the {@link #disc disc}
+         * (default 1: the body fills the size) and its silhouette is analytic. Lighting, phases, clouds, atmosphere,
+         * rings and stellar activity follow the solid; motion, anchors, order, daylight, horizon, Atmosphere veil,
+         * {@link #surface surface}, {@link #brightness brightness} (scales the body's light) and an
+         * {@link #emission emission} (a star's core and corona) still apply. A flipbook keeps its frames as animated maps.
+         */
+        public Builder solid(Celestial.Solid value) { solid = java.util.Objects.requireNonNull(value, "solid"); return this; }
 
         /** Frames played, 1..columns × rows (default: every cell of the grid). */
         public Builder frames(int count) {

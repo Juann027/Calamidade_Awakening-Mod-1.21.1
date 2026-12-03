@@ -494,7 +494,8 @@ public final class StageScene {
                 var state = c.sample(sampler, weight);
                 if (!(state.weight() > 0)) continue;
                 out.add(new dev.calamidade_awakening.api.CelestialMath.Candidate<>(new CelestialFrame.Source(c, state,
-                    c.emission() == null ? null : c.emission().sample(sampler), age / 20.0), c.mode(), state.weight(),
+                    c.emission() == null ? null : c.emission().sample(sampler), age / 20.0,
+                    c.solid() == null ? null : c.solid().sample(sampler)), c.mode(), state.weight(),
                     c.priority(), rank, effect.order()));
             }
         }

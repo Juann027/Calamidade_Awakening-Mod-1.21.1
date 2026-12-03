@@ -47,7 +47,12 @@ final class CelestialFrame {
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
     /** One override resolved at one moment: its state, its emission state (or null) and seconds for spin and sheets. */
-    record Source(Celestial celestial, Celestial.State state, Emission.State emission, double seconds) {}
+    record Source(Celestial celestial, Celestial.State state, Emission.State emission, double seconds,
+                  Celestial.Solid.State solid) {
+        Source(Celestial celestial, Celestial.State state, Emission.State emission, double seconds) {
+            this(celestial, state, emission, seconds, null);
+        }
+    }
 
     /**
      * A drawn replacement placed among the sky objects (0.16.2): body (0 sun, 1 moon) and its slot in this frame's
@@ -80,6 +85,13 @@ final class CelestialFrame {
     private final Matrix4f view = new Matrix4f(), projection = new Matrix4f(), model = new Matrix4f();
     private ShaderInstance shader;
     private VertexBuffer quad;
+    /** 0.16.9: one data row per solid replacement draw (uploaded just before it) and the frame's counter. */
+    private final DataTexture solidData = new DataTexture(dev.calamidade_awakening.api.CelestialSolidMath.TEXELS, 1);
+    private final float[] solidRow = new float[dev.calamidade_awakening.api.CelestialSolidMath.FLOATS];
+    private int solidId, solidsDrawn, solidsCounting;
+    private long solidFrame = -1;
+    /** World right and up vectors of the last {@link #frame} (unscaled), for the solid billboard frame. */
+    private final double[] lastRight = new double[3], lastUp = new double[3];
     private boolean computed, any;
     private long frame, stageFrame = -1;
     private double timeOfDay = Double.NaN;
@@ -325,14 +337,23 @@ final class CelestialFrame {
             Emission emission = c.emission();
             float spread = e == null ? 0 : e.haloSpread();
             float extent = e == null ? 1 : CelestialMath.extent(c.disc(), spread);
-            float half = CelestialMath.halfSize(st.size()) * extent;
+            // 0.16.9: a solid body's quad holds its rings, halo and flares, and pulses with it.
+            float pulse = c.solid() == null ? 1 : dev.calamidade_awakening.api.CelestialSolidMath.pulse(c.solid(), motion ? s.seconds() : 0);
+            if (c.solid() != null) extent = Math.max(extent, c.disc() * c.solid().extent());
+            float half = CelestialMath.halfSize(st.size()) * extent * pulse;
             double roll = Math.toRadians(st.rotation() + (motion ? c.spin() * s.seconds() : 0));
             frame(c, st, body, dx, dy, dz, half, half / c.aspect(), roll, modelView);
             CelestialMath.cell(c, moonPhase, st.frame(), motion ? s.seconds() : 0, cell);
+            // 0.16.9: an analytical solid body (light, orientation, level of detail) in this draw's data row.
+            boolean solid = c.solid() != null;
+            if (solid) solidRow(c, s, dx, dy, dz, CelestialMath.halfSize(st.size()) * c.disc() * pulse, proj, motion, moonPhase, toLayer);
+            if (solidId == 0) solidId = solidData.upload(solidRow, 0);
+            shader.setSampler("CaSolidData", solidId);
+            shader.safeGetUniform("CaCelS").set(solid ? 1f : 0f, 0f, 0f, 0f);
             // 0.16.2: w is the surface opacity (0 additive .. 1 solid), independent of the light.
             shader.safeGetUniform("CaCelA").set(extent, c.disc(), e == null ? 0 : 1, Math.clamp(st.surfaceOr(c.surface()), 0f, 1f));
             float tr = ((c.color() >> 16) & 0xFF) / 255f, tg = ((c.color() >> 8) & 0xFF) / 255f, tb = (c.color() & 0xFF) / 255f;
-            if (e != null) {
+            if (e != null || solid) {
                 Emission.linear(c.color(), linear);
                 tr = linear[0]; tg = linear[1]; tb = linear[2];
             }
@@ -402,12 +423,60 @@ final class CelestialFrame {
             double nux = ux * cs - rx * sn, nuy = uy * cs - ry * sn, nuz = uz * cs - rz * sn;
             rx = nrx; ry = nry; rz = nrz; ux = nux; uy = nuy; uz = nuz;
         }
+        lastRight[0] = rx; lastRight[1] = ry; lastRight[2] = rz;
+        lastUp[0] = ux; lastUp[1] = uy; lastUp[2] = uz;
         model.set((float) (rx * hx), (float) (ry * hx), (float) (rz * hx), 0,
             (float) (ux * hy), (float) (uy * hy), (float) (uz * hy), 0,
             (float) fx, (float) fy, (float) fz, 0,
             (float) (fx * 100), (float) (fy * 100), (float) (fz * 100), 1);
         modelView.mul(model, model);
     }
+
+    /**
+     * 0.16.9: packs and uploads the solid body of a replacement. The billboard frame is (−right, −up, −forward) of the
+     * quad (its local y grows toward the image's bottom; the shader reads −p). Lights: self, fixed, the lunar calendar,
+     * or the sun or moon as drawn this frame; an object anchor falls back to the fixed direction.
+     */
+    private void solidRow(Celestial c, Source s, double dx, double dy, double dz, float radiusBlocks, Matrix4f proj,
+                          boolean motion, int moonPhase, boolean toLayer) {
+        Celestial.Solid solid = c.solid();
+        Celestial.Solid.State st = s.solid() != null ? s.solid() : solid.sample(null);
+        double seconds = motion ? s.seconds() : 0;
+        double[] bodyDir = {dx, dy, dz};
+        double[] right = {-lastRight[0], -lastRight[1], -lastRight[2]}, up = {-lastUp[0], -lastUp[1], -lastUp[2]};
+        float[] lightB;
+        switch (solid.light()) {
+            case SELF -> lightB = new float[] {0, 0, 1};
+            case MOON_PHASE -> lightB = dev.calamidade_awakening.api.CelestialSolidMath.moonPhase(moonPhase);
+            default -> {
+                double[] source = null;
+                var a = solid.anchor();
+                if (a != null && a.kind() != dev.calamidade_awakening.api.v1.SkyAnchor.Kind.OBJECT && !Double.isNaN(timeOfDay)) {
+                    int other = a.kind() == dev.calamidade_awakening.api.v1.SkyAnchor.Kind.MOON ? MOON : SUN;
+                    Sky.Direction dir = anchor(other == MOON, timeOfDay);
+                    source = new double[] {dir.x(), dir.y(), dir.z()};
+                }
+                lightB = dev.calamidade_awakening.api.CelestialSolidMath.billboard(
+                    dev.calamidade_awakening.api.CelestialSolidMath.light(solid, st, bodyDir, source), right, up, bodyDir);
+            }
+        }
+        // Level of detail from the apparent diameter (pixels): radius at 100 blocks through the projection.
+        double pixels = 2 * radiusBlocks / 100.0 * proj.m11() * Minecraft.getInstance().getWindow().getHeight() / 2;
+        var caps = dev.calamidade_awakening.api.CelestialSolidMath.caps(ClientHooks.coordinator().limits());
+        int level = Math.min(caps.maxLevel(), dev.calamidade_awakening.api.CelestialSolidMath.sizeLevel(pixels));
+        float[] m = dev.calamidade_awakening.api.CelestialSolidMath.orientation(solid, seconds);
+        dev.calamidade_awakening.api.CelestialSolidMath.pack(solidRow, 0, solid, st, lightB, m, level,
+            dev.calamidade_awakening.api.CelestialSolidMath.octaves(level, caps), seconds,
+            dev.calamidade_awakening.api.CelestialSolidMath.pulse(solid, seconds), !Celestial.Solid.PLAIN_TEXTURE.equals(c.texture()));
+        solidId = solidData.upload(solidRow, 1);
+        if (!toLayer) {
+            if (solidFrame != frame) { solidFrame = frame; solidsCounting = 0; }
+            solidsDrawn = ++solidsCounting;
+        }
+    }
+
+    /** 0.16.9: solid sun/moon replacements drawn in the last frame that drew one (F7, tests). */
+    int solidsDrawn() { return solidFrame >= frame - 1 ? solidsDrawn : 0; }
 
     private void prepare() {
         if (quad != null) return;

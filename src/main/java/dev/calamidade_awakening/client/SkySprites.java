@@ -8,9 +8,12 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
+import dev.calamidade_awakening.api.CelestialSolidMath;
 import dev.calamidade_awakening.api.SkyObjectsMath;
 import dev.calamidade_awakening.api.SkySpriteMath;
+import dev.calamidade_awakening.api.v1.Celestial;
 import dev.calamidade_awakening.api.v1.Emission;
+import dev.calamidade_awakening.api.v1.SkyAnchor;
 import dev.calamidade_awakening.api.v1.SkyImage;
 import dev.calamidade_awakening.api.v1.SkyImpostor;
 import dev.calamidade_awakening.api.v1.SkySilhouette;
@@ -43,9 +46,12 @@ final class SkySprites {
         .add("Position", VertexFormatElement.POSITION).add("UV0", VertexFormatElement.UV0).add("UV2", VertexFormatElement.UV2).build();
     /**
      * Texels per object row of the data texture: 8 for the picture (0.14.0) and 10 for the body (0.16.2: extent, disc,
-     * surface, outline, the {@link dev.calamidade_awakening.api.v1.Emission} terms of an image and its radial profile).
+     * surface, outline, the {@link dev.calamidade_awakening.api.v1.Emission} terms of an image and its radial profile),
+     * then {@link CelestialSolidMath#TEXELS} for an analytical solid body (0.16.9; texel 18 x = 0 without one).
      */
-    static final int TEXELS = 18;
+    static final int TEXELS = 18 + CelestialSolidMath.TEXELS;
+    /** First float of the solid body in a row. */
+    private static final int SOLID_AT = 18 * 4;
     /** Most sprites drawn in one frame (ULTRA caps: 96 images and 16 impostors). */
     static final int MAX = 128;
     private static final int KEEP_FRAMES = 1200;
@@ -55,7 +61,17 @@ final class SkySprites {
 
     /** Values of the frame the geometry and the frames need. */
     record Context(double timeOfDay, double worldSeconds, boolean hideFlashes, float screenEffects, SkySpriteMath.Caps caps,
-                   Matrix4f modelView, Matrix4f projection, int width, int height, boolean motion) {}
+                   Matrix4f modelView, Matrix4f projection, int width, int height, boolean motion,
+                   CelestialSolidMath.Caps solidCaps, int moonPhase) {
+        Context(double timeOfDay, double worldSeconds, boolean hideFlashes, float screenEffects, SkySpriteMath.Caps caps,
+                Matrix4f modelView, Matrix4f projection, int width, int height, boolean motion) {
+            this(timeOfDay, worldSeconds, hideFlashes, screenEffects, caps, modelView, projection, width, height, motion,
+                CelestialSolidMath.caps("HIGH"), 0);
+        }
+    }
+
+    /** 0.16.9: a solid body of the frame waiting for admission (its row is patched with the admitted level). */
+    private record SolidRow(CelestialSolidMath.Candidate candidate, Celestial.Solid solid) {}
 
     private record LodKey(long instance, Object object) {}
 
@@ -75,8 +91,16 @@ final class SkySprites {
     private ByteBufferBuilder bytes;
     private VertexBuffer buffer;
     private int dataId, count, images, impostors, pending, frozen;
+    /** 0.16.9: solid bodies of the frame (admission) and the world directions of images with an id (light anchors). */
+    private final List<SolidRow> solids = new ArrayList<>();
+    private final Map<String, List<double[]>> anchors = new HashMap<>();
+    private boolean anchorsBuilt;
+    private int solidCount, solidDemoted, solidComplexity;
+    private final int[] solidLevels = new int[4];
+    private float solidCoverage, solidCost;
     private boolean front;
     private long frame;
+    private List<SkyObjectsFrame.Drawn> lastList = List.of();
 
     SkySprites(SkyTextures textures) { this.textures = textures; }
 
@@ -91,13 +115,19 @@ final class SkySprites {
         frame++;
         prepared.clear();
         count = images = impostors = pending = frozen = 0;
+        solidCount = solidDemoted = solidComplexity = 0;
+        solidCoverage = solidCost = 0;
         front = false;
         boolean any = false;
         for (SkyObjectsFrame.Drawn d : list) {
             Object o = d.source().object();
             if (o instanceof SkyImage || o instanceof SkyImpostor) { any = true; break; }
         }
+        lastList = list;
         if (!any || shader == null) return false;
+        solids.clear();
+        anchors.clear();
+        anchorsBuilt = false;
         if (bytes == null) bytes = new ByteBufferBuilder(MAX * 4 * FORMAT.getVertexSize());
         BufferBuilder builder = new BufferBuilder(bytes, VertexFormat.Mode.QUADS, FORMAT);
         Matrix4f viewProj = new Matrix4f(ctx.projection()).mul(ctx.modelView());
@@ -112,6 +142,7 @@ final class SkySprites {
             if (p.front()) front = true;
             if (o instanceof SkyImage) images++; else impostors++;
         }
+        admitSolids(ctx);
         MeshData mesh = builder.build();
         if (mesh == null || count == 0) {
             if (mesh != null) mesh.close();
@@ -140,7 +171,13 @@ final class SkySprites {
             return null;
         }
         float frameW = tex.sourceWidth / (float) img.columns(), frameH = tex.sourceHeight / (float) img.rows();
-        double height = Float.isNaN(img.height()) ? st.width() * frameH / frameW : img.height() * st.width() / img.width();
+        Celestial.Solid solid = img.solid();
+        double clockSolid = ctx.motion() ? d.source().seconds() : 0;
+        float pulse = solid == null ? 1 : CelestialSolidMath.pulse(solid, clockSolid);
+        // 0.16.9: a solid body's quad is square (the picture is its map), pulsing with the body.
+        double width = st.width() * pulse;
+        double height = solid != null ? width
+            : Float.isNaN(img.height()) ? st.width() * frameH / frameW : img.height() * st.width() / img.width();
         // Frame of the flipbook.
         double seconds = img.clock() == SkyImage.Clock.WORLD ? ctx.worldSeconds() : d.source().seconds();
         boolean flagged = img.animatedFrames() && flashing(img, tex);
@@ -161,13 +198,15 @@ final class SkySprites {
         double[] motion = motion(c, d.source().ahead());
         double[][] plane = SkySpriteMath.plane(c, img.up(), motion, roll);
         float extent = img.extent();
-        double[] corners = SkySpriteMath.corners(c, plane[0], plane[1], st.width(), height, img.pivotX(), img.pivotY(), extent);
+        double[] corners = SkySpriteMath.corners(c, plane[0], plane[1], width, height, img.pivotX(), img.pivotY(), extent);
         float[] world = toWorld(m, corners);
         if (culled(world, viewProj)) return null;
         float opacity = d.opacity() * tex.fade() * ((img.tint() >>> 24) / 255f);
         row(count, img.blend().ordinal(), opacity, d.source().brightness(), img.atmosphere(), img.darkening().ordinal(),
             img.darkeningStrength(), img.daylight(), img.horizon(), img.tint(), tex.levels, weights, rects);
-        body(count, img, d.source().emission(), extent, (float) (st.width() / Math.max(height, 1e-6)));
+        body(count, img, d.source().emission(), extent, (float) (width / Math.max(height, 1e-6)));
+        if (solid != null) solid(count, d, img, solid, ctx, m, c, plane, world, viewProj, extent, pulse, clockSolid,
+            !Celestial.Solid.PLAIN_TEXTURE.equals(img.texture()));
         emit(builder, world, count);
         return new Prepared(count++, tex.id, img.layer() == SkyImage.Layer.FRONT);
     }
@@ -298,6 +337,7 @@ final class SkySprites {
         int k = index * TEXELS * 4;
         float[] r = rows;
         r[k] = blend; r[k + 1] = Math.clamp(opacity, 0f, 1f); r[k + 2] = brightness; r[k + 3] = atmosphere;
+        CelestialSolidMath.clear(r, k + SOLID_AT);
         r[k + 4] = darkening; r[k + 5] = strength; r[k + 6] = daylight;
         r[k + 7] = horizon > 0 ? (float) Math.sin(Math.toRadians(horizon)) : 0;
         r[k + 8] = BeamFrame.red(tint); r[k + 9] = BeamFrame.green(tint); r[k + 10] = BeamFrame.blue(tint); r[k + 11] = levels;
@@ -361,6 +401,99 @@ final class SkySprites {
         var curve = em.across();
         for (int i = 0; i < 8; i++) out[at + i] = curve == null ? 1 : Math.max(0, curve.at(.5f + .5f * i / 7f));
     }
+
+    // ------------------------------------------------------------------------------------------------ 0.16.9 solids
+
+    /**
+     * Writes the analytical body of an image into its row (level filled in by {@link #admitSolids}): the light from its
+     * source in the quad's frame, the body's orientation and the clock, and registers it for the frame's admission.
+     */
+    private void solid(int index, SkyObjectsFrame.Drawn d, SkyImage img, Celestial.Solid solid, Context ctx, double[] m,
+                       double[] c, double[][] plane, float[] world, Matrix4f viewProj, float extent, float pulse,
+                       double seconds, boolean textured) {
+        Celestial.Solid.State st = d.source().solid() != null ? d.source().solid() : solid.sample(null);
+        double[] body = SkyObjectsMath.apply(m, c[0], c[1], c[2]);
+        double[] right = SkyObjectsMath.apply(m, plane[0][0], plane[0][1], plane[0][2]);
+        double[] up = SkyObjectsMath.apply(m, plane[1][0], plane[1][1], plane[1][2]);
+        float[] lightB;
+        if (solid.light() == Celestial.Solid.Light.MOON_PHASE) lightB = CelestialSolidMath.moonPhase(ctx.moonPhase());
+        else if (solid.light() == Celestial.Solid.Light.SELF) lightB = new float[] {0, 0, 1};
+        else {
+            double[] source = solid.light() == Celestial.Solid.Light.ANCHOR ? anchor(solid.anchor(), d.source().key(), ctx) : null;
+            lightB = CelestialSolidMath.billboard(CelestialSolidMath.light(solid, st, body, source), right, up, body);
+        }
+        float[] orientation = CelestialSolidMath.orientation(solid, seconds);
+        CelestialSolidMath.pack(rows, index * TEXELS * 4 + SOLID_AT, solid, st, lightB, orientation, 0, 0, seconds, pulse, textured);
+        // Apparent diameter of the body (the quad holds extent radii) and its share of the screen.
+        double pixels = screenWidth(world, viewProj, ctx.width(), ctx.height()) * img.disc() / Math.max(extent, 1e-3);
+        double coverage = Math.PI * pixels * pixels / 4 / Math.max(1.0, (double) ctx.width() * ctx.height());
+        solids.add(new SolidRow(new CelestialSolidMath.Candidate(index, solid.priority(), pixels, coverage), solid));
+    }
+
+    /** World direction of a light anchor this frame: the sun or moon as drawn, or an image with that id; null if none. */
+    private double[] anchor(SkyAnchor a, long key, Context ctx) {
+        if (a == null) return null;
+        if (a.kind() != SkyAnchor.Kind.OBJECT) {
+            if (Double.isNaN(ctx.timeOfDay())) return null;
+            var dir = CelestialFrame.anchor(a.kind() == SkyAnchor.Kind.MOON, ctx.timeOfDay());
+            return new double[] {dir.x(), dir.y(), dir.z()};
+        }
+        if (!anchorsBuilt) buildAnchors(ctx);
+        List<double[]> list = anchors.get(a.id());
+        if (list == null) return null;
+        for (double[] e : list) if ((long) e[3] == key) return e;
+        return list.getFirst();
+    }
+
+    /** The center of every image with an id, in world directions (once per frame, only when a light needs one). */
+    private void buildAnchors(Context ctx) {
+        anchorsBuilt = true;
+        for (SkyObjectsFrame.Drawn d : lastList) {
+            if (!(d.source().object() instanceof SkyImage img) || img.id() == null) continue;
+            if (!(d.source().state() instanceof SkyImage.State st)) continue;
+            double[] m = d.frame() != null ? d.frame() : SkyObjectsMath.frame(ctx.timeOfDay(), img.celestial(), 0);
+            double clock = ctx.motion() ? d.source().seconds() : 0;
+            double azimuth = st.azimuth() + (img.drift() == 0 ? 0 : (img.drift() * clock) % 360.0);
+            double[] c = SkyObjectsMath.direction(azimuth, st.elevation());
+            double[] w = SkyObjectsMath.apply(m, c[0], c[1], c[2]);
+            anchors.computeIfAbsent(img.id(), k -> new ArrayList<>(1)).add(new double[] {w[0], w[1], w[2], d.source().key()});
+        }
+    }
+
+    /** Admission of the frame's solid bodies (priority, size, profile caps, detailed coverage) and the F7 counters. */
+    private void admitSolids(Context ctx) {
+        solidCount = solidDemoted = solidComplexity = 0;
+        solidCoverage = solidCost = 0;
+        java.util.Arrays.fill(solidLevels, 0);
+        if (solids.isEmpty()) return;
+        List<CelestialSolidMath.Candidate> list = new ArrayList<>(solids.size());
+        for (SolidRow s : solids) list.add(s.candidate());
+        solidDemoted = CelestialSolidMath.admit(list, ctx.solidCaps());
+        for (SolidRow s : solids) {
+            var c = s.candidate();
+            int at = c.index * TEXELS * 4 + SOLID_AT;
+            rows[at + 2] = c.level;
+            rows[at + 3] = CelestialSolidMath.octaves(c.level, ctx.solidCaps());
+            solidLevels[c.level]++;
+            solidCoverage += (float) c.coverage;
+            solidCost += (float) c.coverage * CelestialSolidMath.weight(c.level);
+            solidComplexity += CelestialSolidMath.complexity(s.solid(), c.level);
+        }
+        solidCount = solids.size();
+    }
+
+    /** Solid bodies drawn in the last prepared frame (F7, tests). */
+    int solids() { return solidCount; }
+    /** Solid bodies per level of detail 0..3 in the last prepared frame. */
+    int[] solidLevels() { return solidLevels.clone(); }
+    /** Solid bodies demoted by the budget in the last prepared frame. */
+    int solidDemoted() { return solidDemoted; }
+    /** Screen fraction covered by solid bodies (sum, may exceed 1 when they overlap). */
+    float solidCoverage() { return solidCoverage; }
+    /** Estimated shading cost of the solid bodies, full-screen equivalents. */
+    float solidCost() { return solidCost; }
+    /** Sum of the features evaluated by the solid bodies (material complexity). */
+    int solidComplexity() { return solidComplexity; }
 
     private static void emit(BufferBuilder b, float[] world, int index) {
         float[][] uv = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};

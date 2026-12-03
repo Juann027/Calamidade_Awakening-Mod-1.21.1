@@ -8,6 +8,9 @@
   "samplers": [
     {
       "name": "Sampler0"
+    },
+    {
+      "name": "CaSolidData"
     }
   ],
   "uniforms": [
@@ -198,6 +201,17 @@
         1,
         1,
         1
+      ]
+    },
+    {
+      "name": "CaCelS",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
       ]
     }
   ]

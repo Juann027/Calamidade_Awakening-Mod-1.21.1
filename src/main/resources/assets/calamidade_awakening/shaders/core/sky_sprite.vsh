@@ -6,7 +6,8 @@
 //   2 tinta rgb, níveis de mipmap da textura               3 pesos dos quatro retângulos
 //   4..7 retângulos (u0, v0, u1, v1) na textura: quadros vizinhos do flipbook e vistas do impostor (u0 > u1 espelha)
 //   8..15 (0.16.2) the body: extent, disc, emission, surface, outline and the emission terms, read by the fragment
-//   shader only when it needs them (vRow).
+//   shader only when it needs them (vRow); 16..17 the radial profile; 18..37 (0.16.9) an analytical solid body
+//   (calamidade_solid.glsl; texel 18 x = 0 without one).
 in vec3 Position;
 in vec2 UV0;
 in ivec2 UV2;
