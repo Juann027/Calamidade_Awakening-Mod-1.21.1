@@ -5,6 +5,10 @@ aftermath; composed in the existing terrain surface pass). Built with the offici
 SHA256SUMS.txt). Requires Minecraft 1.21.1, NeoForge 21.1.267, Java 21 and RimuLib 1.3.0; VFX Sample 1.16.4 needs engine
 [0.16.7,0.17.0). Same engine version on server and clients (no network change). See docs/DECALS-0.16.7.md and
 /vfxsample surface. No release.
+Receiver fix (same versions 0.16.7 / 1.16.4, rebuilt): decals are surface-locked by default (mobs and blocks placed
+later occlude them without receiving them; destroyed receivers are invalidated; acquireExposed() follows destruction
+fronts); Decal.Receivers.PROJECTED keeps the dynamic projector, with or without entities. The earlier 0.16.7 build
+behaved as PROJECTED for every decal.
 
 Experimental engine 0.16.6 / VFX Sample 1.16.3: Advanced Terrain (section-classified terrain planner fast path;
 progressive terrain fronts: radial, inward, travelling trench, descent, any axis, by duration or timeline track;

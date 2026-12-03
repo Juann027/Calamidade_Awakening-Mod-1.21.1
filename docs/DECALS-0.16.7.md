@@ -226,9 +226,26 @@ Executed in this session (details in [VALIDACAO.md](VALIDACAO.md#0167-decal--sur
 | Command | Result |
 |---|---|
 | `./gradlew apiDocs`, `./gradlew build dist`, `./gradlew -p examples/vfx-sample build` | green (`checkApiCompat`, `checkApiDocs`, `checkShaders`, `checkModVersion`) |
-| `./gradlew testDecals` (also in `checkBudget`) | 261 checks |
+| `./gradlew testDecals` (also in `checkBudget`) | 313 checks (receiver fix: +47 receiver checks, +5 shader wiring) |
 | `./gradlew testeJogo -PtesteMods=<folder with vfx-sample-1.16.4.jar>` | 106/106 (lab definitions register; Terrain Lab demos with decals finish) |
 | `xvfb-run -a ./gradlew testSurfaceGame` (llvmpipe) | 48/48: inactive frame without pass, every demo, stop, aftermath and removal, HERO end, chunk unload, caps per profile under stress 16 |
+| `./gradlew testeJogo -PtesteMods=...`, after the receiver fix | 106/106 (rebuilt sample definitions register and run) |
+| `testSurfaceGame`, after the receiver fix | 61/61: the above plus the five receiver scenarios below and "no receiver mask resident" when inactive |
+
+**Receiver fix, in game** (flat stone platform, magenta `SOLID` decal of radius 3.5, depth 3, normal filter 0 so the
+box reaches every face; entity shadows and smooth lighting off so only the object changes pixels; measure = magenta
+share of the pixels the object or the digging changed, ignoring the shimmering one-pixel decal edge):
+
+| Scenario | Surface-locked | Projected |
+|---|---|---|
+| 1. A NoAI cow standing in the decal | 0.0007 (not painted) | 1.0000 with entities; 0.0009 with `receiveEntities(false)` |
+| 2. A stone block placed on the decal | 0.0000 (not painted); removed: 99.9 % of the magenta back, mean image diff 0.0001 | painted (magenta kept 100 % vs 94.9 % locked) |
+| 3. A 2×2 hole dug through original receivers | 0.0000; 4 cells invalidated | — |
+| 4. A 3×3 pit dug progressively, two layers | 0.4242 with `acquireExposed()` (walls and floor join; 21 cells acquired); 0.0000 without | — |
+
+Mask captures in that run: 280 (the lab demos included), at most 9.7 ms for one capture (llvmpipe container, wall
+time including world access); a radius-3.5 test decal 0.1–0.3 ms. Pure capture of a radius-16 ground decal: 15 059
+probes. Inactive frame before and after the receiver cases: no grid, no mask texel.
 
 Stress comparison on llvmpipe (trend only): inactive 24.5 ms, 128 decals at LOW 66.7 ms, at HIGH 116.7 ms per frame.
 No physical-GPU performance or artistic approval is claimed. `testSurfaceGame` requires `./gradlew testeJogo` first

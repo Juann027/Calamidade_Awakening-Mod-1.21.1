@@ -63,6 +63,7 @@ Units: time in ticks (20 per second), distances in blocks, colors in ARGB (`0xAA
 - [`Decal.Kind`](#decalkind)
 - [`Decal.Param`](#decalparam)
 - [`Decal.Pattern`](#decalpattern)
+- [`Decal.Receivers`](#decalreceivers)
 - [`Decal.Reveal`](#decalreveal)
 - [`Decal.State`](#decalstate)
 - [`Distortion`](#distortion)
@@ -1336,6 +1337,9 @@ Immutable temporary surface effect (0.16.7 Experimental): a decal projected onto
 | `boolean round()` | True for an elliptic footprint, false for a rectangle. |
 | `boolean pixelated()` | Nearest texel filtering. |
 | `boolean keepOnCancel()` | True when stopping the instance keeps the decal (it then plays its persistence like a natural end). |
+| `Decal.Receivers receivers()` | Which surfaces receive the decal (default `Receivers.SURFACE_LOCKED`). |
+| `boolean receiveEntities()` | True when entities receive the decal (only a `Receivers.PROJECTED` decal can; default true there). |
+| `boolean acquireExposed()` | True when surfaces exposed by destruction join the receivers while the instance lives (surface-locked only). |
 | `Decal.Pattern pattern()` | Pattern. |
 | `Decal.Blend blend()` | Blend. |
 | `Decal.Reveal reveal()` | Reveal mode. |
@@ -1410,6 +1414,9 @@ Builder; every setter validates its range and throws `IllegalArgumentException` 
 | `Decal.Builder cooling(int ticks, int coolColor)` | Cooling: the glow fades from full to nothing over `ticks` (1..`Decal.MAX_LIFETIME`) of the decal's age, shifting toward `coolColor` (ARGB) on the way, like a hot surface. |
 | `Decal.Builder persist(int ticks)` | Lets the decal outlive its instance by up to `ticks` (1..`Decal.MAX_LIFETIME`, fade-out included): when the instance ends naturally the decal is detached and finishes its envelope on its own (never longer than its lifetime, if it has one). |
 | `Decal.Builder keepOnCancel()` | Stopping the instance keeps the decal (it then persists as after a natural end). |
+| `Decal.Builder receivers(Decal.Receivers value)` | Which surfaces receive the decal (default `Receivers.SURFACE_LOCKED`: the block surfaces present when it activates; `Receivers.PROJECTED`: a dynamic projector). |
+| `Decal.Builder receiveEntities(boolean value)` | Whether entities receive a `Receivers.PROJECTED` decal (default true). |
+| `Decal.Builder acquireExposed()` | Surface-locked only: while the instance lives, block surfaces exposed by destruction inside the box (an original block next to a cell that was just broken, e.g. by a progressive terrain front) join the receivers, so the decal follows a crater as it opens. |
 | `Decal.Builder priority(Light.Priority value)` | Budget priority (default NORMAL; a HERO effect counts as IMPORTANT). |
 | `Decal.Builder weightPhase(String phase)` | Phase of the effect's timeline that weights the decal. |
 | `Decal.Builder track(Decal.Param param, String track)` | Binds a parameter to a timeline track of the effect. |
@@ -1467,6 +1474,17 @@ Surface pattern.
 | `RING` | An expanding shock ring: a band at the edge of the shape (pair with the SIZE track). |
 | `CONTAMINATION` | Energy contamination: cellular blotches that creep and pulse. |
 | `TEXTURE` | The addon texture alone (premultiplied alpha is respected): `Builder.texture`. |
+
+## Decal.Receivers
+
+`dev.calamidade_awakening.api.v1.Decal.Receivers` · enum
+
+Which surfaces receive the decal (0.16.7 receiver fix).
+
+| Member | Description |
+|---|---|
+| `SURFACE_LOCKED` | Bound to the original receiving block surfaces (default). |
+| `PROJECTED` | A dynamic projector onto whatever is inside the box (explicit opt-in). |
 
 ## Decal.Reveal
 

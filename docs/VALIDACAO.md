@@ -36,6 +36,31 @@ vCPUs). Base `0b1cfcf` (0.16.6). Everything below was **executed in this session
 * **Not run in this phase**: physical GPU, shaderpacks, translucent and fluid surfaces, two-client sync, Terrain Lab
   client captures; unchanged Beam, Sky, Material and Impact suites. No artistic approval is implied.
 
+### 0.16.7 receiver fix: surface-locked decals (English)
+
+Same session, after the maintainer reported that mobs and later blocks received decals. Executed:
+
+* `./gradlew apiDocs`, `./gradlew build dist` (checkApiCompat, checkApiDocs, checkShaders with the mask lookup),
+  `./gradlew -p examples/vfx-sample build`: green.
+* `./gradlew testDecals`: **313 checks** (new `decal.receivers`, 47: API defaults and refusals, capture bounds and
+  probe count, a mob's surfaces in open cells, a block placed and removed, a property change kept, destroyed and
+  replaced receivers invalidated, clean hole walls, progressive acquisition and its limits, projected-without-entities
+  mode, pack/bit mirror of the GLSL lookup, growth keeping history, MAX_CELLS bounds; plus shader wiring checks).
+* `xvfb-run -a ./gradlew testSurfaceGame`: **61/61** on the final run, including the five scenarios (mob 0.0007 vs
+  projected 1.0000; placed block 0.0000, removal restores 99.9 %; hole 0.0000 with 4 cells invalidated; progressive pit
+  0.4242 with acquisition, 0.0000 without; projected without entities 0.0009 on the mob). Figures and method in
+  [DECALS-0.16.7.md](DECALS-0.16.7.md#10-validation). Captures `surface-receivers-*.png` in
+  `run/test-surface/screenshots/`.
+* `./gradlew testeJogo -PtesteMods=<folder with vfx-sample-1.16.4.jar>` (rebuilt sample, acquiring Terrain Lab decals):
+  **106/106**.
+* Earlier runs of this phase failed for test reasons, fixed before the final run: the camera had fallen onto the
+  platform (now on a barrier block), the magenta test missed face-shaded walls, the decal's one-pixel edge shimmered
+  into the "changed" set, a painted projected block is indistinguishable from the painted ground (now judged by the
+  magenta kept), and one full run was slowed 3–4× by two stray game clients left from earlier runs (killed; that
+  run's three timing failures did not recur).
+* Not run: physical GPU, multiplayer with a second client (block updates arrive the same way, untested), chunk reload
+  under a live decal, shaderpacks. No artistic approval is implied.
+
 ## 0.16.6 Advanced Terrain (English)
 
 Session of 2026-12-03, Calamidade Cloud container (Java 21, Gradle 9.2.1 cache, RimuLib 1.3.0, glslang, 4 shared
