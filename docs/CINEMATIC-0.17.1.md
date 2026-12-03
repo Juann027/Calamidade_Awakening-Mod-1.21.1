@@ -14,12 +14,12 @@ Related chapters: [MODELS-0.17.0.md](MODELS-0.17.0.md) (models, clips, LOD, caps
 
 ## Downloads (experimental, pinned)
 
-Not a release. Links pinned to commit `PINNED_SHORT`:
+Not a release. Links pinned to commit `c16ebb0`:
 
 | File | SHA-256 |
 |---|---|
-| [calamidade_awakening-0.17.1.jar](https://github.com/Juann027/Calamidade_Awakening-Mod-1.21.1/raw/PINNED_FULL/dist/calamidade_awakening-0.17.1.jar) | `ENGINE_SHA` |
-| [vfx-sample-1.17.1.jar](https://github.com/Juann027/Calamidade_Awakening-Mod-1.21.1/raw/PINNED_FULL/dist/vfx-sample-1.17.1.jar) | `SAMPLE_SHA` |
+| [calamidade_awakening-0.17.1.jar](https://github.com/Juann027/Calamidade_Awakening-Mod-1.21.1/raw/c16ebb0854fa9cb72f799ed0e5839dbbaf0f60ac/dist/calamidade_awakening-0.17.1.jar) | `1df02285acc03cea2d436b55f1a7fc0a2dbb795913cf7fa9851217ca70d35193` |
+| [vfx-sample-1.17.1.jar](https://github.com/Juann027/Calamidade_Awakening-Mod-1.21.1/raw/c16ebb0854fa9cb72f799ed0e5839dbbaf0f60ac/dist/vfx-sample-1.17.1.jar) | `5e63fca4a72a4ea63be797b5741f29e411a0842f8ee8e8293c8f69a8465b3e4c` |
 
 Minecraft 1.21.1, NeoForge 21.1.267, Java 21, RimuLib 1.3.0; VFX Sample 1.17.1 needs engine `[0.17.1,0.18.0)`.
 
@@ -208,9 +208,10 @@ APIs only.
 
 ## 8. Tests
 
-- `./gradlew testCinematic` (pure, also in `checkBudget`): 196 checks in 11 groups. The groups cover transforms,
+- `./gradlew testCinematic` (pure, also in `checkBudget`): 198 checks in 11 groups. The groups cover transforms,
   hierarchy (cycles and depth limit), motion, camera (shots, blends, tracks), projection, depth clusters, budget,
-  continuity (`fromSky`), celestial refinements, API validation and wiring.
+  continuity (`fromSky`), celestial refinements, API validation and wiring. The wiring group includes PATH facing
+  resolved before the camera.
 - `xvfb-run -a ./gradlew testSpaceGame` (client, in game, one launch). It checks:
   - inactive cost before and after the lab;
   - that 18 command paths parse;
@@ -224,7 +225,55 @@ APIs only.
 
 ## 9. Measured results (software rendering)
 
-MEASURED_RESULTS
+Session of 2026-12-03, this container. One client launch of `xvfb-run -a ./gradlew testSpaceGame` at 1280 × 720
+with Mesa **llvmpipe** (a CPU rasterizer, not a GPU): **64 / 64 checks passed** on the run recorded here. The run
+before it failed 7 checks and led to three fixes:
+
+- A follow shot was evaluated before PATH facing was resolved, so it rode the unturned object.
+- The lab's camera sequences looped through `sustain`.
+- The dimension case started a film while the previous one was still blending out.
+
+Captures are in `run/test-space/screenshots/`.
+
+| Case | Counters (max over the window) | Frame median / p95 (ms) | Render-thread alloc / frame |
+|---|---|---|---|
+| Inactive, before the lab | 0 scenes, 0 objects | 18.1 / 25.5 | 136 KB |
+| `orbit` | 1 scene, 4 objects in the sky stage | 22.0 / 28.1 | 163 KB |
+| `approach` | 2 sky, 1 culled; the sky's giant is replaced; the camera flies, the planet grows; the natural end gives the camera back | — | — |
+| `station` | 4 objects in the window stage, window open, models 2 full | 48.8 / 57.3 | 197 KB |
+| `creature` | 1 sky, then 1 near-world once close | 22.5 / 27.5 | 145 KB |
+| `portal` | 2 scenes: frame 1 near-world, 3 window objects | 37.4 / 45.9 | 180 KB |
+| `battle` | 2 sky, 3 near-world, 1 culled; camera moved 165 blocks | 41.9 / 63.9 | 207 KB |
+| `hero` | 2 window, 2 culled, window open | 65.7 / 76.3 | 203 KB |
+| `stress 64 mixed`, ULTRA | 4 scenes, 64 objects, 22 drawn, 42 culled; 11 models (cap 24) | 32.2 / 59.4 | 417 KB |
+| `stress 64 mixed`, HIGH | 3 scenes, 16 drawn, 32 culled; 8 models (cap 12) | 21.3 / 27.9 | 245 KB |
+| `stress 64 mixed`, BALANCED | 2 scenes, 12 drawn, 20 culled; 6 models (cap 6) | 20.6 / 26.7 | 205 KB |
+| `stress 64 mixed`, LOW | 1 scene, 5 drawn, 11 culled; 2 models (cap 2) | 20.1 / 25.4 | 162 KB |
+| Inactive, after the lab | 0 scenes, 0 objects | 20.3 / 27.5 | 117 KB |
+
+Other checks in the same run:
+
+- 18 command paths parse.
+- Every demo's release removes its scene.
+- Stop restores the camera to the player's eye within 0.6 blocks.
+- `approach` ends naturally and gives the camera back.
+- A dimension change during `hero` ends both the camera and the scene.
+- `Point.cinematic("gate")` lies 14 blocks north and 4 up of the cast point, and an unknown object gives null.
+- The scene and stage counts stay within the per-profile caps.
+- No hierarchy fallback occurs.
+
+**Reading the numbers.** On llvmpipe, every pixel is shaded by the CPU, so cost follows covered screen area:
+
+- The full-screen window scenes (`station`, `hero`) and the `portal` veil are the most expensive.
+- Stress on HIGH, BALANCED and LOW stays within about 3 ms of idle.
+- ULTRA's four scenes add about 14 ms here.
+
+Inactive cost is the empty scan. Before and after the lab, frame time sits in the same noise band (18–20 ms) and the
+counters are zero. Per-frame allocation is dominated by the game itself (about 120–136 KB idle); scenes add 10–80 KB
+and ULTRA stress adds about 280 KB.
+
+**No physical GPU was measured in this milestone.** None of these timings predict GPU cost; they are trends on one
+CPU rasterizer.
 
 ## 10. Limitations
 

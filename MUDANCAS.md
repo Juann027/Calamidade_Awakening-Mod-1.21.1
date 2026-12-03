@@ -35,8 +35,9 @@ server and every client). Public API: additive only. Chapter: [docs/CINEMATIC-0.
 - **VFX Sample 1.17.1**: the Synthetic Space Laboratory, `/vfxsample space orbit|approach|station|creature|portal|
   battle|hero|stress <n> [models|bodies|mixed]|list|stop|reset` (also `/vfxsample celestial space ...`). It reuses
   the 0.17.0 models and the 0.16.9 bodies.
-- **Tests**: `testCinematic` (pure, in `checkBudget`) and `testSpaceGame` (client, in game; software rendering).
-- **Experimental JARs** (no release; pinned to `PINNED_SHORT`): [calamidade_awakening-0.17.1.jar](https://github.com/Juann027/Calamidade_Awakening-Mod-1.21.1/raw/PINNED_FULL/dist/calamidade_awakening-0.17.1.jar), [vfx-sample-1.17.1.jar](https://github.com/Juann027/Calamidade_Awakening-Mod-1.21.1/raw/PINNED_FULL/dist/vfx-sample-1.17.1.jar); SHA-256 in `dist/SHA256SUMS.txt`.
+- **Tests**: `testCinematic` (198 pure checks, in `checkBudget`) and `testSpaceGame` (client, in game: 64 checks
+  passed, software rendering).
+- **Experimental JARs** (no release; pinned to `c16ebb0`): [calamidade_awakening-0.17.1.jar](https://github.com/Juann027/Calamidade_Awakening-Mod-1.21.1/raw/c16ebb0854fa9cb72f799ed0e5839dbbaf0f60ac/dist/calamidade_awakening-0.17.1.jar), [vfx-sample-1.17.1.jar](https://github.com/Juann027/Calamidade_Awakening-Mod-1.21.1/raw/c16ebb0854fa9cb72f799ed0e5839dbbaf0f60ac/dist/vfx-sample-1.17.1.jar); SHA-256 in `dist/SHA256SUMS.txt`.
 
 # 0.17.0 - Sky Objects & Blockbench Integration (experimental)
 

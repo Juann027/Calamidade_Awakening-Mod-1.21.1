@@ -1,5 +1,26 @@
 # Validação, medições e limites
 
+## Engine 0.17.1 Synthetic Space & Cinematics (English)
+
+Session of 2026-12-03, same container. **Executed in this session**:
+
+- **Build**: `./gradlew build dist` and `./gradlew -p examples/vfx-sample build` green.
+  - `checkShaders` with `-PrequireShaders`: 36 shaders, `cinematic_window` included.
+  - `checkApiCompat` passes against both bases.
+  - `checkApiDocs`: the reference is up to date.
+  - `checkModVersion`: engine 0.17.1; sample 1.17.1 requires [0.17.1,0.18.0).
+  - `checkBudget` with `testCinematic`: 198 checks, together with the model, celestial and motion suites.
+- **World tests**: `./gradlew testeJogo` green (it recreates the world used by the client tests).
+- **In game**: `xvfb-run -a ./gradlew testSpaceGame` **64/64** on its third launch.
+  - The first launch stopped at mod construction: the sample registered the battle's beams in three calls.
+  - The second ran to the end with 7 failures. Those led to the facing-order fix, one-shot camera sequences, a
+    creature path that comes near before its exit, and waiting for a previous film to blend out.
+
+  Results and limitations are in [CINEMATIC-0.17.1.md](CINEMATIC-0.17.1.md#9-measured-results-software-rendering).
+
+**Software rendering only (Mesa llvmpipe).** No physical GPU, artistic or long-session validation was done; those are
+pending the maintainer's manual test. 0.17.0 was not re-validated, as the maintainer had already approved it.
+
 ## VFX Sample 1.16.7 Celestial Laboratory consolidation (English)
 
 Session of 2026-12-03, same container, engine 0.16.9 unchanged. **Executed in this session**: `./gradlew build dist` and
