@@ -139,6 +139,16 @@ neoForge {
             programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
         }
+        // 0.17.0: Sky Objects & Blockbench Integration in game (Model Laboratory of the vfx-sample in mods/), one client launch.
+        modelsGame {
+            client()
+            sourceSet = sourceSets.testeJogo
+            gameDirectory = layout.projectDirectory.dir('run/test-models').asFile
+            systemProperty 'calamidade.teste', 'models'
+            programArgument '--quickPlaySingleplayer'; programArgument 'teste'
+            programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
+            loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
+        }
         // 0.16.8: Particle Engine in game (Particle Laboratory of the vfx-sample in mods/), one client launch.
         particlesGame {
             client()
@@ -1525,5 +1535,46 @@ tasks.register('testCosmosGame') {
         lines.findAll { it.startsWith('MEASURE') || it.startsWith('INFO') }.each { logger.lifecycle(it) }
         logger.lifecycle("testCosmosGame: ${lines.count { it.startsWith('PASS') }} checks passed, ${failed.size()} failed (${report})")
         if (!failed.isEmpty()) throw new GradleException('testCosmosGame:\n' + failed.join('\n'))
+    }
+}
+
+// 0.17.0: focused Sky Objects & Blockbench Integration validation in game (xvfb-run -a ./gradlew testModelsGame): inactive
+// cost, every Model Laboratory demo (tiers counted, image changed, capture, release), sockets, missing and invalid files,
+// a resource reload, celestial compatibility and the four quality profiles under models stress 48. Report in
+// run/test-models/calamidade-models.txt. Requires testGame and the vfx-sample built.
+def testModelsDir = layout.projectDirectory.dir('run/test-models').asFile
+def prepareModelsGame = tasks.register('prepareModelsGame') {
+    group = 'verification'
+    description = 'Copies the testGame world and the vfx-sample JAR to run/test-models.'
+    mustRunAfter 'testeJogo'
+    doLast {
+        def world = new File(testeJogoDir, 'world')
+        if (!world.isDirectory()) throw new GradleException('prepareModelsGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
+        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        if (sample.isEmpty()) throw new GradleException('prepareModelsGame: run ./gradlew -p examples/vfx-sample build first')
+        ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testModelsDir, it)) }
+        project.delete(new File(testModelsDir, 'calamidade-models.txt'))
+        project.copy { from world; into new File(testModelsDir, 'saves/teste'); exclude 'session.lock'; exclude 'data/calamidade_awakening_*' }
+        project.copy { from sample; into new File(testModelsDir, 'mods') }
+        new File(testModelsDir, 'options.txt').text = ['onboardAccessibility:false', 'pauseOnLostFocus:false',
+            'renderDistance:8', 'simulationDistance:8', 'guiScale:2', 'tutorialStep:none', 'skipMultiplayerWarning:true',
+            'narrator:0', 'soundCategory_master:0.0', 'renderClouds:"false"', 'joinedFirstServer:true', 'lang:en_us',
+            'maxFps:260', 'enableVsync:false'].join('\n') + '\n'
+    }
+}
+tasks.configureEach { task -> if (task.name == 'runModelsGame') task.dependsOn prepareModelsGame }
+tasks.register('testModelsGame') {
+    group = 'verification'
+    description = 'Sky Objects & Blockbench Integration in game with the Model Laboratory (needs a screen: xvfb-run); fails if a case fails.'
+    dependsOn 'runModelsGame'
+    doLast {
+        def report = new File(testModelsDir, 'calamidade-models.txt')
+        if (!report.exists()) throw new GradleException('testModelsGame: the report was not written')
+        def lines = report.readLines('UTF-8')
+        def failed = lines.findAll { it.startsWith('FAIL') }
+        if (!lines.contains('END models')) failed << "FAIL incomplete script (missing 'END models')"
+        lines.findAll { it.startsWith('MEASURE') || it.startsWith('INFO') }.each { logger.lifecycle(it) }
+        logger.lifecycle("testModelsGame: ${lines.count { it.startsWith('PASS') }} checks passed, ${failed.size()} failed (${report})")
+        if (!failed.isEmpty()) throw new GradleException('testModelsGame:\n' + failed.join('\n'))
     }
 }
