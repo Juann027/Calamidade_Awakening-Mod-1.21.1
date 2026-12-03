@@ -29,6 +29,11 @@
 uniform sampler2D CaTerrainData;
 uniform vec4 CaTerrainInfo;   // x: zonas, y: dublês, z: tempo (s), w: qualidade (0 LOW, 1 BALANCED, 2 HIGH)
 uniform vec4 CaTerrainLook;   // x: intensidade dos efeitos de tela, y: clarões permitidos (1), z: efeitos de movimento (1)
+// 0.16.7: surface decals (Decal API) share this pass; see calamidade_decal.glsl for the row layout.
+uniform sampler2D CaDecalData;
+uniform sampler2D CaDecalAtlas;
+uniform vec4 CaDecalInfo;     // x: decals, y: overlap cap per pixel, z: noise octaves, w: 1 with the texture atlas
+uniform float CaDecalSide;    // side of the shared cookie atlas the decal textures live in (texels)
 
 #include "calamidade_fx.glsl"
 
@@ -37,6 +42,8 @@ vec4 terrainTexel(int k, int i) {
 }
 
 #include "calamidade_terrain.glsl"
+#include "calamidade_emission.glsl"
+#include "calamidade_decal.glsl"
 
 // Distância com sinal à forma da zona i (negativa dentro), borda irregular incluída.
 float caTerrainShape(int i, vec3 local, int count, float amp, float scale, uint seed) {
@@ -118,6 +125,13 @@ void main() {
     }
 
     vec3 emission = vec3(0.0);
+    // 0.16.7: surface decals first (the terrain heat of a committed edit stays on top of them).
+    int decals = int(CaDecalInfo.x + 0.5);
+    if (decals > 0 && !sky) {
+        vec3 glow = vec3(0.0);
+        color = caDecals(color, p, n, decals, int(CaDecalInfo.y + 0.5), int(CaDecalInfo.z + 0.5), flashes, glow);
+        emission += glow;
+    }
     float burn = 0.0;
     for (int i = 0; i < 8; i++) {
         if (i >= zones) break;

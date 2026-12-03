@@ -26,6 +26,7 @@ import java.util.Map;
  * when a drawn HERO effect needs it, otherwise one of the common budget; it is paid before the lights pass.
  */
 final class TerrainFrame {
+    // 0.16.7: the same pass draws the surface decals (DecalFrame); without heat, stand-ins or decals it is not queued.
     static final String PROGRAM = "calamidade_awakening:terrain";
     static final int TEXELS = 27, ROWS = 16;
     /** Most hot zones and stand-ins drawn per frame, by quality (LOW, BALANCED, HIGH). */
@@ -165,8 +166,18 @@ final class TerrainFrame {
 
     /** Uploads the zones and stand-ins and queues the pass. Call only when the pass was paid for, after the lights pass. */
     void queue(FxApi.Frame frame, Quality quality, float seconds, boolean flashAllowed) {
+        queue(frame, quality, seconds, flashAllowed, null, true, Vec3.ZERO);
+    }
+
+    /**
+     * Same, sharing the pass with the frame's surface decals (0.16.7). {@code withTerrain} false queues the pass for
+     * the decals alone (the terrain pool was not paid): hot zones and stand-ins are left out, their budget unchanged.
+     */
+    void queue(FxApi.Frame frame, Quality quality, float seconds, boolean flashAllowed, DecalFrame decals,
+               boolean withTerrain, Vec3 camera) {
         int k = 0;
-        int zoneCount = Math.min(zones.size(), 8), standCount = Math.min(standIns.size(), ROWS - zoneCount);
+        int zoneCount = withTerrain ? Math.min(zones.size(), 8) : 0;
+        int standCount = withTerrain ? Math.min(standIns.size(), ROWS - zoneCount) : 0;
         for (int i = 0; i < zoneCount; i++) {
             Zone z = zones.get(i);
             TerrainEdit edit = z.edit();
@@ -223,6 +234,8 @@ final class TerrainFrame {
             u.glTexture("CaTerrainData", id);
             u.f4("CaTerrainInfo", zonesF, standsF, seconds, q);
             u.f4("CaTerrainLook", intensity, flash, motion, 0);
+            if (decals != null && decals.any()) decals.bind(u, camera, flashAllowed);
+            else DecalFrame.none(u, id);
         });
     }
 

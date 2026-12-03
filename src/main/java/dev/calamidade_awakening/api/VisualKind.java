@@ -224,6 +224,27 @@ public final class VisualKind {
         kind.primitives = list;
     }
 
+    // 0.16.7: optional surface decals, projected by the client's terrain surface pass (no packet, no block change).
+    private volatile java.util.List<dev.calamidade_awakening.api.v1.Decal> decals = java.util.List.of();
+
+    /** Registered decals, in registration order (empty when none). */
+    public java.util.List<dev.calamidade_awakening.api.v1.Decal> decals() { return decals; }
+
+    /** Binds 1..8 decals once; tracks, phases and markers they read must exist in the timeline registered before. */
+    public static synchronized void setDecals(net.minecraft.resources.ResourceLocation id,
+            java.util.List<dev.calamidade_awakening.api.v1.Decal> value) {
+        VisualKind kind = BY_NAME.get(id.toString());
+        if (kind == null || kind.externalKey == null)
+            throw new IllegalArgumentException("Register the external effect before its decals: " + id);
+        if (!kind.decals.isEmpty()) throw new IllegalArgumentException("Duplicate decals: " + id);
+        var list = java.util.List.copyOf(value);
+        if (list.isEmpty() || list.size() > dev.calamidade_awakening.api.v1.Decal.MAX_PER_EFFECT)
+            throw new IllegalArgumentException("Expected 1.." + dev.calamidade_awakening.api.v1.Decal.MAX_PER_EFFECT
+                + " decals per effect: " + id);
+        for (var decal : list) decal.validate(kind.timeline);
+        kind.decals = list;
+    }
+
     // 0.16.1: optional overrides of the vanilla sun and moon (Celestial), applied at the vanilla celestial draws.
     private volatile java.util.List<dev.calamidade_awakening.api.v1.Celestial> celestial = java.util.List.of();
 

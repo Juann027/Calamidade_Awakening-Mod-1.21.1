@@ -25,6 +25,8 @@ public final class RimuStageBackend {
     private final TerrainFrame terrain;
     private final SkyFrame sky;
     private final NativeScreenFrame nativeScreen;
+    /** 0.16.7: surface decals, drawn in the terrain surface pass. */
+    private final DecalFrame decals;
     private boolean historyActive;
     private Object historyLevel;
     private int historyWidth, historyHeight;
@@ -37,7 +39,8 @@ public final class RimuStageBackend {
     private static final float[] NO_LENSES = new float[12];
 
     RimuStageBackend(FrameCoordinator coordinator, StageFilms films, AtmosphereFrame atmosphere, BeamFrame beams,
-                     LightFrame lights, TerrainFrame terrain, SkyFrame sky, StageScene scene) {
+                     LightFrame lights, TerrainFrame terrain, SkyFrame sky, StageScene scene, DecalFrame decals) {
+        this.decals = decals;
         this.sky = sky;
         this.coordinator = coordinator;
         this.films = films;
@@ -73,6 +76,8 @@ public final class RimuStageBackend {
         beams.collect(plan, camera, frame.partial());
         terrain.collect(plan, camera, frame.partial());
         lights.collect(plan, camera, frame.partial(), terrain, coordinator.coverage(), coordinator.relief());
+        // 0.16.7: surface decals of every resident instance and the detached aftermath (own caps, no pass of their own).
+        decals.collect(camera, frame.partial(), plan.limits().name());
         int effectPasses=0;
         if (!plan.effects().isEmpty() || orbit > .001f) effectPasses=drawEffects(frame, plan, orbit);
         else {
@@ -82,7 +87,15 @@ public final class RimuStageBackend {
             effectPasses=pool.drawn()?1:0;
             PerfOverlay.lights(pool.drawn() ? Math.min(lights.lights().size(), LightFrame.ROWS) : 0, pool);
             lights.report(pool.drawn());
+            // 0.16.7: aftermath decals outlive their instances; the engine pays their shared surface pass.
+            if (decals.any()) {
+                terrain.queue(frame, plan.quality(), films.seconds(frame.partial()), !mc.options.hideLightningFlash().get(),
+                    decals, false, camera);
+                effectPasses++;
+                PerfOverlay.terrain(0, 0, dev.calamidade_awakening.api.EnginePasses.Pool.ENGINE);
+            }
         }
+        PerfOverlay.decals(decals.summary());
         PerfOverlay.coverage(plan.coverage(), lights.coverageCounters());
         // 0.8.0: one engine pass for the mixed atmosphere, last, so exposure and tint cover the whole scene.
         // Not charged to the addon budget and independent of the frustum (the sky stays when you turn away).
@@ -117,11 +130,16 @@ public final class RimuStageBackend {
             lights.queue(frame);
             passes++;
         }
-        if (terrainPool.drawn()) {
-            terrain.queue(frame, plan.quality(), time, !mc.options.hideLightningFlash().get());
+        // 0.16.7: the decals ride the terrain surface pass; when the terrain pool did not pay (no heat, or its pool is
+        // spent) the engine pays one pass for the decals alone, bounded by the decal caps (like the coverage lights).
+        boolean decalsOnly = !terrainPool.drawn() && decals.any();
+        if (terrainPool.drawn() || decalsOnly) {
+            terrain.queue(frame, plan.quality(), time, !mc.options.hideLightningFlash().get(), decals, terrainPool.drawn(),
+                Minecraft.getInstance().gameRenderer.getMainCamera().getPosition());
             passes++;
         }
-        PerfOverlay.terrain(terrainPool.drawn() ? terrain.zones() : 0, terrainPool.drawn() ? terrain.standIns() : 0, terrainPool);
+        PerfOverlay.terrain(terrainPool.drawn() ? terrain.zones() : 0, terrainPool.drawn() ? terrain.standIns() : 0,
+            decalsOnly ? dev.calamidade_awakening.api.EnginePasses.Pool.ENGINE : terrainPool);
         if (!marks.isEmpty() || orbit > .001f) {
             passes++;
             frame.pass("awakening_field", uniforms -> {

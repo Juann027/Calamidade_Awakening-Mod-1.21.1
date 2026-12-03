@@ -212,6 +212,12 @@ public final class PerfOverlay {
     private static boolean skyPass, lastSkyPass;
 
     /** Hot zones and stand-ins drawn and the pool that paid for the terrain pass (0.11.0). */
+    /** 0.16.7: one-line summary of the surface decals of the last frame. */
+    private static String decalLine = "decals: none";
+    static void decals(String summary) { decalLine = summary; }
+    /** 0.16.7: the decal summary of the last frame (tests, F7 page 3). */
+    static String decalSummary() { return decalLine; }
+
     static void terrain(int zones, int standIns, dev.calamidade_awakening.api.EnginePasses.Pool pool) {
         terrainZones = zones; terrainStandIns = standIns; terrainPool = pool;
     }
@@ -442,6 +448,7 @@ public final class PerfOverlay {
         section(lines, 3);
         lines.add(Component.translatableWithFallback(PREFIX + "terrain", "Terrain: %s hot zones · %s stand-ins · pass %s",
             lastTerrainZones, lastTerrainStandIns, pool(lastTerrainPool)));
+        lines.add(Component.translatableWithFallback(PREFIX + "decals", "Surface %s", decalLine));
         lines.add(Component.translatableWithFallback(PREFIX + "meshes", "Stand-in meshes: %s · %s vertices · last build %s ms",
             lastMeshes, lastMeshVertices, format(meshBuildMs)));
         lines.add(Component.translatableWithFallback(PREFIX + "atmosphere", "Atmosphere: %s active · pass %s",

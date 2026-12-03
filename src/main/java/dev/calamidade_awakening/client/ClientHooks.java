@@ -67,8 +67,10 @@ public final class ClientHooks {
     private static final SkyObjectsFrame SKY_OBJECTS = new SkyObjectsFrame(SCENE, WORLD, PROFILES);
     /** Overrides of the vanilla sun and moon (0.16.1), applied at the vanilla celestial draws. */
     private static final CelestialFrame CELESTIAL = new CelestialFrame(SCENE, WORLD, PROFILES);
+    /** Surface decals (0.16.7): resolved per frame, drawn in the terrain surface pass, textures in the cookie atlas. */
+    private static final DecalFrame DECALS = new DecalFrame(SCENE, LIGHTS.cookies());
     private static final RimuStageBackend BACKEND = new RimuStageBackend(COORDINATOR, FILMS, ATMOSPHERE, BEAMS, LIGHTS,
-        TERRAIN_FRAME, SKY, SCENE);
+        TERRAIN_FRAME, SKY, SCENE, DECALS);
     private static final MeshRenderer GEOMETRY = new MeshRenderer();
     /** Native trails and ribbons (0.16.0): own lane, batched world geometry after the meshes. */
     private static final TrailFrame TRAILS = new TrailFrame(SCENE);
@@ -76,6 +78,8 @@ public final class ClientHooks {
         CostProbe.install(COORDINATOR);
         PerfOverlay.qualityLine = ClientHooks::qualityLine;
         dev.calamidade_awakening.api.v1.client.ProfileSkyEffects.engine(PROFILES::replacesSky);
+        dev.calamidade_awakening.api.v1.client.SurfaceDecals.engine(DECALS::clear, DECALS::clear, DECALS::resident,
+            DECALS::detachedCount);
         SKY.backdrop(BACKDROP);
         ATMOSPHERE.backdrop(BACKDROP);
         SKY_OBJECTS.bind(SKY, ATMOSPHERE);
@@ -86,6 +90,21 @@ public final class ClientHooks {
         BACKDROP.celestial(CELESTIAL);
         SKY_OBJECTS.celestial(CELESTIAL, BACKDROP);
     }
+
+    /** Game time of the client level (0, without one). */
+    private static double now() {
+        var level = Minecraft.getInstance().level;
+        return level == null ? 0 : level.getGameTime();
+    }
+
+    /** 0.16.7: surface decals of this client (client API, commands, tests). */
+    static DecalFrame decals() { return DECALS; }
+
+    /** 0.16.7: one-line decal summary of the last frame (tests). */
+    public static String decalSummary() { return DECALS.summary(); }
+
+    /** 0.16.7: {resident, detached, drawn} decals (tests). */
+    public static int[] decalCounts() { return new int[] {DECALS.resident(), DECALS.detachedCount(), DECALS.count()}; }
 
     /** The frame's celestial overrides (0.16.1; the vanilla celestial stage reaches them through CelestialStage). */
     static CelestialFrame celestial() { return CELESTIAL; }
@@ -132,6 +151,7 @@ public final class ClientHooks {
                 Minecraft.getInstance().execute(() -> {
                     SCENE.remove(packet.order());
                     TRAILS.stopped(packet.order());
+                    DECALS.cancel(packet.order(), now());
                     TERRAIN.forget(packet.order());
                     FILMS.end(packet.order());
                     COORDINATOR.invalidate();
@@ -142,6 +162,7 @@ public final class ClientHooks {
                     var gone = SCENE.reconcile(packet.orders());
                     for (long order : gone) {
                         TRAILS.stopped(order);
+                        DECALS.cancel(order, now());
                         TERRAIN.forget(order);
                         FILMS.end(order);
                     }
@@ -213,6 +234,8 @@ public final class ClientHooks {
                 Minecraft.getInstance().execute(() -> LIGHTS.cookies().clear());
                 // 0.16.0: trail buffers and the trail texture cache are rebuilt on use; histories stay.
                 Minecraft.getInstance().execute(TRAILS::release);
+                // 0.16.7: the decal data texture is rebuilt on use; decal images reload with the cookie atlas.
+                Minecraft.getInstance().execute(DECALS::release);
                 Minecraft.getInstance().execute(BACKEND::releaseScreen);
             });
         }
@@ -264,6 +287,7 @@ public final class ClientHooks {
         if (SCENE.updateLevel(mc.level)) {
             FILMS.cancel();
             TERRAIN.clear();
+            DECALS.clear();
         }
         if (!SCENE.accept(packet, mc.level)) return;
         COORDINATOR.invalidate();
@@ -292,6 +316,8 @@ public final class ClientHooks {
             FILMS.cancel();
             TERRAIN.clear();
             TERRAIN_MESHES.clear();
+            // 0.16.7: decals belong to their level (dimension change, new world).
+            DECALS.clear();
         }
         SCENE.tick(mc.level);
         WORLD.tick(mc.level);
@@ -386,6 +412,10 @@ public final class ClientHooks {
                             java.util.List.of("low", "balanced", "high", "ultra", "all"), b))
                         .executes(ctx -> qualityDefaults(com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "profile")
                             .toLowerCase(java.util.Locale.ROOT))))))
+            // 0.16.7: surface decals of this client: list the counters, clear the aftermath (client side only).
+            .then(net.minecraft.commands.Commands.literal("decals")
+                .then(net.minecraft.commands.Commands.literal("list").executes(ctx -> decalsCommand(false)))
+                .then(net.minecraft.commands.Commands.literal("clear").executes(ctx -> decalsCommand(true))))
             .then(net.minecraft.commands.Commands.literal("coverage")
                 .then(net.minecraft.commands.Commands.literal("on").executes(ctx -> coverage(true)))
                 .then(net.minecraft.commands.Commands.literal("off").executes(ctx -> coverage(false))))
@@ -403,6 +433,17 @@ public final class ClientHooks {
                                 "A recording is already running"), false);
                         return started ? 1 : 0;
                     }))));
+    }
+
+    /** 0.16.7: /calamidade_client decals list|clear. */
+    private static int decalsCommand(boolean clear) {
+        int resident = DECALS.resident();
+        if (clear) DECALS.clear();
+        var player = Minecraft.getInstance().player;
+        if (player != null) player.displayClientMessage(clear
+            ? Component.translatableWithFallback("perf.calamidade_awakening.decals.cleared", "Cleared %s surface decals", resident)
+            : Component.literal(DECALS.summary()), false);
+        return Math.max(1, resident);
     }
 
     /** 0.15.0 fase 3: /calamidade_client lighttiles on|off (A/B of the per-tile light masks; on by default, not saved). */
@@ -453,6 +494,9 @@ public final class ClientHooks {
         // 0.16.0: trails and their buffers go with the world.
         TRAILS.clear();
         TRAILS.release();
+        // 0.16.7: decals and their data texture go with the world.
+        DECALS.clear();
+        DECALS.release();
         BACKEND.releaseScreen();
     }
 

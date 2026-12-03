@@ -412,6 +412,25 @@ public final class Effects {
     }
 
     /**
+     * (0.16.7) Attaches 1..{@value Decal#MAX_PER_EFFECT} temporary {@link Decal surface decals} (scorch marks, glowing
+     * cracks, ritual circles, frost, slash marks, contamination, shock rings, textures) to a registered external effect.
+     * Call once per effect during mod construction (common side), after {@link #register} and after {@link #timeline}
+     * when a decal reads tracks, a phase or a start marker. Only effects of your namespace. No packet carries them: each
+     * client resolves their points from the synchronized instance every frame and projects them onto the visible
+     * surfaces in the engine's shared terrain surface pass. Visual only: no block changes, no light source; with
+     * {@link Decal.Builder#persist} a decal outlives its instance as client-side aftermath.
+     *
+     * <pre>{@code
+     * Effects.decals(ID,
+     *     Decal.ground(Point.center(), 5).pattern(Decal.Pattern.CRACKS).color(0xff1a1410).glow(0xffff6a1c, 3)
+     *         .cooling(200, 0xff5a0c02).startAt("impact").persist(600).build());
+     * }</pre>
+     */
+    public static void decals(ResourceLocation id, Decal... decals) {
+        VisualKind.setDecals(Objects.requireNonNull(id), List.of(Objects.requireNonNull(decals)));
+    }
+
+    /**
      * Attaches 1..{@value TerrainEdit#MAX_PER_EFFECT} {@link TerrainEdit terrain edits} to a registered external effect
      * (0.11.0): excavation, burnt shell, real blocks or a structure placed at a marker of the effect's timeline, with
      * the heat and the falling stand-in drawn by the client. Call once per effect during mod construction on both sides

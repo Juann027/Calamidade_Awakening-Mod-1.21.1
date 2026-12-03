@@ -132,9 +132,23 @@ final class LightFrame {
     /** The cookie atlas (cleared on reload and when leaving the world). */
     LightCookies cookies() { return cookies; }
 
+    /**
+     * 0.16.7: true when a camera-relative sphere touches this frame's camera frustum (the exact plane test the lights
+     * use); true when the matrices of this frame did not arrive. Shared by the surface decals.
+     */
+    static boolean sphereInView(double x, double y, double z, double radius) {
+        if (x * x + y * y + z * z <= radius * radius || !viewProjValid) return true;
+        return LightBudget.sphereVisible(VIEW_PROJ, x, y, z, radius + CULL_SLACK);
+    }
+
+    /** 0.16.7: game fog end distance of this frame (blocks), for the decal distance culling. */
+    static float sharedFogEnd() { return fogEndShared; }
+    private static float fogEndShared = 1e9f;
+
     /** Terrain fog the game uses this frame (blocks), recorded from ViewportEvent.RenderFog. */
     void fog(float start, float end, boolean cylinder) {
         fogStart = start; fogEnd = end; fogCylinder = cylinder;
+        fogEndShared = end;
     }
 
     /**

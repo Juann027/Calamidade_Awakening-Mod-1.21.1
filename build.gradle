@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.calamidade_awakening'
-version = '0.16.6'
+version = '0.16.7'
 base { archivesName = 'calamidade_awakening' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -333,6 +333,16 @@ tasks.register('testTerrain', JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'dev.calamidade_awakening.AdvancedTerrainCheck'
+}
+
+// 0.16.7: Decal & Surface FX pure tests (API, decal frame, projection weights and their GLSL mirror, life envelope,
+// persistence, cooling, admission with HERO first, bounded overlap, shader wiring). Also part of checkBudget.
+tasks.register('testDecals', JavaExec) {
+    group = 'verification'
+    description = 'Decal API, projection, lifetime and admission tests (pure, no game launch).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.calamidade_awakening.DecalCheck'
 }
 
 // 0.16.4: WebGL preview data of primitives and materials (real PrimitiveMesher geometry and EmissionRows packing),

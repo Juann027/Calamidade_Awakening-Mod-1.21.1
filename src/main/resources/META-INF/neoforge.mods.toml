@@ -3,7 +3,7 @@ loaderVersion="[4,)"
 license="MIT"
 [[mods]]
 modId="calamidade_awakening"
-version="0.16.6"
+version="0.16.7"
 displayName="Calamidade_Awakening"
 description="Modular procedural visual effects for Minecraft, powered by the RimuLib API."
 # 0.16.1: one client-side mixin (LevelRendererCelestialMixin) wraps only the vanilla sun and moon draws of
