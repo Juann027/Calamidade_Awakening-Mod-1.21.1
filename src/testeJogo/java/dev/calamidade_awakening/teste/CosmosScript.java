@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -84,17 +85,19 @@ final class CosmosScript implements Runnable {
             write("# Calamidade_Awakening 0.16.9: Advanced Celestial Rendering in game, " + java.time.LocalDateTime.now(), false);
             prepare();
             Window base = idle("before the lab");
+            commands();
             // Night demos facing south, looking up.
-            demo("phases", 18000, 0, -30, 3, true);   // lamp + nearest moons in view (the arc spans ±148°)
-            demo("pixel", 18000, 0, -35, 6, false);
-            demo("planet", 18000, 30, -32, 1, false);
-            demo("gasgiant", 18000, -40, -30, 3, false);
-            demo("rings", 18000, 0, -32, 3, false);
-            demo("system", 18000, -10, -38, 4, false);
-            demo("hero", 18000, 20, -28, 2, false);
+            demo("analytic phases", 18000, 0, -30, 3, true);   // lamp + nearest moons in view (the arc spans ±148°)
+            demo("analytic pixel", 18000, 0, -35, 6, false);
+            demo("analytic planet", 18000, 30, -32, 1, false);
+            demo("analytic gasgiant", 18000, -40, -30, 3, false);
+            demo("analytic rings", 18000, 0, -32, 3, false);
+            demo("analytic system", 18000, -10, -38, 4, false);
+            demo("analytic hero", 18000, 20, -28, 2, false);
             // The replaced sun (east at mid-morning) and the eclipse over a sun fixed high in the south.
-            demo("star", 3500, -90, -60, 0, true);
-            demo("eclipse", 18000, 0, -45, 1, true);
+            demo("analytic star", 3500, -90, -60, 0, true);
+            demo("eclipse solid", 18000, 0, -45, 1, true);
+            alias();
             stress(base);
             idle("after the lab");
             write("END cosmos", true);
@@ -173,7 +176,7 @@ final class CosmosScript implements Runnable {
         look(yaw, pitch);
         ticks(10);
         float[] before = grab();
-        command("vfxsample cosmos " + demo);
+        command("vfxsample celestial " + demo);
         ticks(60);
         int[] c = new int[8];
         for (int i = 0; i < 5; i++) {
@@ -182,29 +185,78 @@ final class CosmosScript implements Runnable {
             for (int k = 0; k < c.length; k++) c[k] = Math.max(c[k], b[k]);
         }
         float[] after = grabNow();
-        capture("cosmos-" + demo);
+        capture("celestial-" + demo.replace(" ", "-"));
         if (images > 0)
             check(demo + ": sky-image bodies shaded (" + images + " expected)", c[0] >= images, counters(c));
         if (celestial)
             check(demo + ": sun/moon replacement shaded as a solid", c[7] >= 1, counters(c));
         check(demo + ": levels within HIGH (no body above level 3) and none demoted", c[5] == 0, counters(c));
-        if (images > 0 && !demo.equals("phases"))
+        if (images > 0 && !demo.equals("analytic phases"))
             check(demo + ": large bodies get detail (level 2 or 3)", c[3] + c[4] >= 1, counters(c));
         double d = diff(before, after);
         check(demo + ": the bodies change the image", d > .002, "mean diff " + String.format(Locale.ROOT, "%.5f", d));
         Window w = window(40);
         write("MEASURE " + demo + ": " + counters(c) + ", frame median " + fmt(w.median) + " ms p95 " + fmt(w.p95)
             + " ms, alloc/frame " + w.allocPerFrame + " B", true);
-        command("vfxsample cosmos stop");
+        command("vfxsample celestial stop");
         boolean gone = await(() -> onClientQuiet(() -> ClientHooks.solidBodies()[0] == 0 && ClientHooks.solidBodies()[7] == 0), 200);
         check(demo + ": released bodies are gone after the exit", gone, counters(bodies()));
+    }
+
+    /**
+     * 1.16.7: the consolidated tree. Every canonical path, every legacy flat path of 1.15.x and every 1.16.6
+     * {@code /vfxsample cosmos} path parses completely (the dispatcher consumes the whole line without an error).
+     */
+    private void commands() throws Exception {
+        String[] paths = {
+            "celestial overrides vanilla", "celestial overrides hide_sun", "celestial overrides hide_moon", "celestial overrides hide_both",
+            "celestial overrides replace_sun", "celestial overrides replace_moon", "celestial overrides big", "celestial overrides dramatic",
+            "celestial overrides backdrop", "celestial overrides transition", "celestial textured phases", "celestial textured animated",
+            "celestial textured emissive", "celestial textured garden", "celestial textured luminosity", "celestial motion orbit",
+            "celestial motion orbits", "celestial motion orbits_fast", "celestial motion orbits_faster", "celestial analytic phases",
+            "celestial analytic pixel", "celestial analytic planet", "celestial analytic gasgiant", "celestial analytic star",
+            "celestial analytic rings", "celestial analytic system", "celestial analytic hero", "celestial eclipse eclipse",
+            "celestial eclipse solid", "celestial examples sun", "celestial examples boss", "celestial models", "celestial stress 96",
+            "celestial list", "celestial list analytic", "celestial stop", "celestial reset",
+            // legacy 1.15.x flat paths
+            "celestial vanilla", "celestial hide_sun", "celestial hide_moon", "celestial hide_both", "celestial replace_sun",
+            "celestial replace_moon", "celestial big", "celestial phases", "celestial animated", "celestial orbit", "celestial emissive",
+            "celestial transition", "celestial eclipse", "celestial backdrop", "celestial dramatic", "celestial garden",
+            "celestial orbits", "celestial orbits normal", "celestial orbits fast", "celestial orbits faster", "celestial luminosity",
+            "celestial example sun", "celestial example boss",
+            // 1.16.6 cosmos paths
+            "cosmos phases", "cosmos pixel", "cosmos planet", "cosmos gasgiant", "cosmos star", "cosmos rings", "cosmos eclipse",
+            "cosmos system", "cosmos hero", "cosmos stress 8", "cosmos list", "cosmos stop"};
+        List<String> bad = new java.util.ArrayList<>();
+        onServer(() -> {
+            var dispatcher = server().getCommands().getDispatcher();
+            var src = player().createCommandSourceStack().withPermission(4);
+            for (String p : paths) {
+                var parse = dispatcher.parse("vfxsample " + p, src);
+                if (!parse.getExceptions().isEmpty() || parse.getReader().canRead() || parse.getContext().getCommand() == null) bad.add(p);
+            }
+        });
+        check("consolidated tree: " + paths.length + " canonical, legacy and cosmos paths parse", bad.isEmpty(), "unparsed " + bad);
+    }
+
+    /** The 1.16.6 alias starts the same analytic entry as the canonical path. */
+    private void alias() throws Exception {
+        onServer(() -> overworld().setDayTime(18000));
+        look(30, -32);
+        command("vfxsample cosmos planet");
+        ticks(60);
+        int[] c = bodies();
+        check("alias /vfxsample cosmos planet starts the analytic planet", c[0] >= 1, counters(c));
+        command("vfxsample cosmos stop");
+        boolean gone = await(() -> onClientQuiet(() -> ClientHooks.solidBodies()[0] == 0), 200);
+        check("alias /vfxsample cosmos stop releases it", gone, counters(bodies()));
     }
 
     /** stress 96 under each profile: admission, level caps, demotion, frame cost. */
     private void stress(Window base) throws Exception {
         onServer(() -> overworld().setDayTime(18000));
         look(0, -40);
-        command("vfxsample cosmos stress 96");
+        command("vfxsample celestial stress 96");
         ticks(60);
         // image caps of the sky-sprite batch and solid caps of 0.16.9 (bodies with detail, max level)
         Object[][] profiles = {{QualityMode.ULTRA, 96, 32, 3}, {QualityMode.HIGH, 48, 24, 3}, {QualityMode.BALANCED, 24, 12, 2},
@@ -230,9 +282,9 @@ final class CosmosScript implements Runnable {
             Window w = window(60);
             write("MEASURE stress 96 at " + mode + ": " + counters(c) + ", frame median " + fmt(w.median) + " ms p95 "
                 + fmt(w.p95) + " ms (idle " + fmt(base.median) + "), alloc/frame " + w.allocPerFrame + " B", true);
-            capture("cosmos-stress-" + mode.name().toLowerCase(Locale.ROOT));
+            capture("celestial-stress-" + mode.name().toLowerCase(Locale.ROOT));
         }
-        command("vfxsample cosmos stop");
+        command("vfxsample celestial stop");
         profile(QualityMode.HIGH);
         await(() -> onClientQuiet(() -> ClientHooks.solidBodies()[0] == 0), 200);
     }

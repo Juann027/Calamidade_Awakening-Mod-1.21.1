@@ -4,7 +4,7 @@ license="MIT"
 
 [[mods]]
 modId="vfxsample"
-version="1.16.6"
+version="1.16.7"
 displayName="VFX Sample"
 
 [[dependencies.vfxsample]]

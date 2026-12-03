@@ -1,59 +1,31 @@
 package example.vfxsample.cosmos;
 
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.calamidade_awakening.api.v1.Celestial;
 import dev.calamidade_awakening.api.v1.Celestial.Solid;
-import dev.calamidade_awakening.api.v1.EffectSource;
 import dev.calamidade_awakening.api.v1.Effects;
 import dev.calamidade_awakening.api.v1.Emission;
-import dev.calamidade_awakening.api.v1.Placement;
 import dev.calamidade_awakening.api.v1.SkyAnchor;
 import dev.calamidade_awakening.api.v1.SkyImage;
 import dev.calamidade_awakening.api.v1.SkyMotion;
 import dev.calamidade_awakening.api.v1.Timeline;
-import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
+import example.vfxsample.celestial.CelestialLab;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 
 /**
- * Cosmos Laboratory (VFX Sample 1.16.6, engine 0.16.9 Experimental): Advanced Celestial Rendering through the public
- * {@link Solid} API, hosted by sky images ({@link SkyImage#body}) and by sun/moon replacements ({@link Celestial}).
- * {@code /vfxsample cosmos <demo>} starts one sustained demo on the player (range 1024); starting another releases the
- * previous one; {@code stop} releases everything (the bodies fade out with the envelope). Every body is analytic: no
- * texture is shipped for this laboratory.
- *
- * <ul>
- * <li>{@code phases}: a lamp star and eight rock moons along an arc, each lit by the lamp; their phases (crescent to
- * gibbous) come from geometry alone. The replaced moon follows the lunar calendar ({@code moonPhaseLight}).</li>
- * <li>{@code pixel}: the same three bodies (moon, planet, cube) pixelated on the top row and smooth below.</li>
- * <li>{@code planet}: a terrain world lit by the game's sun: continents, seas, ice, rotating clouds, city lights on the
- * night side, atmospheric rim and halo.</li>
- * <li>{@code gasgiant}: a flattened banded giant with storms and rings (ring shadows both ways) and two moons.</li>
- * <li>{@code star}: the sun replaced by a self-luminous star: granulation, activity, prominences, pulsation, corona.</li>
- * <li>{@code rings}: three ringed planets at 8°, 28° and 65° of tilt.</li>
- * <li>{@code eclipse}: a dark body with a backlit atmosphere crossing a replaced star (it occludes the star; its rim
- * lights up when the star is behind it).</li>
- * <li>{@code system}: one star shared by three planets on circles around it; each is lit from the star's side.</li>
- * <li>{@code hero}: one large detailed world with a moon, the showcase at full detail.</li>
- * <li>{@code stress <n>}: n mixed bodies (rounded up to a multiple of 8, at most 96) for the F7 counters.</li>
- * <li>{@code stop}, {@code list}.</li>
- * </ul>
+ * Analytic celestial demos (VFX Sample 1.16.6, engine 0.16.9 Experimental), part of the one Celestial Laboratory
+ * ({@link CelestialLab}): {@link Solid} bodies hosted by sky images ({@link SkyImage#body}) and by sun/moon replacements
+ * ({@link Celestial}). This class only defines the effects and adds them to the shared catalog: category
+ * {@code analytic} ({@code phases}, {@code pixel}, {@code planet}, {@code gasgiant}, {@code star}, {@code rings},
+ * {@code system}, {@code hero}), {@code eclipse solid}, and the chunks of {@code /vfxsample celestial stress <n>} (n
+ * mixed bodies rounded up to a multiple of 8, at most 96). Lifecycle, listing, stop and reset are the laboratory's.
+ * Every body is analytic: no texture is shipped for these demos. The 1.16.6 path {@code /vfxsample cosmos <demo>} is an
+ * alias ({@link CelestialLab#cosmosAlias()}).
  */
 public final class CosmosLab {
     private CosmosLab() {}
 
-    private static final Map<String, ResourceLocation[]> DEMOS = new LinkedHashMap<>();
-    private static final Map<UUID, List<Effects.Handle>> LIVE = new HashMap<>();
     /** Stress chunks of eight bodies each (sky images are capped at eight per effect). */
     static final int STRESS_CHUNKS = 12;
     /** Sustained between 40 and 160: fades in over ~34 ticks and out over ~67 after a release. */
@@ -69,7 +41,21 @@ public final class CosmosLab {
         return id;
     }
 
-    static void demo(String name, ResourceLocation... ids) { DEMOS.put(name, ids); }
+    private static final java.util.Map<String, String> SUMMARIES = java.util.Map.of(
+        "phases", "a lamp and seven moons: phases from geometry; the calendar moon",
+        "pixel", "the same bodies pixelated (top) and smooth (bottom)",
+        "planet", "a terrain world lit by the game's sun: clouds, cities, atmosphere",
+        "gasgiant", "a banded giant with storms, rings and two moons",
+        "star", "the sun replaced by an analytic star with prominences and a corona",
+        "rings", "ringed planets at 8, 28 and 65 degrees of tilt",
+        "system", "one star shared by three planets (proximity light)",
+        "hero", "one large detailed world and its moon");
+
+    static void demo(String name, ResourceLocation... ids) {
+        if (name.equals("eclipse"))
+            CelestialLab.add(CelestialLab.Category.ECLIPSE, "solid", "an analytic dark body with a backlit atmosphere crossing an analytic star", ids);
+        else CelestialLab.add(CelestialLab.Category.ANALYTIC, name, SUMMARIES.get(name), ids);
+    }
 
     // ---------------------------------------------------------------- bodies
 
@@ -191,7 +177,8 @@ public final class CosmosLab {
                 .motion(SkyMotion.satellite(SkyAnchor.object("hero"), 46, 2400).inclination(12).build()).build());
         demo("hero", hero);
 
-        // Stress chunks: eight mixed bodies each, on a grid of directions, sizes 3..9, priorities 10..80.
+        // Stress chunks (/vfxsample celestial stress <n>): eight mixed bodies each, on a grid of directions, sizes 3..9, priorities 10..80.
+        List<ResourceLocation> stress = new ArrayList<>();
         for (int c = 0; c < STRESS_CHUNKS; c++) {
             ResourceLocation chunk = effect("stress_" + c);
             List<SkyImage> list = new ArrayList<>();
@@ -208,71 +195,8 @@ public final class CosmosLab {
                 list.add(SkyImage.body(s).direction(az, el).size(3 + k % 4 * 2).build());
             }
             Effects.images(chunk, list.toArray(SkyImage[]::new));
+            stress.add(chunk);
         }
+        CelestialLab.stressChunks(stress);
     }
-
-    // ---------------------------------------------------------------- command
-
-    /** {@code /vfxsample cosmos ...} */
-    public static LiteralArgumentBuilder<CommandSourceStack> command() {
-        var root = Commands.literal("cosmos");
-        for (String demo : DEMOS.keySet())
-            root.then(Commands.literal(demo).executes(ctx -> start(ctx.getSource(), demo, DEMOS.get(demo))));
-        root.then(Commands.literal("stress").then(Commands.argument("n", IntegerArgumentType.integer(1, STRESS_CHUNKS * 8))
-            .executes(ctx -> {
-                int n = IntegerArgumentType.getInteger(ctx, "n"), chunks = (n + 7) / 8;
-                ResourceLocation[] ids = new ResourceLocation[chunks];
-                for (int i = 0; i < chunks; i++) ids[i] = id("stress_" + i);
-                return start(ctx.getSource(), "stress " + chunks * 8, ids);
-            })));
-        root.then(Commands.literal("list").executes(ctx -> {
-            ctx.getSource().sendSuccess(() -> Component.translatableWithFallback("command.vfxsample.cosmos.list",
-                "cosmos demos: %s; stress <n>; stop", String.join(", ", DEMOS.keySet())), false);
-            return DEMOS.size();
-        }));
-        root.then(Commands.literal("stop").executes(ctx -> {
-            int k = release(ctx.getSource().getPlayerOrException().getUUID());
-            ctx.getSource().sendSuccess(() -> Component.translatableWithFallback("command.vfxsample.cosmos.stopped",
-                "cosmos lab: %s effects released", k), false);
-            return k;
-        }));
-        return root;
-    }
-
-    private static int start(CommandSourceStack source, String name, ResourceLocation... ids) throws CommandSyntaxException {
-        ServerPlayer player = source.getPlayerOrException();
-        release(player.getUUID());
-        int started = 0;
-        for (ResourceLocation id : ids) {
-            var h = Effects.start(id, player.serverLevel(), Placement.at(player.position(), 0, 0)
-                .withCaster(player).withSource(EffectSource.script()));
-            if (h.isPresent()) {
-                LIVE.computeIfAbsent(player.getUUID(), k -> new ArrayList<>()).add(h.get());
-                started++;
-            }
-        }
-        source.sendSuccess(() -> Component.translatableWithFallback("command.vfxsample.cosmos.started",
-            "cosmos %s", name), false);
-        return started;
-    }
-
-    /** Releases the player's demos (each fades out with its envelope). */
-    public static int release(UUID player) {
-        var list = LIVE.remove(player);
-        if (list == null) return 0;
-        int k = 0;
-        for (var h : list) if (h.release() || h.stop()) k++;
-        return k;
-    }
-
-    /** Ends the player's demos at once. */
-    public static int stop(UUID player) {
-        var list = LIVE.remove(player);
-        if (list == null) return 0;
-        int k = 0;
-        for (var h : list) if (h.stop()) k++;
-        return k;
-    }
-
-    public static void clear() { LIVE.clear(); }
 }

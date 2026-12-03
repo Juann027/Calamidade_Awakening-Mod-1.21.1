@@ -139,7 +139,7 @@ public final class Sample {
         // 1.15.1 (engine 0.16.1): Emission Laboratory.
         example.vfxsample.emission.EmissionLab.register();
         // 1.15.2 — Celestial Laboratory (engine 0.16.1).
-        example.vfxsample.celestial.CelestialLab.register();
+        example.vfxsample.celestial.CelestialLab.register();   // 1.16.7: also the analytic demos (cosmos)
         example.vfxsample.impact.ImpactLab.register();
         // 1.16.1 (engine 0.16.4): Material & Emission Laboratory.
         example.vfxsample.material.MaterialLab.register();
@@ -148,8 +148,6 @@ public final class Sample {
         example.vfxsample.terrain.TerrainLab.register();
         example.vfxsample.surface.SurfaceLab.register();
         example.vfxsample.particle.ParticleLab.register();
-        // 1.16.6 — Cosmos Laboratory (engine 0.16.9: Advanced Celestial Rendering).
-        example.vfxsample.cosmos.CosmosLab.register();
         NeoForge.EVENT_BUS.addListener(example.vfxsample.trails.TrailLab::tick);
 
         NeoForge.EVENT_BUS.addListener(this::commands);
@@ -190,7 +188,8 @@ public final class Sample {
         root.then(example.vfxsample.terrain.TerrainLab.command());
         root.then(example.vfxsample.surface.SurfaceLab.command());
         root.then(example.vfxsample.particle.ParticleLab.command());
-        root.then(example.vfxsample.cosmos.CosmosLab.command());
+        // 1.16.7: /vfxsample cosmos is an alias of the Celestial Laboratory's analytic category.
+        root.then(example.vfxsample.celestial.CelestialLab.cosmosAlias());
         // 1.10.0 — Boss API demo boss.
         Cmd.then(root, example.vfxsample.receitas.SentinelaEclipse.comando(), "chefe");
         event.getDispatcher().register(root);
@@ -262,7 +261,6 @@ public final class Sample {
             example.vfxsample.terrain.TerrainLab.stop(player);
             example.vfxsample.surface.SurfaceLab.stop(player);
             example.vfxsample.particle.ParticleLab.stop(player);
-            example.vfxsample.cosmos.CosmosLab.stop(player.getUUID());
             stop(player.getUUID());
             beaconStopFor(player.getUUID());
             example.vfxsample.receitas.Receitas.parar(player.getUUID());
@@ -278,7 +276,6 @@ public final class Sample {
         example.vfxsample.terrain.TerrainLab.clear();
         example.vfxsample.surface.SurfaceLab.clear();
         example.vfxsample.particle.ParticleLab.clear();
-        example.vfxsample.cosmos.CosmosLab.clear();
         last.clear();
         beacons.clear();
         example.vfxsample.receitas.Receitas.limpar();

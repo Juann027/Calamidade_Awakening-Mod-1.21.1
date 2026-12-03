@@ -1,5 +1,6 @@
 package example.vfxsample.celestial;
 
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.calamidade_awakening.api.v1.Backdrop;
@@ -27,36 +28,61 @@ import java.util.UUID;
 import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
 
 /**
- * Celestial Laboratory (VFX Sample 1.15.2, engine 0.16.1; garden and luminosity since 1.15.3, engine 0.16.2): independent removal and replacement of the vanilla sun and
- * moon through {@link Celestial}. {@code /vfxsample celestial <demo>} starts one sustained effect on the player (range
- * 1024, so the whole area sees it); {@code stop} releases every demo (the bodies fade back to vanilla with the
- * envelope), {@code reset} ends them at once. Demos replace each other: starting one releases the previous.
+ * Celestial Laboratory (VFX Sample 1.16.7): the one canonical sky-body laboratory. Every demo lives in one catalog,
+ * organized by functionality, and shares one lifecycle: {@code /vfxsample celestial <category> <demo>} starts one
+ * sustained demo on the player (range 1024; starting one releases the previous), {@code stop} releases everything (the
+ * bodies fade back with the envelope), {@code reset} ends at once, {@code list [category]} prints the catalog.
  *
  * <ul>
- * <li>{@code vanilla}: a priority-100 VANILLA override for both bodies (restores them over a profile or other effects);</li>
- * <li>{@code hide_sun}, {@code hide_moon}, {@code hide_both}: the vanilla bodies are not drawn at all;</li>
- * <li>{@code replace_sun}, {@code replace_moon}: subtle vanilla-style pixel-art bodies on the vanilla orbit and phases;</li>
- * <li>{@code big}: enlarged bodies (70 and 50 degrees);</li>
- * <li>{@code phases}: a crystal moon with a custom 4-phase sheet;</li>
- * <li>{@code animated}: an animated 8-frame plasma star with blended frames and spin;</li>
- * <li>{@code orbit}: a moon on a fast inclined custom orbit (one turn every 2 minutes);</li>
- * <li>{@code emissive}: emissive core and halo through the Emission API on both bodies;</li>
- * <li>{@code transition}: a replacement fading in and out on a 200-tick loop (vanilla, ember, vanilla);</li>
- * <li>{@code eclipse}: an eclipse crossing a replacement sun (it obscures it instead of painting its own);</li>
- * <li>{@code backdrop}: an opaque gradient background that redraws the bodies, with a replaced sun;</li>
- * <li>{@code dramatic}: a fixed crimson sun and a black void moon that covers the sky behind it;</li>
- * <li>{@code example sun|boss}: the compiled examples of the chapter;</li>
- * <li>{@code garden} (1.15.3): the Celestial Garden, one cohesive Vanilla++ sky ({@link CelestialGarden});</li>
- * <li>{@code orbits [normal|fast|faster]} (1.15.4): orbit, follow and satellite motion at 1×, 20× or 200× ({@link CelestialOrbits});</li>
- * <li>{@code luminosity} (1.15.3): one moon six ways — surface, rim, core, halo, white-hot ({@link CelestialLuminosity});</li>
- * <li>{@code stop}, {@code reset}, {@code list}.</li>
+ * <li>{@code overrides} (1.15.2, engine 0.16.1): {@code vanilla}, {@code hide_sun|hide_moon|hide_both},
+ * {@code replace_sun|replace_moon}, {@code big}, {@code dramatic}, {@code backdrop}, {@code transition};</li>
+ * <li>{@code textured} (1.15.2–1.15.3): {@code phases} (a texture phase sheet), {@code animated}, {@code emissive},
+ * {@code garden} ({@link CelestialGarden}), {@code luminosity} ({@link CelestialLuminosity});</li>
+ * <li>{@code motion} (1.15.2–1.15.4): {@code orbit} (a replacement on a custom orbit), {@code orbits},
+ * {@code orbits_fast}, {@code orbits_faster} ({@link CelestialOrbits}: SkyMotion at 1×, 20×, 200×);</li>
+ * <li>{@code analytic} (1.16.6, engine 0.16.9, {@link example.vfxsample.cosmos.CosmosLab}): {@code phases} (phases from
+ * geometry), {@code pixel}, {@code planet}, {@code gasgiant}, {@code star}, {@code rings}, {@code system},
+ * {@code hero}; plus {@code /vfxsample celestial stress <n>};</li>
+ * <li>{@code eclipse}: {@code eclipse} (a Sky eclipse disk over a replaced sun) and {@code solid} (an analytic dark body
+ * with a backlit atmosphere crossing an analytic star);</li>
+ * <li>{@code examples}: {@code sun}, {@code boss} (the compiled examples of the 0.16.1 chapter);</li>
+ * <li>{@code models}: reserved for model-backed sky objects (impostors, future mesh bodies); addons and later sample
+ * versions register them with {@link #add(Category, String, String, ResourceLocation...)} and they get the same
+ * lifecycle, listing and F7 inspection.</li>
  * </ul>
+ * Compatibility: the flat 1.15.x paths ({@code /vfxsample celestial hide_sun}, {@code ... phases}, {@code ... eclipse},
+ * {@code ... orbits fast}, {@code ... example boss}, ...) and the 1.16.6 tree {@code /vfxsample cosmos <demo>} remain
+ * as aliases of the same entries; their meaning is unchanged.
  */
 public final class CelestialLab {
     private CelestialLab() {}
 
+    /** Functional groups of the catalog, in listing order. */
+    public enum Category {
+        OVERRIDES("hide, restore and replace the vanilla sun and moon"),
+        TEXTURED("texture-based bodies: phase sheets, animation, emission, composed skies"),
+        MOTION("orbits, following and satellites"),
+        ANALYTIC("analytic solid bodies (Celestial.Solid): phases from geometry, planets, stars, rings"),
+        ECLIPSE("eclipses: a Sky eclipse disk and an analytic occluding body"),
+        EXAMPLES("the compiled examples of the celestial chapter"),
+        MODELS("model-backed sky objects (reserved: impostors and future mesh bodies)");
+
+        /** One-line description printed by {@code list}. */
+        public final String summary;
+        Category(String summary) { this.summary = summary; }
+        /** Command literal of the category. */
+        public String literal() { return name().toLowerCase(java.util.Locale.ROOT); }
+    }
+
+    /** One catalog entry: the effects started together and a one-line description. */
+    public record Demo(Category category, String name, String summary, ResourceLocation[] ids) {}
+
     static final String TEX = "vfxsample:textures/sky/celestial/";
-    private static final Map<String, ResourceLocation> DEMOS = new LinkedHashMap<>();
+    private static final Map<Category, Map<String, Demo>> CATALOG = new java.util.EnumMap<>(Category.class);
+    /** Legacy command path (words separated by spaces) to the entry it starts. */
+    private static final Map<String, Demo> ALIASES = new LinkedHashMap<>();
+    /** Analytic stress chunks (eight bodies each), started by {@code stress <n>}. */
+    private static final List<ResourceLocation> STRESS = new ArrayList<>();
     private static final Map<UUID, List<Effects.Handle>> LIVE = new HashMap<>();
 
     /** Sustained between 40 and 160: the envelope fades in over ~34 ticks and out over ~67 after a release. */
@@ -64,7 +90,30 @@ public final class CelestialLab {
 
     static ResourceLocation id(String name) { return ResourceLocation.fromNamespaceAndPath("vfxsample", "celestial_" + name); }
 
-    private static void demo(String name, Timeline timeline, Sky sky, Backdrop backdrop, Celestial... overrides) {
+    /**
+     * Adds a demo to the catalog (call during registration). The name must be unique in its category; the effects are
+     * already registered.
+     */
+    public static void add(Category category, String name, String summary, ResourceLocation... ids) {
+        var map = CATALOG.computeIfAbsent(category, k -> new LinkedHashMap<>());
+        if (map.putIfAbsent(name, new Demo(category, name, summary, ids)) != null)
+            throw new IllegalStateException("duplicate celestial demo " + category.literal() + " " + name);
+    }
+
+    /** Adds the analytic stress chunks (registered effects of eight bodies each). */
+    public static void stressChunks(List<ResourceLocation> chunks) { STRESS.clear(); STRESS.addAll(chunks); }
+
+    /** Maps a legacy path to an existing entry. */
+    public static void alias(String path, Category category, String name) {
+        Demo d = CATALOG.getOrDefault(category, Map.of()).get(name);
+        if (d == null) throw new IllegalStateException("alias " + path + " to a missing demo " + category.literal() + " " + name);
+        ALIASES.put(path, d);
+    }
+
+    /** Read-only view of the catalog (tests, listings). */
+    public static Map<Category, Map<String, Demo>> catalog() { return java.util.Collections.unmodifiableMap(CATALOG); }
+
+    private static void demo(Category category, String name, Timeline timeline, Sky sky, Backdrop backdrop, Celestial... overrides) {
         ResourceLocation id = id(name);
         Effects.register(id, new Effects.Definition(timeline.duration(), 4, 0xffffd080, Effects.Shape.NONE, Effects.Material.NONE, null, null)
             .withRange(1024));
@@ -72,27 +121,39 @@ public final class CelestialLab {
         if (sky != null) Effects.sky(id, sky);
         if (backdrop != null) Effects.backdrop(id, backdrop);
         Effects.celestial(id, overrides);
-        DEMOS.put(name, id);
+        add(category, name, SUMMARIES.getOrDefault(name, name), id);
     }
 
-    private static void demo(String name, Celestial... overrides) { demo(name, HOLD, null, null, overrides); }
+    private static void demo(Category category, String name, Celestial... overrides) { demo(category, name, HOLD, null, null, overrides); }
+
+    private static final Map<String, String> SUMMARIES = Map.ofEntries(
+        Map.entry("vanilla", "a priority-100 VANILLA override restores both bodies"),
+        Map.entry("hide_sun", "the vanilla sun is not drawn"), Map.entry("hide_moon", "the vanilla moon is not drawn"),
+        Map.entry("hide_both", "neither body is drawn"),
+        Map.entry("replace_sun", "a subtle vanilla-style pixel sun"), Map.entry("replace_moon", "a subtle vanilla-style pixel moon with phases"),
+        Map.entry("big", "enlarged bodies (70 and 50 degrees)"), Map.entry("phases", "a crystal moon with a custom 4-phase sheet"),
+        Map.entry("animated", "an animated 8-frame plasma star with spin"), Map.entry("orbit", "a moon on a fast inclined custom orbit"),
+        Map.entry("emissive", "Emission core and halo on both bodies"), Map.entry("transition", "vanilla, ember sun, vanilla on a loop"),
+        Map.entry("eclipse", "a Sky eclipse disk crossing a replaced sun"),
+        Map.entry("backdrop", "an opaque gradient background with a replaced sun"),
+        Map.entry("dramatic", "a fixed crimson sun and a black void moon"));
 
     public static void register() {
-        demo("vanilla", Celestial.vanilla(Celestial.Body.SUN).priority(100).build(),
+        demo(Category.OVERRIDES, "vanilla", Celestial.vanilla(Celestial.Body.SUN).priority(100).build(),
             Celestial.vanilla(Celestial.Body.MOON).priority(100).build());
-        demo("hide_sun", Celestial.hidden(Celestial.Body.SUN).build());
-        demo("hide_moon", Celestial.hidden(Celestial.Body.MOON).build());
-        demo("hide_both", Celestial.hidden(Celestial.Body.SUN).build(), Celestial.hidden(Celestial.Body.MOON).build());
+        demo(Category.OVERRIDES, "hide_sun", Celestial.hidden(Celestial.Body.SUN).build());
+        demo(Category.OVERRIDES, "hide_moon", Celestial.hidden(Celestial.Body.MOON).build());
+        demo(Category.OVERRIDES, "hide_both", Celestial.hidden(Celestial.Body.SUN).build(), Celestial.hidden(Celestial.Body.MOON).build());
         // Subtle: same layout, size and orbit as vanilla, a warmer sun and a cooler moon.
-        demo("replace_sun", Celestial.sun().texture(TEX + "soft_sun.png").build());
-        demo("replace_moon", Celestial.moon().texture(TEX + "soft_moon_phases.png").build());
-        demo("big", Celestial.sun().texture(TEX + "ember_sun.png").smooth(true).size(70).build(),
+        demo(Category.OVERRIDES, "replace_sun", Celestial.sun().texture(TEX + "soft_sun.png").build());
+        demo(Category.OVERRIDES, "replace_moon", Celestial.moon().texture(TEX + "soft_moon_phases.png").build());
+        demo(Category.OVERRIDES, "big", Celestial.sun().texture(TEX + "ember_sun.png").smooth(true).size(70).build(),
             Celestial.moon().texture(TEX + "crystal_moon_phases.png").smooth(true).phases(4, 1).size(50).build());
-        demo("phases", Celestial.moon().texture(TEX + "crystal_moon_phases.png").smooth(true).phases(4, 1).size(30).build());
-        demo("animated", Celestial.sun().texture(TEX + "pulse_sheet.png").smooth(true).frames(8, 6).blendFrames(true)
+        demo(Category.TEXTURED, "phases", Celestial.moon().texture(TEX + "crystal_moon_phases.png").smooth(true).phases(4, 1).size(30).build());
+        demo(Category.TEXTURED, "animated", Celestial.sun().texture(TEX + "pulse_sheet.png").smooth(true).frames(8, 6).blendFrames(true)
             .spin(4).size(44).build());
-        demo("orbit", Celestial.moon().texture(TEX + "soft_moon_phases.png").orbit(2400, 0).inclination(25).size(26).build());
-        demo("emissive",
+        demo(Category.MOTION, "orbit", Celestial.moon().texture(TEX + "soft_moon_phases.png").orbit(2400, 0).inclination(25).size(26).build());
+        demo(Category.TEXTURED, "emissive",
             Celestial.sun().texture(TEX + "soft_sun.png").size(36)
                 .emission(Emission.builder().core(0xffffffff, 2.5f).coreWidth(.45f).halo(0xffffc060, 0xffff6020, 1.2f, 2.5f)
                     .body(1.2f).whiteHot(.6f).build()).build(),
@@ -100,22 +161,22 @@ public final class CelestialLab {
                 .emission(Emission.neon(0xffa070ff).halo(0xffa070ff, 0xff4020a0, .9f, 1.8f).body(1).build()).build());
         // Vanilla -> ember sun -> vanilla on a 160-tick loop (the WEIGHT track fades it in and out).
         // Loop 60..260 inside the envelope's plateau (56..288 of 400 ticks).
-        demo("transition", Timeline.builder(400)
+        demo(Category.OVERRIDES, "transition", Timeline.builder(400)
                 .track("mix", keyframe(0, 0f), keyframe(60, 0f), keyframe(100, 1f, Easing.EASE_IN_OUT), keyframe(160, 1f),
                     keyframe(220, 0f, Easing.EASE_IN_OUT), keyframe(400, 0f))
                 .sustain(60, 260).build(), null, null,
             Celestial.sun().texture(TEX + "ember_sun.png").smooth(true).size(40).track(Celestial.Param.WEIGHT, "mix").build());
         // The eclipse disk (22 degrees, the replacement disc's size) crosses the ember sun and back.
-        demo("eclipse", Timeline.builder(400)
+        demo(Category.ECLIPSE, "eclipse", Timeline.builder(400)
                 .track("cover", keyframe(0, 0f), keyframe(60, 0f), keyframe(140, 1f, Easing.EASE_IN_OUT), keyframe(180, 1f),
                     keyframe(250, 0f, Easing.EASE_IN_OUT), keyframe(400, 0f))
                 .sustain(60, 260).build(),
             Sky.eclipse().size(22).rotation(200).darken(.6f).track(Sky.Param.PROGRESS, "cover").build(), null,
             Celestial.sun().texture(TEX + "ember_sun.png").smooth(true).size(40).build());
-        demo("backdrop", HOLD, null,
+        demo(Category.OVERRIDES, "backdrop", HOLD, null,
             Backdrop.gradient(0xff1a1040, 0xff6a3a7a, 0xff100818).vanillaSunMoon(true).build(),
             Celestial.sun().texture(TEX + "ember_sun.png").smooth(true).size(40).build());
-        demo("dramatic", Celestial.sun().texture(TEX + "ember_sun.png").smooth(true).fixed(-60, 25).size(50).weather(0).build(),
+        demo(Category.OVERRIDES, "dramatic", Celestial.sun().texture(TEX + "ember_sun.png").smooth(true).fixed(-60, 25).size(50).weather(0).build(),
             Celestial.moon().texture(TEX + "void_moon.png").smooth(true).staticPhase().fixed(120, 40).size(34)
                 .blend(Celestial.Blend.ALPHA).weather(0).build());
         ReplacedSun.register();
@@ -125,45 +186,116 @@ public final class CelestialLab {
         CelestialLuminosity.register();
         // 0.16.2 hotfix B (VFX Sample 1.15.4): celestial motion and anchoring at three speeds.
         CelestialOrbits.register();
+        add(Category.TEXTURED, "garden", "the Celestial Garden: one cohesive Vanilla++ sky", CelestialGarden.ID, CelestialGarden.STARS_ID);
+        add(Category.TEXTURED, "luminosity", "one moon six ways: surface, rim, core, halo, white-hot", CelestialLuminosity.ID);
+        add(Category.MOTION, "orbits", "orbit, follow and satellite motion at 1x", CelestialOrbits.id("normal"));
+        add(Category.MOTION, "orbits_fast", "the same at 20x", CelestialOrbits.id("fast"));
+        add(Category.MOTION, "orbits_faster", "the same at 200x", CelestialOrbits.id("faster"));
+        add(Category.EXAMPLES, "sun", "compiled example: a replaced sun", ReplacedSun.ID);
+        add(Category.EXAMPLES, "boss", "compiled example: a boss night", BossNight.ID);
+        // 0.16.9 (VFX Sample 1.16.6): analytic bodies, formerly the separate Cosmos Laboratory.
+        example.vfxsample.cosmos.CosmosLab.register();
+        // Compatibility aliases: the flat 1.15.x paths and the 1.16.6 /vfxsample cosmos tree keep working.
+        for (String legacy : new String[] {"vanilla", "hide_sun", "hide_moon", "hide_both", "replace_sun", "replace_moon", "big",
+            "dramatic", "backdrop", "transition"}) alias(legacy, Category.OVERRIDES, legacy);
+        for (String legacy : new String[] {"phases", "animated", "emissive", "garden", "luminosity"}) alias(legacy, Category.TEXTURED, legacy);
+        alias("orbit", Category.MOTION, "orbit");
+        alias("orbits", Category.MOTION, "orbits");
+        alias("orbits normal", Category.MOTION, "orbits");
+        alias("orbits fast", Category.MOTION, "orbits_fast");
+        alias("orbits faster", Category.MOTION, "orbits_faster");
+        alias("eclipse", Category.ECLIPSE, "eclipse");
+        alias("example sun", Category.EXAMPLES, "sun");
+        alias("example boss", Category.EXAMPLES, "boss");
     }
 
-    /** {@code /vfxsample celestial ...} */
+    /** {@code /vfxsample celestial ...}: the canonical tree, the shared commands and the flat legacy aliases. */
     public static LiteralArgumentBuilder<CommandSourceStack> command() {
-        var root = Commands.literal("celestial");
-        for (String demo : DEMOS.keySet())
-            root.then(Commands.literal(demo).executes(ctx -> start(ctx.getSource(), DEMOS.get(demo), demo)));
-        root.then(Commands.literal("garden").executes(ctx ->
-            start(ctx.getSource(), "garden", CelestialGarden.ID, CelestialGarden.STARS_ID)));
-        var orbits = Commands.literal("orbits").executes(ctx -> start(ctx.getSource(), "orbits", CelestialOrbits.id("normal")));
-        for (String speed : CelestialOrbits.SPEEDS.keySet())
-            orbits.then(Commands.literal(speed).executes(ctx -> start(ctx.getSource(), "orbits " + speed, CelestialOrbits.id(speed))));
-        root.then(orbits);
-        root.then(Commands.literal("luminosity").executes(ctx -> start(ctx.getSource(), "luminosity", CelestialLuminosity.ID)));
-        root.then(Commands.literal("example")
-            .then(Commands.literal("sun").executes(ctx -> start(ctx.getSource(), ReplacedSun.ID, "example_sun")))
-            .then(Commands.literal("boss").executes(ctx -> start(ctx.getSource(), BossNight.ID, "example_boss"))));
-        root.then(Commands.literal("list").executes(ctx -> {
-            ctx.getSource().sendSuccess(() -> Component.translatableWithFallback("command.vfxsample.celestial.list",
-                "celestial demos: %s; garden; luminosity; orbits [normal|fast|faster]; example sun|boss; stop; reset", String.join(", ", DEMOS.keySet())), false);
-            return DEMOS.size();
-        }));
-        root.then(Commands.literal("stop").executes(ctx -> {
-            int k = release(ctx.getSource().getPlayerOrException().getUUID());
-            ctx.getSource().sendSuccess(() -> Component.translatableWithFallback("command.vfxsample.celestial.stopped",
-                "celestial lab: %s demos released (fading back to vanilla)", k), false);
-            return k;
-        }));
-        root.then(Commands.literal("reset").executes(ctx -> {
-            int k = stop(ctx.getSource().getPlayerOrException().getUUID());
-            ctx.getSource().sendSuccess(() -> Component.translatableWithFallback("command.vfxsample.celestial.reset",
-                "celestial lab: %s demos ended", k), false);
-            return k;
-        }));
-        return root;
+        Node root = new Node();
+        for (Category c : Category.values()) {
+            Node cat = root.child(c.literal());
+            cat.run = ctx -> list(ctx.getSource(), c);
+            for (Demo d : CATALOG.getOrDefault(c, Map.of()).values()) cat.child(d.name()).run = ctx -> start(ctx.getSource(), d);
+        }
+        // Legacy flat paths; a word shared with a category (eclipse) starts the legacy demo when given alone.
+        ALIASES.forEach((path, d) -> {
+            Node n = root;
+            for (String w : path.split(" ")) n = n.child(w);
+            n.run = ctx -> start(ctx.getSource(), d);
+        });
+        root.child("list").run = ctx -> list(ctx.getSource(), null);
+        for (Category c : Category.values()) root.child("list").child(c.literal()).run = ctx -> list(ctx.getSource(), c);
+        root.child("stop").run = ctx -> stopCommand(ctx.getSource(), true);
+        root.child("reset").run = ctx -> stopCommand(ctx.getSource(), false);
+        var tree = root.build(Commands.literal("celestial"));
+        tree.then(stressCommand());
+        return tree;
     }
 
-    private static int start(CommandSourceStack source, ResourceLocation id, String name) throws CommandSyntaxException {
-        return start(source, name, id);
+    /**
+     * {@code /vfxsample cosmos ...}: the 1.16.6 path, kept as an alias of the analytic category (its {@code eclipse} is
+     * the analytic one), with the same {@code stress}, {@code list} and {@code stop}.
+     */
+    public static LiteralArgumentBuilder<CommandSourceStack> cosmosAlias() {
+        Node root = new Node();
+        for (Demo d : CATALOG.getOrDefault(Category.ANALYTIC, Map.of()).values()) root.child(d.name()).run = ctx -> start(ctx.getSource(), d);
+        Demo solid = CATALOG.getOrDefault(Category.ECLIPSE, Map.of()).get("solid");
+        if (solid != null) root.child("eclipse").run = ctx -> start(ctx.getSource(), solid);
+        root.child("list").run = ctx -> list(ctx.getSource(), Category.ANALYTIC);
+        root.child("stop").run = ctx -> stopCommand(ctx.getSource(), true);
+        var tree = root.build(Commands.literal("cosmos"));
+        tree.then(stressCommand());
+        return tree;
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> stressCommand() {
+        return Commands.literal("stress").then(Commands.argument("n", IntegerArgumentType.integer(1, Math.max(1, STRESS.size() * 8)))
+            .executes(ctx -> {
+                int n = IntegerArgumentType.getInteger(ctx, "n"), chunks = Math.min(STRESS.size(), (n + 7) / 8);
+                return start(ctx.getSource(), "analytic stress " + chunks * 8, STRESS.subList(0, chunks).toArray(ResourceLocation[]::new));
+            }));
+    }
+
+    /** A small command trie, so categories, demos and multi-word aliases share literals. */
+    private static final class Node {
+        final Map<String, Node> kids = new LinkedHashMap<>();
+        com.mojang.brigadier.Command<CommandSourceStack> run;
+        Node child(String word) { return kids.computeIfAbsent(word, k -> new Node()); }
+        LiteralArgumentBuilder<CommandSourceStack> build(LiteralArgumentBuilder<CommandSourceStack> b) {
+            if (run != null) b.executes(run);
+            kids.forEach((w, n) -> b.then(n.build(Commands.literal(w))));
+            return b;
+        }
+    }
+
+    private static int list(CommandSourceStack source, Category only) {
+        int k = 0;
+        for (Category c : Category.values()) {
+            if (only != null && c != only) continue;
+            var demos = CATALOG.getOrDefault(c, Map.of());
+            String names = demos.isEmpty() ? "(none yet)" : String.join(", ", demos.keySet());
+            source.sendSuccess(() -> Component.literal(c.literal() + " — " + c.summary + ": " + names), false);
+            if (only != null)
+                for (Demo d : demos.values()) source.sendSuccess(() -> Component.literal("  " + d.name() + ": " + d.summary()), false);
+            k += demos.size();
+        }
+        if (only == null)
+            source.sendSuccess(() -> Component.translatableWithFallback("command.vfxsample.celestial.list",
+                "/vfxsample celestial <category> <demo> | stress <n> | list [category] | stop | reset (old flat paths and /vfxsample cosmos still work)"), false);
+        return k;
+    }
+
+    private static int stopCommand(CommandSourceStack source, boolean release) throws CommandSyntaxException {
+        UUID player = source.getPlayerOrException().getUUID();
+        int k = release ? release(player) : stop(player);
+        source.sendSuccess(() -> release
+            ? Component.translatableWithFallback("command.vfxsample.celestial.stopped", "celestial lab: %s demos released (fading back to vanilla)", k)
+            : Component.translatableWithFallback("command.vfxsample.celestial.reset", "celestial lab: %s demos ended", k), false);
+        return k;
+    }
+
+    private static int start(CommandSourceStack source, Demo d) throws CommandSyntaxException {
+        return start(source, d.category().literal() + " " + d.name(), d.ids());
     }
 
     /** Starts one demo made of one or more effects (released together). */
