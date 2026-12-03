@@ -1,6 +1,6 @@
 ---
 name: calamidade-efeitos
-description: Creates or changes visual effects of Calamidade_Awakening (a VFX engine for Minecraft 1.21.1, NeoForge, RimuLib) and its addons — definition, HERO priority, Timeline, Atmosphere (sky, fog, exposure), Beam, Light (light on the world, cookies, spotlights, projectors), Trails and ribbons (0.16: projectile, sword and weapon trails, swept arcs, procedural ribbons), Emission (0.16.1: neon, plasma, glow, halo, bloom, luminous gradients on trails, beams and lights; 0.16.4: rim, heat, texture detail), EnergyMaterial (0.16.4: procedural plasma, electric filaments, coronas, cells, runes, streaks), Advanced beams (0.16.5: curved, spline and segmented beam paths, helix strands, branching lightning, whips, flares, caps, retraction, lights along curves, ribbon strands and cross-sections), Primitive (0.16.4: billboards, flares, discs, rings, planes, energy columns), Terrain API (craters, trenches, burnt edge, a meteor that becomes a block, a falling structure; 0.16.6: large craters and progressive fronts that open outward, travel along a trench or descend, synchronized with beams and lights), Decal & Surface FX (0.16.7: scorch marks, glowing cracks, runes and ritual circles, frost, slash marks, contamination, shock rings and addon textures projected on ground, walls, ceilings and uneven terrain, with reveal, cooling and aftermath), Particle Engine (0.16.8: sparks, dust, embers, smoke, energy motes, bursts, emitters on points, shapes, beams, sockets and terrain fronts, deterministic and batched), Advanced Celestial Rendering (0.16.9: analytic planets, moons with real phases, gas giants, rings, stars with flares and coronas, eclipses, pixel-art or smooth sky bodies), Sky models (0.17.0: Blockbench / GeckoLib-style .geo.json and .animation.json models in the sky: satellites, stations, voxel planets, animated machines, sky creatures, portals, with bones, clips, sockets, lighting, emissive and translucent materials, LOD fallbacks), Sky API, bosses, post-processing passes with GLSL shaders, world meshes, camera, server gameplay cues and tests with F7 and bench. Use it when asked for an effect, ability, attack, shader, beam, trail, ribbon, slash, sword trail, ring, bubble, impact frame, particles, sparks, embers, smoke, scorch mark, decal, rune circle, frost, cracks, sky, fog, crater, terrain destruction, planet, moon phase, star, ringed planet, celestial body, Blockbench model, geo.json, satellite, space station or sky creature for Calamidade, or for an addon that uses the dev.calamidade_awakening.api.v1 API.
+description: Creates or changes visual effects of Calamidade_Awakening (a VFX engine for Minecraft 1.21.1, NeoForge, RimuLib) and its addons — definition, HERO priority, Timeline, Atmosphere (sky, fog, exposure), Beam, Light (light on the world, cookies, spotlights, projectors), Trails and ribbons (0.16: projectile, sword and weapon trails, swept arcs, procedural ribbons), Emission (0.16.1: neon, plasma, glow, halo, bloom, luminous gradients on trails, beams and lights; 0.16.4: rim, heat, texture detail), EnergyMaterial (0.16.4: procedural plasma, electric filaments, coronas, cells, runes, streaks), Advanced beams (0.16.5: curved, spline and segmented beam paths, helix strands, branching lightning, whips, flares, caps, retraction, lights along curves, ribbon strands and cross-sections), Primitive (0.16.4: billboards, flares, discs, rings, planes, energy columns), Terrain API (craters, trenches, burnt edge, a meteor that becomes a block, a falling structure; 0.16.6: large craters and progressive fronts that open outward, travel along a trench or descend, synchronized with beams and lights), Decal & Surface FX (0.16.7: scorch marks, glowing cracks, runes and ritual circles, frost, slash marks, contamination, shock rings and addon textures projected on ground, walls, ceilings and uneven terrain, with reveal, cooling and aftermath), Particle Engine (0.16.8: sparks, dust, embers, smoke, energy motes, bursts, emitters on points, shapes, beams, sockets and terrain fronts, deterministic and batched), Advanced Celestial Rendering (0.16.9: analytic planets, moons with real phases, gas giants, rings, stars with flares and coronas, eclipses, pixel-art or smooth sky bodies), Sky models (0.17.0: Blockbench / GeckoLib-style .geo.json and .animation.json models in the sky: satellites, stations, voxel planets, animated machines, sky creatures, portals, with bones, clips, sockets, lighting, emissive and translucent materials, LOD fallbacks), Synthetic Space & Cinematics (0.17.1: cinematic scenes of models, bodies and images with real perspective, parallax, hierarchy, orbits and paths at any scale; scene cameras played by RimuLib; a planet growing as the camera approaches, a creature coming down from the sky, portals into another environment, ships docking, space battles), Sky API, bosses, post-processing passes with GLSL shaders, world meshes, camera, server gameplay cues and tests with F7 and bench. Use it when asked for an effect, ability, attack, shader, beam, trail, ribbon, slash, sword trail, ring, bubble, impact frame, particles, sparks, embers, smoke, scorch mark, decal, rune circle, frost, cracks, sky, fog, crater, terrain destruction, planet, moon phase, star, ringed planet, celestial body, Blockbench model, geo.json, satellite, space station sky creature, space scene, camera flight, portal to another world or space battle for Calamidade, or for an addon that uses the dev.calamidade_awakening.api.v1 API.
 ---
 
 # Creating effects in Calamidade_Awakening
@@ -22,8 +22,38 @@ Do not use it to change the engine itself (internal rendering, network, registry
 Before writing any new feature, system, public type or engine change for an effect, make the table of AGENTS.md rule 13:
 for each need, does it (a) already exist, (b) compose from existing systems, (c) need an extension, or (d) need new
 infrastructure? Prefer (a)–(c). In an addon this usually means: a single glowing shape is a `Primitive`, a ribbon a
-`Trail`, a mark a `Decal`, world light a `Light`, many small elements `ParticleEmitter`, a sky body a `Celestial.Solid`, a modeled sky object (cubes, bones, clips) a `SkyModel` — never one system imitating
+`Trail`, a mark a `Decal`, world light a `Light`, many small elements `ParticleEmitter`, a sky body a `Celestial.Solid`, a modeled sky object (cubes, bones, clips) a `SkyModel`, a 3D space scene with its own camera a `CinematicScene` — never one system imitating
 another (no per-particle Primitive, no light per spark, no decal per ember). Do not repeat the Decal/Light duplication.
+
+## Synthetic space scenes and cinematics (0.17.1)
+
+Chapter: `docs/CINEMATIC-0.17.1.md`. A 3D space scene (planets with moons, stations, fleets, a creature crossing the sky,
+a portal to another system) is a `CinematicScene` hosted by `Effects.cinematic(ID, scene)`. Never use entities, a
+dimension, a second camera system or a new framebuffer for it. Building it:
+
+- **Objects** (≤ 32): `CinematicObject.model(id, SkyModel)`, `image(id, SkyImage)` (also `SkyImage.body(solid)`),
+  `impostor` and `empty` (pivots). Each takes `position` (scene units) or `fromSky(az, el, deg, distance)` (to hand a
+  sky object over with `replaces("skyId")`), plus `orientation`, `spin`, `size` (diameter), `facing(PATH|CAMERA|TARGET)`,
+  `parent(id[, bone])`, `orbit(radius, period, phase, inclination)`, `path(CinematicPath.smooth().key(tick, x, y, z)...)`
+  and `track(Param, "track")`.
+- **Coordinates**: axes x east, y up, z south. A child is placed in its **parent's model frame**: the parent's front
+  is −z, and at yaw 0 the front points south.
+- **Scene**:
+  - `mode(ANCHORED)` (default): the origin is the effect center plus `origin(...)`, and walking gives parallax.
+  - `mode(DETACHED)`: the scene has its own synthetic camera.
+  - `worldRange(blocks)`: anchored models come down into the world with real depth.
+  - `light("objectId")`, `lightColor`, `ambient`.
+  - `window(CinematicWindow.full()|portal("obj", r).opennessTrack("open"))`.
+- **Camera**: `CinematicCamera.builder().shot(Shot.follow|orbit|path|fixed(...).lookAt(...).fovTrack(...)
+  .ticks(a, b).blend(n))`. It plays once, for the effect's duration, through RimuLib. Give camera scenes a one-shot
+  timeline (no `sustain`).
+- **Other effects**: beams, lights and particles on scene objects use `Point.cinematic("id"[, "bone"])`.
+
+Caps (scenes 1 / 2 / 3 / 4, objects 12 / 24 / 32 / 32) come on top of the model and sprite caps. Lab: `/vfxsample space
+orbit|approach|station|creature|portal|battle|hero|stress <n> [models|bodies|mixed]|stop`. Tests: `./gradlew
+testCinematic`, `xvfb-run -a ./gradlew testSpaceGame`. Also new in 0.17.1: `Celestial.Solid.Builder.pole(az, el)`,
+`SkyProfile.StateBuilder.timeline(timeline, period)`, and `SkyAnchor.object(id)` resolving models, impostors and
+scene objects.
 
 ## Sky models from Blockbench (0.17.0)
 
@@ -55,7 +85,7 @@ coronas through the host's `emission(...)`. `priority` decides who keeps detail;
 detailed; ULTRA: level 3, 32). Moons that pass behind a body need a lower `order`. Lab:
 `/vfxsample celestial analytic phases|pixel|planet|gasgiant|star|rings|system|hero`, `celestial eclipse solid`,
 `celestial stress <n>`, `celestial list|stop|reset` (one consolidated laboratory with categories overrides, textured,
-motion, analytic, eclipse, examples, models (0.17.0 sky models); old flat paths and `/vfxsample cosmos` are aliases; add new sky demos to
+motion, analytic, eclipse, examples, models (0.17.0 sky models), space (0.17.1 cinematic scenes); old flat paths and `/vfxsample cosmos` are aliases; add new sky demos to
 the catalog with `CelestialLab.add`, never a second lab). Tests:
 `./gradlew testSolids`, `scripts/solid_preview.cjs`, `xvfb-run -a ./gradlew testCosmosGame`.
 

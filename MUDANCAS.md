@@ -1,3 +1,43 @@
+# 0.17.1 - Synthetic Space & Cinematics (experimental)
+
+Engine **0.17.1**, VFX Sample **1.17.1**. **No network channel added or changed** (run the same engine version on the
+server and every client). Public API: additive only. Chapter: [docs/CINEMATIC-0.17.1.md](docs/CINEMATIC-0.17.1.md).
+
+- **Cinematic scenes** (`api.v1`):
+  - `CinematicScene`: up to 32 objects, `ANCHORED` or `DETACHED`, `blocksPerUnit`, `origin`, `worldRange`, scene
+    light and ambient.
+  - `CinematicObject`: `model`, `image` (pictures, flipbooks, analytic bodies), `impostor` and `empty`. Objects take
+    a position or `fromSky`, an orientation, spin, size and opacity, facing (`FIXED`, `PATH`, `CAMERA`, `TARGET`), a
+    parent and socket, an orbit, a `CinematicPath`, `replaces`, and tracks.
+  - `CinematicWindow`: full immersion or a portal disc.
+  - Hosted by `Effects.cinematic`.
+  - `Point.cinematic(object[, bone])` gives beams, lights and particles a world point.
+- **Scene camera** (`CinematicCamera`): fixed, path, orbit and follow shots aimed at objects, sockets, points, angles
+  or forward, with FOV and roll tracks, tick or phase windows, and eased blends. Played by RimuLib through the
+  existing film adapter (no second camera system). The camera is restored on stop, natural end, death, logout and
+  dimension change. The audience is the caster or everyone.
+- **Rendering**: `client/CinematicFrame` inside the sky objects frame.
+  - Four explicit coordinate spaces, with shell space and depth clusters for exact perspective at any scale.
+  - Frustum culling, then per-profile caps, then sky, near-world or window stages.
+  - Models, sprites and bodies reuse `SkyModels` and `SkySprites` and their caps.
+  - Near-world stage at `AFTER_BLOCK_ENTITIES` with the world's depth; window stage at `AFTER_TRIPWIRE_BLOCKS`
+    with the new core shader `cinematic_window`.
+  - No framebuffer, entity, dimension or packet; nothing runs without a scene.
+- **Celestial refinements**:
+  - View-aware model candidate selection.
+  - Fewer per-frame allocations in the sky image pipeline.
+  - `Celestial.Solid.Builder.pole` for independent body orientation.
+  - `SkyProfile.StateBuilder.timeline(timeline, period)` for timeline-controlled profile states.
+  - `SkyAnchor.object(id)` light from impostors, models and scene objects, so a replaced sun or moon can take its
+    light from them.
+- **Budgets**: scenes 1 / 2 / 3 / 4 and objects per scene 12 / 24 / 32 / 32 (LOW..ULTRA). F7 shows a "Cinematic"
+  line.
+- **VFX Sample 1.17.1**: the Synthetic Space Laboratory, `/vfxsample space orbit|approach|station|creature|portal|
+  battle|hero|stress <n> [models|bodies|mixed]|list|stop|reset` (also `/vfxsample celestial space ...`). It reuses
+  the 0.17.0 models and the 0.16.9 bodies.
+- **Tests**: `testCinematic` (pure, in `checkBudget`) and `testSpaceGame` (client, in game; software rendering).
+- **Experimental JARs** (no release; pinned to `PINNED_SHORT`): [calamidade_awakening-0.17.1.jar](https://github.com/Juann027/Calamidade_Awakening-Mod-1.21.1/raw/PINNED_FULL/dist/calamidade_awakening-0.17.1.jar), [vfx-sample-1.17.1.jar](https://github.com/Juann027/Calamidade_Awakening-Mod-1.21.1/raw/PINNED_FULL/dist/vfx-sample-1.17.1.jar); SHA-256 in `dist/SHA256SUMS.txt`.
+
 # 0.17.0 - Sky Objects & Blockbench Integration (experimental)
 
 Engine **0.17.0**, VFX Sample **1.17.0**. **No network channel added or changed** (run the same engine version on the

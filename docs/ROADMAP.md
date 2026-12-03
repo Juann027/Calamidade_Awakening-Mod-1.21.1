@@ -2,13 +2,16 @@
 
 ## Current experimental priority
 
-**0.17.0 Sky Objects & Blockbench Integration / VFX Sample 1.17.0.** Blockbench / GeckoLib-style models
-(`.geo.json` + `.animation.json`) rendered as sky objects (`Model`, `SkyModel`): bones, pivots, box and per-face UV,
-locators, clips with blending and timeline control, sockets (`SkyAnchor.socket`, `Point.skySocket`), directional or
-anchored lighting, emissive and translucent materials, per-model depth with self-occlusion, LOD tiers with authored
-impostor or image fallbacks, per-profile caps and F7 lines. One more candidate type in the existing sky objects frame;
-no pass, framebuffer, entity or packet; GeckoLib not required. See [MODELS-0.17.0.md](MODELS-0.17.0.md). Physical-GPU
-and artistic validation are pending the maintainer's manual test.
+**0.17.1 Synthetic Space & Cinematics / VFX Sample 1.17.1.** Synthetic cinematic scenes (`CinematicScene`,
+`CinematicObject`, `CinematicPath`, `CinematicCamera`, `CinematicWindow`, `Effects.cinematic`, `Point.cinematic`):
+models, images, analytic bodies and impostors with positions, orientations, scale, perspective, parallax, hierarchy,
+sockets, orbits and paths at any size, anchored to the world or with their own synthetic camera; scene cameras played
+by RimuLib (restored on stop, end, death, logout, dimension change); sky-to-scene handoff; a near-world stage with real
+depth; full and portal windows. Plus the five celestial refinements recorded in 0.17.0 (view-aware model selection,
+fewer sky image allocations, independent body orientation, timeline-controlled profile states, light from any object).
+One core shader (`cinematic_window`); no framebuffer, entity, dimension or packet. See
+[CINEMATIC-0.17.1.md](CINEMATIC-0.17.1.md). Physical-GPU and artistic validation are pending the maintainer's manual
+test.
 
 **Completed in this line:**
 
@@ -22,9 +25,10 @@ and artistic validation are pending the maintainer's manual test.
 - **0.16.7 Decal & Surface FX** — implemented, awaiting manual approval. See [DECALS-0.16.7.md](DECALS-0.16.7.md).
 - **0.16.8 Particle Engine** — implemented, awaiting manual approval. See [PARTICLES-0.16.8.md](PARTICLES-0.16.8.md).
 - **0.16.9 Advanced Celestial Rendering** — implemented, awaiting manual approval. See [CELESTIAL-0.16.9.md](CELESTIAL-0.16.9.md).
-- **0.17.0 Sky Objects & Blockbench Integration** — implemented (this version), awaiting manual approval.
+- **0.17.0 Sky Objects & Blockbench Integration** — done and **manually approved by the maintainer**. See [MODELS-0.17.0.md](MODELS-0.17.0.md).
+- **0.17.1 Synthetic Space & Cinematics** — implemented (this version), awaiting manual approval.
 
-**Next, in Shooting Star-oriented order (not started):** **Synthetic Space & Cinematics** (independent cinematic spaces, cameras and scale; a cinematic model host reusing `Model`, `ModelClips` and `ModelMath` with camera-space placement). Recorded celestial limitations to revisit there: per-frame allocation growth of the sky image pipeline, billboard-relative orientation of analytic bodies, constant (track-less) profile states, and the replaced sun/moon light anchor. Each reuses the shared infrastructure (trail lane batches and rows, materials,
+**Next (not started):** to be chosen by the maintainer after the 0.17.1 review. Candidates recorded in [CINEMATIC-0.17.1.md](CINEMATIC-0.17.1.md#10-limitations): shaped portal masks (the frame's silhouette instead of a disc), images and bodies in the near-world stage, Fabulous-mode windows, run-time impostors of models. Each reuses the shared infrastructure (trail lane batches and rows, materials,
 primitives, beam paths, budgets with HERO priority) instead of parallel systems, with selective quality scaling and
 backwards compatibility. The longer-term rendering recommendations of the Shooting Star investigation are kept below in
 [Shooting Star capability objective](#shooting-star-capability-objective-future-rendering-work).
@@ -43,6 +47,9 @@ priorities above and the deferred items further down.
 > approximations, independent surface/emission/glow controls, pixel-art and textured surfaces, and apparent-size LOD are
 > **implemented** ([CELESTIAL-0.16.9.md](CELESTIAL-0.16.9.md)). Still future: Blockbench/model-backed bodies and impostor
 > lighting.
+>
+> **0.17.0 / 0.17.1 status:** Blockbench model-backed sky objects ([MODELS-0.17.0.md](MODELS-0.17.0.md)) and model,
+> impostor and body lighting from any scene or sky object ([CINEMATIC-0.17.1.md](CINEMATIC-0.17.1.md)) are implemented.
 
 - Optional analytical solid celestial bodies, including shader-rendered spheres and other shapes.
 - Directional illumination, planetary phases, terminators, limb lighting and atmospheric scattering approximations.
@@ -51,6 +58,11 @@ priorities above and the deferred items further down.
 - Apparent-distance and angular-coverage LOD.
 
 ### Synthetic cinematic environments
+
+> **0.17.1 status:** implemented ([CINEMATIC-0.17.1.md](CINEMATIC-0.17.1.md)): independent scene spaces with their own
+> cameras and scale, hybrid analytic / billboard / impostor / mesh rendering, sky-to-scene and scene-to-world
+> transitions, integrated with Timeline, FilmApi and RimuLib. Procedural planet surfaces beyond the 0.16.9 bodies stay
+> future work.
 
 - Independent cinematic coordinate spaces, cameras and scale systems.
 - Procedural or textured planets, stars and orbital machinery.
