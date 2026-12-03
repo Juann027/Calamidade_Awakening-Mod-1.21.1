@@ -43,10 +43,17 @@ import java.util.Objects;
  * chunk unloads, on dimension change and disconnect; stopping an instance cancels its decals unless
  * {@link Builder#keepOnCancel()}.
  *
+ * <p><b>Receivers.</b> By default a decal is {@link Receivers#SURFACE_LOCKED surface-locked}: when it activates, the
+ * client records which block surfaces inside its box receive it (a bounded cell mask, see {@link Receivers}); mobs,
+ * players, dropped items and blocks placed later never receive the pattern, they occlude it, and removing them reveals
+ * it again. A receiving block that is broken or replaced by another block loses its part of the decal for good;
+ * {@link Builder#acquireExposed()} lets surfaces exposed by destruction join while the instance lives (progressive
+ * terrain fronts). {@link Receivers#PROJECTED} keeps a dynamic projector instead (magic projectors, light-like marks),
+ * with entity reception chosen by {@link Builder#receiveEntities}.
+ *
  * <p><b>Limitations.</b> Decals land on what the depth buffer holds when the engine's passes run: translucent blocks
  * and water may or may not receive them depending on whether that layer wrote depth (with Fabulous graphics they do
- * not), entities inside the box receive the decal when their surfaces pass the normal filter (keep {@code depth}
- * small), and shaderpacks that replace the world pipeline may skip the engine's post passes entirely.
+ * not), and shaderpacks that replace the world pipeline may skip the engine's post passes entirely.
  *
  * <pre>{@code
  * // A scorch mark left by an impact: appears at the impact, glows, cools in 8 s, stays 40 s after the effect ends.
@@ -114,6 +121,27 @@ public final class Decal {
         MULTIPLY,
         /** Adds its color as light (energy residue, luminous runes). */
         ADDITIVE
+    }
+
+    /**
+     * Which surfaces receive the decal (0.16.7 receiver fix).
+     *
+     * <p>{@link #SURFACE_LOCKED} (default): bound to the block surfaces that existed when the decal activated. At
+     * activation the client scans the cells of the decal's box once (bounded, budgeted per frame) and keeps a bit mask
+     * of receiving cells and of the open cells they faced; the surface pass draws a pixel only when its surface belongs
+     * to a receiving cell and faces a cell that was open. Block changes inside the box (client block updates, no world
+     * scan) invalidate a receiving cell that is broken or replaced by another block. Entities and later blocks occupy
+     * cells that were open, so they occlude the decal without receiving it.
+     *
+     * <p>{@link #PROJECTED}: a dynamic projector (the behaviour of every decal before this fix): whatever surface is inside the box when the pixel is drawn
+     * receives the decal, including blocks placed later; entities too unless {@link Builder#receiveEntities
+     * receiveEntities(false)}, which limits it to cells currently holding a block.
+     */
+    public enum Receivers {
+        /** Bound to the original receiving block surfaces (default). */
+        SURFACE_LOCKED,
+        /** A dynamic projector onto whatever is inside the box (explicit opt-in). */
+        PROJECTED
     }
 
     /** How {@link Param#REVEAL} uncovers the decal. */
@@ -191,7 +219,8 @@ public final class Decal {
         patternScale, detail, uScale, vScale, uScroll, vScroll, fps, revealGlow, fadeNear, fadeFar;
     private final int frames, color, glow, coolColor, startTick, lifetime, fadeIn, fadeOut, cooling, persist;
     private final int[] ramp;
-    private final boolean round, pixelated, keepOnCancel;
+    private final boolean round, pixelated, keepOnCancel, receiveEntities, acquireExposed;
+    private final Receivers receivers;
     private final Pattern pattern;
     private final Blend blend;
     private final Reveal reveal;
@@ -212,6 +241,8 @@ public final class Decal {
         pixelated = b.pixelated; keepOnCancel = b.keepOnCancel; pattern = b.pattern; blend = b.blend; reveal = b.reveal;
         texture = b.texture; startMarker = b.startMarker; weightPhase = b.weightPhase; material = b.material;
         emission = b.emission; priority = b.priority; tracks = Collections.unmodifiableMap(new EnumMap<>(b.tracks));
+        receivers = b.receivers; acquireExposed = b.acquireExposed;
+        receiveEntities = b.receiveEntities != null ? b.receiveEntities : b.receivers == Receivers.PROJECTED;
     }
 
     /**
@@ -319,6 +350,12 @@ public final class Decal {
     public boolean pixelated() { return pixelated; }
     /** True when stopping the instance keeps the decal (it then plays its persistence like a natural end). */
     public boolean keepOnCancel() { return keepOnCancel; }
+    /** Which surfaces receive the decal (default {@link Receivers#SURFACE_LOCKED}). */
+    public Receivers receivers() { return receivers; }
+    /** True when entities receive the decal (only a {@link Receivers#PROJECTED} decal can; default true there). */
+    public boolean receiveEntities() { return receiveEntities; }
+    /** True when surfaces exposed by destruction join the receivers while the instance lives (surface-locked only). */
+    public boolean acquireExposed() { return acquireExposed; }
     /** Pattern. */
     public Pattern pattern() { return pattern; }
     /** Blend. */
@@ -412,7 +449,9 @@ public final class Decal {
         private int frames = 1, color = 0xff000000, glow = 0xff000000, coolColor = 0xff000000, startTick, lifetime,
             fadeIn = 4, fadeOut = 20, cooling, persist;
         private int[] ramp = {};
-        private boolean round, pixelated, keepOnCancel;
+        private boolean round, pixelated, keepOnCancel, acquireExposed;
+        private Receivers receivers = Receivers.SURFACE_LOCKED;
+        private Boolean receiveEntities;
         private Pattern pattern = Pattern.SOLID;
         private Blend blend = Blend.ALPHA;
         private Reveal reveal = Reveal.RADIAL;
@@ -599,6 +638,24 @@ public final class Decal {
         }
         /** Stopping the instance keeps the decal (it then persists as after a natural end). Default: a stop removes it. */
         public Builder keepOnCancel() { keepOnCancel = true; return this; }
+        /**
+         * Which surfaces receive the decal (default {@link Receivers#SURFACE_LOCKED}: the block surfaces present when
+         * it activates; {@link Receivers#PROJECTED}: a dynamic projector).
+         */
+        public Builder receivers(Receivers value) { receivers = Objects.requireNonNull(value, "receivers"); return this; }
+        /**
+         * Whether entities receive a {@link Receivers#PROJECTED} decal (default true). With false, only cells that
+         * currently hold a block receive it. A surface-locked decal never paints entities: {@code build()} refuses
+         * {@code receiveEntities(true)} on it.
+         */
+        public Builder receiveEntities(boolean value) { receiveEntities = value; return this; }
+        /**
+         * Surface-locked only: while the instance lives, block surfaces exposed by destruction inside the box (an
+         * original block next to a cell that was just broken, e.g. by a progressive terrain front) join the
+         * receivers, so the decal follows a crater as it opens. Blocks placed after the activation never join.
+         * Default off: digging into a locked decal reveals undecorated walls.
+         */
+        public Builder acquireExposed() { acquireExposed = true; return this; }
         /** Budget priority (default NORMAL; a HERO effect counts as IMPORTANT). */
         public Builder priority(Light.Priority value) { priority = Objects.requireNonNull(value, "priority"); return this; }
         /** Phase of the effect's timeline that weights the decal. */
@@ -624,6 +681,10 @@ public final class Decal {
                 throw new IllegalArgumentException("The TEXTURE pattern needs a texture");
             if (lifetime > 0 && fadeIn + fadeOut > lifetime)
                 throw new IllegalArgumentException("Fade in + fade out must fit in the lifetime");
+            if (receivers == Receivers.SURFACE_LOCKED && Boolean.TRUE.equals(receiveEntities))
+                throw new IllegalArgumentException("A surface-locked decal never receives entities: use receivers(PROJECTED)");
+            if (receivers == Receivers.PROJECTED && acquireExposed)
+                throw new IllegalArgumentException("acquireExposed() applies to surface-locked decals only");
             return new Decal(this);
         }
     }

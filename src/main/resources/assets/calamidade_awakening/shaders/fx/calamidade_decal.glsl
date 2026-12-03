@@ -1,9 +1,10 @@
 // Calamidade 0.16.7: surface decals (Decal API), drawn inside the engine's terrain surface pass. Internal library:
 // terrain.fsh includes calamidade_fx.glsl and calamidade_emission.glsl (noise, material) before this file and defines
-// CaDecalData, CaDecalAtlas, CaDecalInfo and CaDecalSide. Pure mirror of the projection weight:
-// dev.calamidade_awakening.api.DecalMath.coverage (change one, change the other and run testDecals).
+// CaDecalData, CaDecalAtlas, CaDecalInfo, CaDecalSide and CaDecalMask. Pure mirrors: the projection weight
+// (dev.calamidade_awakening.api.DecalMath.coverage) and the receiver lookup (DecalReceivers.Grid.visible); change one,
+// change the other and run testDecals.
 //
-// One decal per row of CaDecalData (RGBA32F, 16 texels):
+// One decal per row of CaDecalData (RGBA32F, 18 texels):
 //   0: center (camera-relative, blocks), opacity (life envelope × alpha × weight × distance fade)
 //   1: width axis (unit, image right), half-width (blocks)
 //   2: length axis (unit, image up), half-length (blocks)
@@ -16,6 +17,8 @@
 //   8: atlas rectangle of the current frame (x, y, w, h in atlas uv), all 0 without a ready texture
 //   9: pattern scale, detail 0..1, time (s), 0
 //  10..15: EnergyMaterial (EnergyMaterialMath.pack) when the material bit is set
+//  16: receiver grid minimum corner (camera-relative, whole cells), mask texel offset in CaDecalMask
+//  17: grid size in cells (x, y, z), mask mode (0 none: every surface receives; 1 surface-locked; 2 solid cells only)
 
 vec4 decalTexel(int k, int i) {
     return texelFetch(CaDecalData, ivec2(k, i), 0);
@@ -33,6 +36,53 @@ float caDecalCoverage(vec3 l, float hw, float hl, float depth, float softness, b
     float deep = 1.0 - smoothstep(depth * 0.6, depth, az);
     float normal = smoothstep(minFacing, min(1.0001, minFacing + 0.15), facing);
     return edge * deep * normal;
+}
+
+// Bit idx of the mask that starts at texel offset of CaDecalMask (16 bits per channel). Mirror of DecalReceivers.bit.
+bool caDecalBit(int offset, int idx) {
+    int texel = offset + idx / 64;
+    vec4 v = texelFetch(CaDecalMask, ivec2(texel % 1024, texel / 1024), 0);
+    int sub = idx - (idx / 64) * 64;
+    int ch = sub / 16;
+    float f = ch == 0 ? v.x : ch == 1 ? v.y : ch == 2 ? v.z : v.w;
+    return ((int(f + 0.5) >> (sub - ch * 16)) & 1) == 1;
+}
+
+// True when the grid cell c (grid-local) is inside the grid of size dims.
+bool caDecalInGrid(ivec3 c, ivec3 dims) {
+    return c.x >= 0 && c.y >= 0 && c.z >= 0 && c.x < dims.x && c.y < dims.y && c.z < dims.z;
+}
+
+// Receiver test of one surface point q (grid-local, blocks) with the step a its surface faces: the cell behind the
+// surface receives and, when locked, the faced cell was open. Mirror of DecalReceivers.Grid.visible.
+bool caDecalCellShows(vec3 q, ivec3 a, ivec3 dims, int offset, int mode) {
+    ivec3 c = ivec3(floor(q));
+    if (!caDecalInGrid(c, dims)) return false;
+    int cells = dims.x * dims.y * dims.z;
+    if (!caDecalBit(offset, c.x + dims.x * (c.z + dims.z * c.y))) return false;
+    if (mode != 1) return true;
+    ivec3 o = c + a;
+    if (!caDecalInGrid(o, dims)) return false;
+    return caDecalBit(offset + (cells + 63) / 64, o.x + dims.x * (o.z + dims.z * o.y));
+}
+
+// Whether the surface point p (camera-relative) with normal n receives decal i: always without a mask; otherwise the
+// cell behind the surface (pushed in along the dominant axis of n, then along n itself for block edges, by an amount
+// that grows with distance to absorb depth precision) must pass caDecalCellShows.
+bool caDecalReceiver(vec3 p, vec3 n, int i) {
+    vec4 t17 = decalTexel(17, i);
+    int mode = int(t17.w + 0.5);
+    if (mode == 0) return true;
+    vec4 t16 = decalTexel(16, i);
+    ivec3 dims = ivec3(t17.xyz + 0.5);
+    int offset = int(t16.w + 0.5);
+    vec3 an = abs(n);
+    ivec3 a = an.x > an.y && an.x > an.z ? ivec3(n.x > 0.0 ? 1 : -1, 0, 0)
+        : an.y > an.z ? ivec3(0, n.y > 0.0 ? 1 : -1, 0) : ivec3(0, 0, n.z > 0.0 ? 1 : -1);
+    float eps = 0.02 + length(p) * 0.0015;
+    vec3 q = p - t16.xyz;
+    if (caDecalCellShows(q - vec3(a) * eps, a, dims, offset, mode)) return true;
+    return caDecalCellShows(q - n * eps, a, dims, offset, mode);
 }
 
 // Procedural pattern at the normalized coordinate uv (-1..1 on both axes) and radius r: x = surface mask (opacity of
@@ -169,6 +219,8 @@ vec3 caDecals(vec3 color, vec3 p, vec3 n, int count, int maxOverlap, int octaves
         bool round = ((code >> 6) & 1) == 1;
         float cover = caDecalCoverage(l, t1.w, t2.w, t3.w, t4.z, round, dot(n, t3.xyz), t4.y);
         if (cover <= 0.0) continue;
+        // 0.16.7 receiver fix: entities and later blocks occlude a surface-locked decal instead of receiving it.
+        if (!caDecalReceiver(p, n, i)) continue;
         used++;
         vec2 uv = vec2(l.x / t1.w, l.y / t2.w);
         float r = round ? length(uv) : max(abs(uv.x), abs(uv.y));

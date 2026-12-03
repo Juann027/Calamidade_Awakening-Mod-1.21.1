@@ -103,6 +103,19 @@ public final class ClientHooks {
     /** 0.16.7: one-line decal summary of the last frame (tests). */
     public static String decalSummary() { return DECALS.summary(); }
 
+    /** 0.16.7 receiver masks: summary line (F7, tests). */
+    public static String decalReceiverSummary() { return DECALS.receiverSummary(); }
+
+    /**
+     * 0.16.7 receiver fix: a client block change (from {@code LevelRenderer.blockChanged}); updates the surface-locked
+     * decal masks that contain it. Render thread.
+     */
+    public static void decalBlockChanged(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState before,
+                                         net.minecraft.world.level.block.state.BlockState after) {
+        var level = Minecraft.getInstance().level;
+        if (level != null) DECALS.blockChanged(level, pos, before, after);
+    }
+
     /** 0.16.7: ticks before its natural end within which an end packet still counts as an expiry (clock drift). */
     static final long END_SLACK = 20;
 
@@ -450,7 +463,7 @@ public final class ClientHooks {
         var player = Minecraft.getInstance().player;
         if (player != null) player.displayClientMessage(clear
             ? Component.translatableWithFallback("perf.calamidade_awakening.decals.cleared", "Cleared %s surface decals", resident)
-            : Component.literal(DECALS.summary()), false);
+            : Component.literal(DECALS.summary() + "\n" + DECALS.receiverSummary()), false);
         return Math.max(1, resident);
     }
 

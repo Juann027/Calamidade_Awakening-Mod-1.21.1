@@ -28,7 +28,8 @@ import java.util.Set;
  * by distance and bounding sphere against the camera, admits HERO and higher priorities first, then the nearest, up to
  * the profile's cap ({@link DecalMath#cap}), and packs one data row each for the terrain surface pass (no pass of its
  * own: one shared full-screen pass draws heat and decals). Textures live in the light-cookie atlas
- * ({@link LightCookies}): one upload per PNG, shared with the lights. Render thread only.
+ * ({@link LightCookies}): one upload per PNG, shared with the lights. Receiver masks (surface-locked decals, projected
+ * decals that skip entities) live in {@link DecalReceiverStore}. Render thread only.
  */
 final class DecalFrame {
     static final int TEXELS = DecalMath.TEXELS, ROWS = DecalMath.MAX_PER_FRAME;
@@ -75,7 +76,7 @@ final class DecalFrame {
 
     /** Frame counters (F7, tests): resident live, detached, drawn, culled, rejected by the cap, textured, cancelled. */
     static final class Stats {
-        int live, detached, drawn, culled, rejected, textured, waiting;
+        int live, detached, drawn, culled, rejected, textured, waiting, receiverWait;
         long cancelled, expired, evicted, unloaded;
     }
 
@@ -88,6 +89,7 @@ final class DecalFrame {
     private final List<Drawn> drawn = new ArrayList<>();
     private final Set<Long> seen = new HashSet<>();
     private final Stats stats = new Stats();
+    private final DecalReceiverStore receivers = new DecalReceiverStore();
     private final float[] rect = new float[4], glow = new float[3];
     private long frame;
     private String profile = "BALANCED";
@@ -119,6 +121,7 @@ final class DecalFrame {
         profile = profileName;
         drawn.clear();
         stats.live = stats.detached = stats.drawn = stats.culled = stats.rejected = stats.textured = stats.waiting = 0;
+        stats.receiverWait = 0;
         var mc = Minecraft.getInstance();
         if (mc.level == null) {
             clear();
@@ -127,6 +130,13 @@ final class DecalFrame {
         double now = mc.level.getGameTime() + partial;
         resolve(now, partial);
         retire(now);
+        // Receiver masks: captured when a decal activates (visible or not), regrown as a live decal moves or grows.
+        receivers.beginFrame();
+        List<Item> alive = new ArrayList<>(live.size() + detached.size());
+        for (Item it : live.values()) if (it.lastFrame == frame && it.state != null) { receivers.ensure(it, mc.level); alive.add(it); }
+        for (Item it : detached) { receivers.ensure(it, mc.level); alive.add(it); }
+        for (Item it : live.values()) if (it.lastFrame != frame) alive.add(it);
+        receivers.retain(alive);
         List<DecalMath.Candidate<Drawn>> candidates = new ArrayList<>();
         for (Item it : live.values()) if (it.lastFrame == frame) consider(it, it.age, camera, candidates);
         for (Item it : detached) consider(it, it.ageAt(now), camera, candidates);
@@ -259,6 +269,10 @@ final class DecalFrame {
         Decal d = it.decal;
         Decal.State st = it.state;
         if (st == null || !st.visible()) return;
+        if (DecalReceiverStore.mode(d) != dev.calamidade_awakening.api.DecalReceivers.Mode.NONE && !receivers.unmasked(it)) {
+            var grid = receivers.grid(it);
+            if (grid == null || !grid.captured()) { stats.receiverWait++; return; }
+        }
         float env = DecalMath.envelope(d, age, it.endedAt);
         if (env <= 1e-3f) return;
         double rx = it.cx - camera.x, ry = it.cy - camera.y, rz = it.cz - camera.z;
@@ -282,6 +296,9 @@ final class DecalFrame {
     void bind(cyou.rimuru.rimulib.mc1211.client.render.Uniforms u, Vec3 camera, boolean flashAllowed) {
         int k, rows = 0;
         boolean anyTexture = false;
+        List<Item> items = new ArrayList<>(drawn.size());
+        for (Drawn dr : drawn) items.add(dr.item());
+        int mask = receivers.prepare(items);
         for (Drawn dr : drawn) {
             if (rows >= ROWS) break;
             Item it = dr.item();
@@ -302,6 +319,10 @@ final class DecalFrame {
                     if (d.pattern() == Decal.Pattern.TEXTURE) continue;
                 }
             }
+            var mode = DecalReceiverStore.mode(d);
+            int maskOffset = mode == dev.calamidade_awakening.api.DecalReceivers.Mode.NONE ? 0 : receivers.offset(it);
+            // No mask (box over MAX_CELLS, or no room left in the mask pool): drawn as an unmasked projection.
+            if (maskOffset < 0) mode = dev.calamidade_awakening.api.DecalReceivers.Mode.NONE;
             k = rows * TEXELS * 4;
             float opacity = dr.envelope() * st.weight() * st.alpha() * dr.fade() * ((d.color() >>> 24) / 255f);
             // A detached decal keeps turning with its spin.
@@ -327,6 +348,16 @@ final class DecalFrame {
             if (material)
                 EnergyMaterialMath.pack(it.material, it.materialState, seconds, it.seed, gain * heat,
                     EnergyMaterialMath.layers(profile), EnergyMaterialMath.octaves(profile), data, k);
+            // 16-17: receiver mask (grid corner relative to the camera, texel offset; size, mode 0 none / 1 locked / 2 solid).
+            int m = (rows * TEXELS + 16) * 4;
+            var grid = receivers.grid(it);
+            if (grid != null && mode != dev.calamidade_awakening.api.DecalReceivers.Mode.NONE) {
+                put(m, (float) (grid.x0 - camera.x), (float) (grid.y0 - camera.y), (float) (grid.z0 - camera.z), maskOffset);
+                put(m + 4, grid.nx, grid.ny, grid.nz, mode.ordinal());
+            } else {
+                put(m, 0, 0, 0, 0);
+                put(m + 4, 0, 0, 0, 0);
+            }
             rows++;
         }
         int id = texture.upload(data, rows);
@@ -334,6 +365,7 @@ final class DecalFrame {
         int count = rows;
         u.glTexture("CaDecalData", id);
         u.glTexture("CaDecalAtlas", atlas != 0 && anyTexture ? atlas : id);
+        u.glTexture("CaDecalMask", mask != 0 ? mask : id);
         u.f4("CaDecalInfo", count, DecalMath.overlap(profile), DecalMath.octaves(profile), atlas != 0 && anyTexture ? 1 : 0);
         u.f1("CaDecalSide", CookieAtlas.SIDE);
     }
@@ -342,6 +374,7 @@ final class DecalFrame {
     static void none(cyou.rimuru.rimulib.mc1211.client.render.Uniforms u, int dataTexture) {
         u.glTexture("CaDecalData", dataTexture);
         u.glTexture("CaDecalAtlas", dataTexture);
+        u.glTexture("CaDecalMask", dataTexture);
         u.f4("CaDecalInfo", 0, 0, 0, 0);
         u.f1("CaDecalSide", CookieAtlas.SIDE);
     }
@@ -369,6 +402,7 @@ final class DecalFrame {
         live.clear();
         detached.clear();
         drawn.clear();
+        receivers.clear();
     }
 
     /** Removes every decal of one effect (live and detached); returns how many went. */
@@ -388,15 +422,27 @@ final class DecalFrame {
     int detachedCount() { return detached.size(); }
 
     /** Releases the GL data texture (resource reload); it is created again on use. */
-    void release() { texture.release(); }
+    void release() {
+        texture.release();
+        receivers.release();
+    }
+
+    /** A client block change: updates the receiver masks that contain it. */
+    void blockChanged(net.minecraft.client.multiplayer.ClientLevel level, net.minecraft.core.BlockPos pos,
+                      net.minecraft.world.level.block.state.BlockState before, net.minecraft.world.level.block.state.BlockState after) {
+        receivers.blockChanged(level, pos, before, after);
+    }
+
+    /** Receiver mask summary (F7 line, tests). */
+    String receiverSummary() { return receivers.summary(); }
 
     /** One-line F7 and test summary. */
     String summary() {
         var s = stats;
         return String.format(java.util.Locale.ROOT,
-            "decals: %d live · %d aftermath · %d drawn (cap %d, overlap %d) · %d culled · %d over cap · %d textured · %d loading · cancelled %d · expired %d · evicted %d · unloaded %d",
+            "decals: %d live · %d aftermath · %d drawn (cap %d, overlap %d) · %d culled · %d over cap · %d textured · %d loading · %d receivers pending · cancelled %d · expired %d · evicted %d · unloaded %d",
             s.live, s.detached, s.drawn, DecalMath.cap(profile), DecalMath.overlap(profile), s.culled, s.rejected,
-            s.textured, s.waiting, s.cancelled, s.expired, s.evicted, s.unloaded);
+            s.textured, s.waiting, s.receiverWait, s.cancelled, s.expired, s.evicted, s.unloaded);
     }
 
     private int put(int k, float x, float y, float z, float w) {

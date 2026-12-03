@@ -95,6 +95,8 @@
   "command.calamidade_awakening.terrain.stats": "Terrain diagnostics:",
   "command.calamidade_awakening.status.terrain": "Terrain: %s writing · %s undoable · %s commits · %s blocks written · refused %s (config %s, dimension %s, mobGriefing %s, event %s, volume %s, structure %s, error %s, explosion event %s, permission %s, protected %s)",
   "perf.calamidade_awakening.terrain": "Terrain: %s hot zones · %s stand-ins · pass %s",
+  "perf.calamidade_awakening.decals": "Surface %s",
+  "perf.calamidade_awakening.decal_receivers": "Surface %s",
   "calamidade_awakening.configuration.terrain": "Terrain (Terrain API)",
   "calamidade_awakening.configuration.terrain.tooltip": "Craters, burnt shells and blocks placed by effects. Conservative defaults.",
   "calamidade_awakening.configuration.terrainEnabled": "Terrain edits",

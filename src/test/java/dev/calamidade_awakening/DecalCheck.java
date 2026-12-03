@@ -1,6 +1,7 @@
 package dev.calamidade_awakening;
 
 import dev.calamidade_awakening.api.DecalMath;
+import dev.calamidade_awakening.api.DecalReceivers;
 import dev.calamidade_awakening.api.v1.Decal;
 import dev.calamidade_awakening.api.v1.EnergyMaterial;
 import dev.calamidade_awakening.api.v1.Light;
@@ -16,7 +17,8 @@ import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
  * Decal & Surface FX 0.16.7: the Decal API (validation, states, tracks, lifetime fields), the decal frame (ground, wall,
  * ceiling, rotation, SPAN), projection weights (box, depth, normal filter, footprint, foreground rejection), the life
  * envelope (fade, lifetime, sustained, persistence, cooling), admission (HERO and priority first, caps, bounded overlap)
- * and the GLSL mirror and shader wiring (no decal code runs without decals). Pure; part of checkBudget, also alone
+ * receiver masks (surface-locked decals: entities and later blocks occlude without receiving, destroyed receivers
+ * are invalidated, progressive fronts acquire exposed walls, projected mode) and the GLSL mirror and shader wiring (no decal code runs without decals). Pure; part of checkBudget, also alone
  * through {@code ./gradlew testDecals}.
  */
 public final class DecalCheck {
@@ -34,6 +36,7 @@ public final class DecalCheck {
         group("projection", DecalCheck::projection);
         group("life", DecalCheck::life);
         group("admission", DecalCheck::admission);
+        group("receivers", DecalCheck::receivers);
         group("glsl", DecalCheck::glsl);
     }
 
@@ -242,6 +245,179 @@ public final class DecalCheck {
         require(ms < 2, "admission of 224 candidates under 2 ms (" + String.format("%.3f", ms) + " ms)");
     }
 
+    // ---------------------------------------------------------------- receivers (surface-locked decals)
+
+    /** Synthetic world: stone at y <= 63, air above, a stone wall at x >= 12; edits on top. */
+    private static final class World implements DecalReceivers.Probe {
+        final java.util.Map<Long, Integer> edits = new java.util.HashMap<>();
+        static long key(int x, int y, int z) { return ((long) x & 0xFFFFF) | (((long) y & 0xFFFFF) << 20) | (((long) z & 0xFFFFF) << 40); }
+        public int flags(int x, int y, int z) {
+            Integer e = edits.get(key(x, y, z));
+            if (e != null) return e;
+            return y <= 63 || x >= 12 ? DecalReceivers.SOLID | DecalReceivers.OPAQUE : 0;
+        }
+        /** Sets a cell and notifies the grids, like LevelRenderer.blockChanged. */
+        void set(int x, int y, int z, int flags, boolean sameBlock, boolean acquire, DecalReceivers.Grid... grids) {
+            edits.put(key(x, y, z), flags);
+            for (DecalReceivers.Grid g : grids) g.change(x, y, z, sameBlock, flags, acquire);
+        }
+    }
+
+    private static final int STONE = DecalReceivers.SOLID | DecalReceivers.OPAQUE, AIR = 0, GLASS = DecalReceivers.SOLID;
+
+    /** Mirror of caDecalReceiver: a surface point p with normal n (world, distance 0 to the camera). */
+    private static boolean shows(DecalReceivers.Grid g, double px, double py, double pz, double nx, double ny, double nz) {
+        int[] a = DecalReceivers.axis(nx, ny, nz);
+        double eps = 0.02;
+        if (cellShows(g, px - a[0] * eps, py - a[1] * eps, pz - a[2] * eps, a)) return true;
+        return cellShows(g, px - nx * eps, py - ny * eps, pz - nz * eps, a);
+    }
+
+    private static boolean cellShows(DecalReceivers.Grid g, double x, double y, double z, int[] a) {
+        int cx = (int) Math.floor(x), cy = (int) Math.floor(y), cz = (int) Math.floor(z);
+        return g.visible(cx, cy, cz, a[0], a[1], a[2]);
+    }
+
+    private static void receivers() {
+        // API: surface-locked by default; projected is an explicit opt-in with entity reception configurable.
+        Decal locked = Decal.ground(Point.center(), 4).build();
+        require(locked.receivers() == Decal.Receivers.SURFACE_LOCKED && !locked.receiveEntities() && !locked.acquireExposed(),
+            "default: SURFACE_LOCKED, no entities, no acquisition");
+        Decal projected = Decal.ground(Point.center(), 4).receivers(Decal.Receivers.PROJECTED).build();
+        require(projected.receiveEntities(), "PROJECTED paints entities unless told otherwise");
+        require(!Decal.ground(Point.center(), 4).receivers(Decal.Receivers.PROJECTED).receiveEntities(false).build().receiveEntities(),
+            "PROJECTED can skip entities");
+        require(Decal.ground(Point.center(), 4).acquireExposed().build().acquireExposed(), "acquisition opt-in");
+        fails(() -> Decal.ground(Point.center(), 4).receiveEntities(true).build(), "SURFACE_LOCKED never paints entities");
+        fails(() -> Decal.ground(Point.center(), 4).receivers(Decal.Receivers.PROJECTED).acquireExposed().build(),
+            "acquisition belongs to SURFACE_LOCKED");
+        require(DecalReceivers.texels(DecalReceivers.Mode.LOCKED, 65) == 4 && DecalReceivers.texels(DecalReceivers.Mode.SOLID, 64) == 1
+            && DecalReceivers.texels(DecalReceivers.Mode.NONE, 1000) == 0, "mask texels per mode");
+        fails(() -> new DecalReceivers.Grid(DecalReceivers.Mode.NONE, new int[] {0, 0, 0, 1, 1, 1}), "NONE has no grid");
+        fails(() -> new DecalReceivers.Grid(DecalReceivers.Mode.LOCKED, new int[] {0, 0, 0, 1024, 1024, 0}), "grid over MAX_CELLS");
+
+        // Capture: ground decal at (6, 64, 6), radius 5, depth 2.
+        int[] b = DecalReceivers.bounds(new double[] {6, 64, 6}, new double[] {0, 1, 0}, new double[] {0, 0, 1},
+            new double[] {-1, 0, 0}, 5, 5, 2, 1);
+        require(b[0] == 0 && b[3] == 12 && b[1] == 61 && b[4] == 67, "bounds: box plus a one-cell margin");
+        World world = new World();
+        DecalReceivers.Grid g = new DecalReceivers.Grid(DecalReceivers.Mode.LOCKED, b);
+        int probes = g.capture(world, null);
+        require(probes == (g.nx + 2) * (g.ny + 2) * (g.nz + 2) && g.captured(), "one bounded capture: cells plus a border");
+        require(shows(g, 5.5, 64, 5.5, 0, 1, 0), "ground top receives");
+        require(shows(g, 12, 65.5, 5.5, -1, 0, 0), "wall face receives (vertical surfaces)");
+        require(!shows(g, 5.5, 63, 5.5, 0, -1, 0), "buried faces never receive");
+        require(g.receives(11, 64, 5) == false && g.receives(12, 64, 5), "only cells with an exposed face receive");
+
+        // 1. A mob crossing the decal: no block change; its surfaces sit in cells that were open air.
+        require(!shows(g, 5.5, 65.8, 5.5, 0, 1, 0) && !shows(g, 5.9, 64.7, 5.5, 1, 0, 0) && !shows(g, 5.5, 64.4, 5.1, 0, 0, -1),
+            "mob top and sides do not receive");
+        require(!shows(g, 5.5, 64.1, 5.5, 0, 1, 0), "a mob surface 0.1 above the ground does not receive (push tolerance 0.02 + 0.15 %)");
+        require(shows(g, 4.5, 64, 4.5, 0, 1, 0), "the ground around the mob keeps the decal");
+
+        // 2. A block placed above the decal and removed again.
+        world.set(5, 64, 5, STONE, false, false, g);
+        require(!shows(g, 5.5, 65, 5.5, 0, 1, 0) && !shows(g, 6, 64.5, 5.5, 1, 0, 0) && !shows(g, 5, 64.5, 5.5, -1, 0, 0),
+            "placed block: top and sides do not receive");
+        require(g.receives(5, 63, 5) && g.invalidated() == 0, "the covered receiver stays (occluded by depth, not erased)");
+        world.set(5, 64, 5, AIR, false, false, g);
+        require(shows(g, 5.5, 64, 5.5, 0, 1, 0), "block removed: the decal shows again");
+        world.set(4, 64, 4, GLASS, false, false, g);
+        require(!shows(g, 4.5, 65, 4.5, 0, 1, 0), "placed glass does not receive either");
+        world.set(4, 64, 4, AIR, false, false, g);
+
+        // Same block with other properties (grass turning snowy, waterlogging): not a replacement.
+        require(!g.change(7, 63, 7, true, STONE, false) && g.receives(7, 63, 7), "property change keeps the receiver");
+
+        // 3. Destroying an original receiver.
+        world.set(5, 63, 5, AIR, false, false, g);
+        require(!g.receives(5, 63, 5) && g.invalidated() == 1, "destroyed receiver invalidated");
+        require(!shows(g, 6, 63.5, 5.5, -1, 0, 0) && !shows(g, 5.5, 63, 5.5, 0, 1, 0), "hole walls and floor stay clean");
+        world.set(5, 63, 5, STONE, false, false, g);
+        require(!shows(g, 5.5, 64, 5.5, 0, 1, 0), "a replacement block does not inherit the decal");
+        world.set(8, 63, 8, GLASS, false, false, g);
+        require(!g.receives(8, 63, 8) && g.invalidated() == 2, "replacing a receiver with another block invalidates it");
+
+        // 4. Progressive destruction with acquisition: each removed cell exposes walls that join.
+        DecalReceivers.Grid front = new DecalReceivers.Grid(DecalReceivers.Mode.LOCKED, b);
+        World terrain = new World();
+        front.capture(terrain, null);
+        DecalReceivers.Grid plain = new DecalReceivers.Grid(DecalReceivers.Mode.LOCKED, b);
+        plain.capture(terrain, null);
+        terrain.set(6, 63, 6, AIR, false, true, front);
+        plain.change(6, 63, 6, false, AIR, false);
+        require(front.acquired() == 1 && shows(front, 6.5, 63, 6.5, 0, 1, 0), "front: exposed floor acquired");
+        require(shows(front, 7, 63.5, 6.5, -1, 0, 0) && shows(front, 6, 63.5, 6.5, 1, 0, 0), "front: exposed walls receive");
+        require(!shows(plain, 6.5, 63, 6.5, 0, 1, 0) && !shows(plain, 7, 63.5, 6.5, -1, 0, 0), "without acquisition the hole stays clean");
+        terrain.set(6, 62, 6, AIR, false, true, front);
+        require(front.acquired() == 6 && shows(front, 6.5, 62, 6.5, 0, 1, 0) && shows(front, 7, 62.5, 6.5, -1, 0, 0),
+            "front descends: deeper floor and walls acquired");
+        terrain.set(6, 64, 6, STONE, false, true, front);
+        require(!shows(front, 6.5, 65, 6.5, 0, 1, 0), "acquisition never adopts blocks placed later");
+        terrain.set(6, 63, 6, GLASS, false, true, front);
+        require(!front.receives(6, 63, 6) && !shows(front, 6.5, 64, 6.5, 0, 1, 0), "a block put back into the hole is not acquired");
+
+        // 5. Projected without entities: follows the current blocks, never empty cells.
+        DecalReceivers.Grid solid = new DecalReceivers.Grid(DecalReceivers.Mode.SOLID, b);
+        World p = new World();
+        solid.capture(p, null);
+        require(shows(solid, 5.5, 64, 5.5, 0, 1, 0) && !shows(solid, 5.5, 65.8, 5.5, 0, 1, 0), "projected: ground yes, entity cell no");
+        p.set(5, 64, 5, STONE, false, false, solid);
+        require(shows(solid, 5.5, 65, 5.5, 0, 1, 0), "projected: a new block receives");
+        p.set(5, 64, 5, AIR, false, false, solid);
+        p.set(5, 63, 5, AIR, false, false, solid);
+        require(!solid.receives(5, 63, 5) && shows(solid, 5.5, 63, 5.5, 0, 1, 0), "projected: the hole floor receives");
+
+        // Packing mirrors the shader lookup.
+        float[] pool = new float[(3 + g.texels()) * 4];
+        g.pack(pool, 3);
+        int one = (g.cells() + 63) / 64;
+        boolean mirror = !g.dirty();
+        for (int y = g.y0; y < g.y0 + g.ny; y++)
+            for (int z = g.z0; z < g.z0 + g.nz; z++)
+                for (int x = g.x0; x < g.x0 + g.nx; x++) {
+                    int i = g.index(x, y, z);
+                    mirror &= DecalReceivers.bit(pool, 3, i) == g.receives(x, y, z) && DecalReceivers.bit(pool, 3 + one, i) == g.open(x, y, z);
+                }
+        require(mirror, "packed receiver and open bits match the grid");
+        for (int k = 0; k < pool.length; k++) mirror &= pool[k] >= 0 && pool[k] <= 65535 && pool[k] == Math.rint(pool[k]);
+        require(mirror, "16 exact bits per float channel");
+        float[] bits = new float[12];
+        DecalReceivers.setBit(bits, 1, 79);
+        require(DecalReceivers.bit(bits, 1, 79) && !DecalReceivers.bit(bits, 1, 78) && bits[8] == 1 << 15 && bits[4] == 0,
+            "setBit and bit agree (bit 79: second texel, first channel, bit 15)");
+
+        // Growth keeps history; bounds stay bounded.
+        int[] wider = DecalReceivers.bounds(new double[] {6, 64, 6}, new double[] {0, 1, 0}, new double[] {0, 0, 1},
+            new double[] {-1, 0, 0}, 9, 9, 2, 1);
+        int[] grown = DecalReceivers.grow(wider, g.bounds());
+        require(DecalReceivers.inside(wider, grown) && DecalReceivers.inside(g.bounds(), grown), "growth covers old and new boxes");
+        DecalReceivers.Grid regrown = new DecalReceivers.Grid(DecalReceivers.Mode.LOCKED, grown);
+        regrown.capture(world, g);
+        require(!regrown.receives(5, 63, 5) && !regrown.receives(8, 63, 8) && regrown.invalidated() == 2,
+            "regrowth keeps invalidated cells invalid (the world probe would accept them)");
+        require(regrown.receives(-3, 63, 2), "regrowth captures the new area");
+        DecalReceivers.Grid frontGrown = new DecalReceivers.Grid(DecalReceivers.Mode.LOCKED, grown);
+        frontGrown.capture(terrain, front);
+        require(frontGrown.receives(7, 62, 6) && frontGrown.acquired() == front.acquired(), "regrowth keeps acquired cells");
+        require(DecalReceivers.grow(new int[] {0, 0, 0, 2000, 10, 2000}, null) == null, "an oversized box gets no mask");
+        int[] capped = DecalReceivers.grow(new int[] {0, 0, 0, 99, 9, 99}, new int[] {500, 0, 500, 510, 9, 510});
+        require(DecalReceivers.cells(capped) <= DecalReceivers.MAX_CELLS && DecalReceivers.inside(new int[] {0, 0, 0, 99, 9, 99}, capped),
+            "growth never passes MAX_CELLS");
+        require((long) DecalReceivers.MAX_POOL_TEXELS * 4 * 4 <= 4L << 20, "mask pool at most 4 MiB");
+
+        // Capture cost: a radius-16 ground decal probes well under one frame's budget.
+        int[] r16 = DecalReceivers.bounds(new double[] {0, 64, 0}, new double[] {0, 1, 0}, new double[] {0, 0, 1},
+            new double[] {-1, 0, 0}, 16, 16, 3, 1);
+        DecalReceivers.Grid big = new DecalReceivers.Grid(DecalReceivers.Mode.LOCKED, r16);   // first capture: the exact box
+        long t0 = System.nanoTime();
+        int made = big.capture(new World(), null);
+        double ms = (System.nanoTime() - t0) / 1e6;
+        require(made <= DecalReceivers.CAPTURE_BUDGET, "radius 16 within one frame's capture budget (" + made + " probes)");
+        System.out.println("  receivers: radius-16 capture " + made + " probes, " + String.format(java.util.Locale.ROOT, "%.2f", ms)
+            + " ms (pure Java, synthetic probe; not a GPU or world-access figure)");
+    }
+
     // ---------------------------------------------------------------- GLSL mirror and wiring
 
     private static void glsl() {
@@ -255,7 +431,16 @@ public final class DecalCheck {
         require(terrain.contains("if (decals > 0 && !sky)"), "no decal code runs without decals or on the sky");
         require(terrain.contains("#include \"calamidade_decal.glsl\"") && terrain.contains("#include \"calamidade_emission.glsl\""),
             "terrain surface pass includes the decal library and the shared material GLSL");
-        require(DecalMath.TEXELS == 16 && lib.contains("decalTexel(15, i)"), "row layout of 16 texels");
+        require(DecalMath.TEXELS == 18 && lib.contains("decalTexel(17, i)"), "row layout of 18 texels (receiver grid in 16 and 17)");
+        require(lib.contains("if (!caDecalReceiver(p, n, i)) continue;") && lib.contains("if (mode == 0) return true;"),
+            "every decal passes the receiver test; unmasked decals skip it");
+        require(lib.contains("c.x + dims.x * (c.z + dims.z * c.y)") && lib.contains("o.x + dims.x * (o.z + dims.z * o.y)")
+            && lib.contains("offset + (cells + 63) / 64") && lib.contains("texel % 1024, texel / 1024"),
+            "cell index, open-mask offset and texel layout mirror DecalReceivers");
+        require(lib.contains("float eps = 0.02 + length(p) * 0.0015;"), "receiver push mirrors the test's EPS");
+        require(terrain.contains("uniform sampler2D CaDecalMask;"), "mask sampler declared");
+        String mixin = read("src/main/java/dev/calamidade_awakening/mixin/LevelRendererDecalMixin.java");
+        require(mixin.contains("require = 0") && !mixin.contains(".cancel()") && !mixin.contains("cancellable"), "block-change hook is optional and read-only");
         String frame = read("src/main/java/dev/calamidade_awakening/client/DecalFrame.java");
         require(!frame.contains("frame.pass("), "decals never queue a pass of their own");
         require(!frame.contains("setBlock") && !frame.contains("Light.point"), "decals never write blocks nor create lights");

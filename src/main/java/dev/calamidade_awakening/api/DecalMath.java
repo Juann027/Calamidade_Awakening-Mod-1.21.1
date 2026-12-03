@@ -14,8 +14,8 @@ import java.util.List;
 public final class DecalMath {
     private DecalMath() {}
 
-    /** Floats per decal row in the data texture (texels × 4). */
-    public static final int TEXELS = 16;
+    /** Texels per decal row in the data texture (0.16.7 receiver fix: 18, the last two carry the receiver mask). */
+    public static final int TEXELS = 18;
     /** Absolute most decals drawn per frame (data rows). */
     public static final int MAX_PER_FRAME = 64;
 

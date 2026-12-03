@@ -96,6 +96,7 @@ public final class RimuStageBackend {
             }
         }
         PerfOverlay.decals(decals.summary());
+        PerfOverlay.decalReceivers(decals);
         PerfOverlay.coverage(plan.coverage(), lights.coverageCounters());
         // 0.8.0: one engine pass for the mixed atmosphere, last, so exposure and tint cover the whole scene.
         // Not charged to the addon budget and independent of the frustum (the sky stays when you turn away).

@@ -21,6 +21,8 @@ final class DataTexture {
     private final int texels, rows;
     private final FloatBuffer buffer;
     private int id;
+    /** Reused staging buffer of {@link #uploadRows} (grown on demand). */
+    private FloatBuffer scratch;
 
     DataTexture(int texels, int rows) {
         this.texels = texels;
@@ -62,6 +64,54 @@ final class DataTexture {
                 buffer.put(data, 0, n * stride());
                 buffer.flip();
                 GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, texels, n, GL11.GL_RGBA, GL11.GL_FLOAT, buffer);
+            }
+        } finally {
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, previous);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, rowLength);
+            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, skipPixels);
+            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, skipRows);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, alignment);
+            if (unpackBuffer != 0) GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, unpackBuffer);
+        }
+        return id;
+    }
+
+    /**
+     * (0.16.7) Uploads rows {@code first .. first + count - 1} of {@code data} (row-major, {@link #stride()} floats
+     * each, the whole array indexed from row 0); creates the texture on first use. Returns the GL id.
+     */
+    int uploadRows(float[] data, int first, int count) {
+        int start = Math.clamp(first, 0, rows), n = Math.clamp(count, 0, rows - start);
+        int previous = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        int unpackBuffer = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+        int rowLength = GL11.glGetInteger(GL11.GL_UNPACK_ROW_LENGTH);
+        int skipPixels = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_PIXELS);
+        int skipRows = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_ROWS);
+        int alignment = GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT);
+        try {
+            if (unpackBuffer != 0) GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
+            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
+            if (id == 0) {
+                id = GL11.glGenTextures();
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, id);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 0);
+                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, texels, rows, 0, GL11.GL_RGBA, GL11.GL_FLOAT,
+                    (FloatBuffer) null);
+            } else GL11.glBindTexture(GL11.GL_TEXTURE_2D, id);
+            if (n > 0) {
+                if (scratch == null || scratch.capacity() < n * stride()) scratch = BufferUtils.createFloatBuffer(n * stride());
+                FloatBuffer slice = scratch;
+                slice.clear();
+                slice.put(data, start * stride(), n * stride());
+                slice.flip();
+                GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, start, texels, n, GL11.GL_RGBA, GL11.GL_FLOAT, slice);
             }
         } finally {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, previous);

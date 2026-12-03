@@ -34,6 +34,7 @@ uniform sampler2D CaDecalData;
 uniform sampler2D CaDecalAtlas;
 uniform vec4 CaDecalInfo;     // x: decals, y: overlap cap per pixel, z: noise octaves, w: 1 with the texture atlas
 uniform float CaDecalSide;    // side of the shared cookie atlas the decal textures live in (texels)
+uniform sampler2D CaDecalMask; // receiver masks (DecalReceivers): 64 bits per texel, 16 per channel, 1024 texels wide
 
 #include "calamidade_fx.glsl"
 

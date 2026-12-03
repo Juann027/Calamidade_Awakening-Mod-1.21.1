@@ -94,6 +94,8 @@
   "command.calamidade_awakening.terrain.stats": "Diagnóstico de terreno:",
   "command.calamidade_awakening.status.terrain": "Terreno: %s em escrita · %s desfazíveis · %s commits · %s blocos escritos · recusadas %s (config %s, dimensão %s, mobGriefing %s, evento %s, volume %s, estrutura %s, erro %s, evento de explosão %s, permissão %s, protegida %s)",
   "perf.calamidade_awakening.terrain": "Terreno: %s zonas quentes · %s dublês · passe %s",
+  "perf.calamidade_awakening.decals": "Superfície %s",
+  "perf.calamidade_awakening.decal_receivers": "Superfície %s",
   "calamidade_awakening.configuration.terrain": "Terreno (Terrain API)",
   "calamidade_awakening.configuration.terrain.tooltip": "Crateras, bordas queimadas e blocos colocados por efeitos. Padrões conservadores.",
   "calamidade_awakening.configuration.terrainEnabled": "Edições de terreno",

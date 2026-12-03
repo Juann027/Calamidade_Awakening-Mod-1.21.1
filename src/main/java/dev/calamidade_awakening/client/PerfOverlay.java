@@ -215,6 +215,12 @@ public final class PerfOverlay {
     /** 0.16.7: one-line summary of the surface decals of the last frame. */
     private static String decalLine = "decals: none";
     static void decals(String summary) { decalLine = summary; }
+    private static DecalFrame receiverSource;
+    /**
+     * 0.16.7 receiver fix: source of the surface-locked decal mask line (grids, texels, captures, invalidated, acquired,
+     * overflow), formatted only while the overlay is drawn.
+     */
+    static void decalReceivers(DecalFrame source) { receiverSource = source; }
     /** 0.16.7: the decal summary of the last frame (tests, F7 page 3). */
     static String decalSummary() { return decalLine; }
 
@@ -449,6 +455,8 @@ public final class PerfOverlay {
         lines.add(Component.translatableWithFallback(PREFIX + "terrain", "Terrain: %s hot zones · %s stand-ins · pass %s",
             lastTerrainZones, lastTerrainStandIns, pool(lastTerrainPool)));
         lines.add(Component.translatableWithFallback(PREFIX + "decals", "Surface %s", decalLine));
+        lines.add(Component.translatableWithFallback(PREFIX + "decal_receivers", "Surface %s",
+            receiverSource == null ? "receivers 0 grids" : receiverSource.receiverSummary()));
         lines.add(Component.translatableWithFallback(PREFIX + "meshes", "Stand-in meshes: %s · %s vertices · last build %s ms",
             lastMeshes, lastMeshVertices, format(meshBuildMs)));
         lines.add(Component.translatableWithFallback(PREFIX + "atmosphere", "Atmosphere: %s active · pass %s",
