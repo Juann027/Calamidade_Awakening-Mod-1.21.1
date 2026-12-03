@@ -68,6 +68,39 @@ its normal from neighbouring depths, and every decal tests the pixel against its
 occlude the decal naturally. **No z-fighting**: there is no decal geometry. **No stretching**: the normal filter
 rejects surfaces at grazing angles to the projection axis.
 
+### Receivers: surface-locked (default) or projected
+
+A decal is a **mark on the surfaces it was placed on**, not a projector into whatever later enters its box.
+
+| Builder | Receives | Use |
+|---|---|---|
+| default (`receivers(Decal.Receivers.SURFACE_LOCKED)`) | the block surfaces that existed when the decal activated | scorch, cracks, runes, frost, scars, residue |
+| `.acquireExposed()` (surface-locked only) | also original blocks whose faces a destruction front exposes while the instance lives | a scorch over a crater that is still opening |
+| `receivers(Decal.Receivers.PROJECTED)` | every visible surface in the box, entities included (dynamic) | a light-like projection, a holographic sigil |
+| `receivers(PROJECTED).receiveEntities(false)` | every block in the box, current ones included; never entities | a projection that should skip mobs |
+
+Surface-locked semantics:
+
+* Mobs, players, item frames and other entities crossing the decal **occlude it without receiving it**.
+* A block placed after the decal activated is not decorated (it hides the mark under it); breaking it again reveals the
+  mark.
+* Breaking or replacing an original receiving block **invalidates** it for good (a replacement block is not
+  decorated); a property change of the same block (grass turning snowy, a slab becoming waterlogged) is not a
+  replacement. The hole's walls and floor are not decorated, unless the decal acquires.
+* Uneven terrain, walls and ceilings keep working: any original receiving surface inside the box can show the decal.
+
+How (no second world render, no continuous scan): when a decal that needs one activates, the client captures a
+**receiver mask** over the world-aligned cells of its box plus one cell, once (cells probed per frame are budgeted:
+262 144; a larger capture waits for the next frame, and the decal is not drawn until it has its mask). A cell
+receives when it holds a block with an outline that collides (or a snow layer) and at least one face toward a
+non-opaque cell; non-opaque cells are recorded as open. In the surface pass, a pixel shows the decal only when the cell
+behind its surface receives and the cell it faces was open, so an entity or a later block (both in cells that were
+open air) never passes, and the faces of a hole (facing cells that were solid) never pass. Block changes reach the
+masks through `LevelRenderer.blockChanged` (server updates and local predictions, a read-only mixin), so a mask only
+changes where blocks change. Masks are packed in one shared RGBA32F texture (64 cells per texel, two masks for a
+surface-locked decal), uploaded only for rows that changed; a live decal that grows or moves past its mask regrows it
+(the old mask's history wins where they overlap). Projected decals that paint entities need no mask at all.
+
 ## 4. Look: patterns, textures, color and composition
 
 * `pattern(Pattern)`: `SOLID`, `SCORCH`, `CRACKS`, `RUNES`, `FROST`, `SLASH`, `RING`, `CONTAMINATION` (procedural,
@@ -130,23 +163,37 @@ Each decal has its own clock, started by `startAt(marker)` or `startAt(tick)` (d
   decal, terrain zone and front). When no terrain zone is drawn but decals are, that same pass is paid from the
   ENGINE pool (like the coverage lights); with nothing to draw, no pass runs and the inactive frame is unchanged (the
   shader branch is skipped by a uniform count of 0).
-* **Shared resources**: one RGBA32F data texture (16 texels per decal), the shared cookie atlas for textures, the
-  shared material and noise GLSL.
+* **Shared resources**: one RGBA32F data texture (18 texels per decal), the shared cookie atlas for textures, the
+  shared material and noise GLSL, and one shared RGBA32F receiver-mask texture (1024 texels wide; allocated only when
+  a drawn decal has a mask).
+* **Receiver masks**: at most 2^20 cells per decal (see Limitations for larger boxes) and 262 144 mask texels (16 M cells, 4 MiB) in all; capture probes
+  at most 262 144 cells per frame; updates are event-driven. A radius-16 ground decal probes about 96 000 cells once.
+  In the pass, a masked decal adds at most four texel fetches per covered pixel.
 * **Culling**: exact view-frustum test of each decal's bounding sphere, distance fade and the fog end; decals not yet
   started or already played out are skipped before upload.
 * **Caps per profile** (LOW / BALANCED / HIGH / ULTRA): decals per frame 16 / 32 / 48 / 64; overlapping decals
   composed per pixel 3 / 4 / 6 / 8; noise octaves 2 / 3 / 4 / 4. Admission: tier first (CRITICAL > IMPORTANT >
   NORMAL > DECORATIVE, a **HERO** effect lifts NORMAL to IMPORTANT), then the nearest.
 * No existing budget was raised. F7 page 3 shows a "Surface" line (live, aftermath, drawn, cap, overlap, culled, over
-  cap, textured, loading, cancelled, expired, evicted, unloaded); `/calamidade_client decals list` prints it.
+  cap, textured, loading, receivers pending, cancelled, expired, evicted, unloaded) and a "Receivers" line (grids, mask
+  texels, captures with last and max time, waiting, invalidated, acquired, overflow); `/calamidade_client decals list`
+  prints both.
 
 ## 8. Limitations
 
 * **Translucent blocks and fluids**: the pass reconstructs positions from the depth it reads, so a decal behind
   water, glass or stained glass is decorated where that depth is, not on the translucent surface; decals are not
   designed for water surfaces. Not validated in this phase.
-* **Entities**: anything that writes the same depth (mobs, players, block entities) inside the decal box and facing
-  the decal can be tinted. Keep `depth` small for decals that coexist with creatures; there is no per-object mask.
+* **Receivers are whole cells**: an entity standing inside a cell that itself receives (a slab, a snow layer, a dirt
+  path, a carpet: anything lower than a full block) can be tinted where its surface lies inside that cell; a surface
+  within about 2 cm (plus 0.15 % of the distance) of a receiving surface counts as that surface. Vegetation (grass,
+  flowers, crops) does not receive at all, so mobs walking through it stay clean.
+* **Oversized boxes**: a decal whose box needs more than 2^20 cells (a spinning radius-64 ground decal with depth 24
+  needs about 1.6 M) gets no mask and is drawn as an unmasked projection (the pre-fix behaviour), counted in
+  "overflow"; so is a masked decal that finds the mask pool (4 MiB) full. Keep huge marks shallow, or split them.
+* **Acquisition** only happens while the instance lives (an aftermath does not grow) and only adopts original blocks;
+  a chunk reloaded on the client does not notify block changes, so a mask keeps its last state there.
+* `PROJECTED` decals keep the earlier projector behaviour by design (entities and later blocks receive).
 * **Shaderpacks** (Iris/Oculus): not validated; a pack that replaces the vanilla pipeline may skip or change the
   terrain surface pass, and the decals with it. No compatibility is claimed.
 * **Normals** come from depth differences: on block edges and at long distance the filter is approximate (edges are
@@ -165,6 +212,12 @@ stay a minute.
 
 The **Terrain Laboratory** `crater`, `trench` and `shockwave` now carry their scorch, cracks and cooling as decals
 (the terrain heat became short and crack-free so the two do not double); `meteor` and `hero` are unchanged.
+
+Receivers in the labs: every decal is surface-locked except the `projection` wall sigil (`PROJECTED`, a deliberate
+projector that paints whoever stands in front of the wall). The decals laid over terrain that is carved while they
+live (Surface Lab `aftermath`; Terrain Lab `crater`, `trench`, `shockwave` scorch and cracks) use `acquireExposed()`,
+so the crater floor and walls join the mark as the carve or the progressive front opens them; blocks placed into the
+crater afterwards and mobs walking through it stay clean.
 
 ## 10. Validation
 

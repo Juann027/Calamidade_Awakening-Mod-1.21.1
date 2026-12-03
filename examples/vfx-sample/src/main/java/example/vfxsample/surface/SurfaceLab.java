@@ -196,7 +196,9 @@ public final class SurfaceLab {
     /**
      * Projection on every surface: runes on the ground, the sigil on the wall ahead (within 16 blocks), frost on the
      * ceiling above (if there is one), a scorch over uneven terrain (normal filter 0, deep box) and a slash crossing
-     * it; the normal filter keeps the ground decals off walls and the wall decal off the floor.
+     * it; the normal filter keeps the ground decals off walls and the wall decal off the floor. The wall sigil is the
+     * one {@link Decal.Receivers#PROJECTED} decal of the lab: a light-like projection that also paints whoever walks
+     * in front of the wall (every other decal is surface-locked: mobs and blocks placed later only hide it).
      */
     private static void projection() {
         Effects.register(id("projection"), definition(400, 24, GOLD));
@@ -205,7 +207,7 @@ public final class SurfaceLab {
             Decal.ground(at(0, 0, 4), 2.5f).pattern(Decal.Pattern.RUNES).blend(Decal.Blend.ADDITIVE).color(GOLD).alpha(.4f)
                 .glow(GOLD, 2).spin(20).weightPhase("show").build(),
             Decal.wall(at(0, 2, 8), 6, 6).texture(SIGIL).blend(Decal.Blend.ADDITIVE).color(CYAN).alpha(.6f).glow(CYAN, 2)
-                .depth(8).normalFilter(.5f).weightPhase("show").build(),
+                .depth(8).normalFilter(.5f).receivers(Decal.Receivers.PROJECTED).weightPhase("show").build(),
             Decal.ceiling(at(0, 3.5, 2), 3).pattern(Decal.Pattern.FROST).color(0xffd8f4ff).alpha(.85f).glow(ICE, .4f)
                 .depth(3).weightPhase("show").build(),
             Decal.ground(at(0, 0, 16), 7).pattern(Decal.Pattern.SCORCH).blend(Decal.Blend.MULTIPLY).color(SOOT).alpha(.85f)
@@ -255,10 +257,10 @@ public final class SurfaceLab {
             .commitAt("impact").noHeat().build());
         Effects.decals(id("aftermath"),
             Decal.ground(Point.center(), 12).pattern(Decal.Pattern.SCORCH).blend(Decal.Blend.MULTIPLY).color(SOOT).alpha(.85f)
-                .glow(EMBER, 2).cooling(300, 0xff5a0a02).depth(7).normalFilter(0).startAt("impact").fade(2, 300).persist(1200).build(),
+                .glow(EMBER, 2).cooling(300, 0xff5a0a02).depth(7).normalFilter(0).acquireExposed().startAt("impact").fade(2, 300).persist(1200).build(),
             Decal.ground(Point.center(), 11).pattern(Decal.Pattern.CRACKS).blend(Decal.Blend.MULTIPLY).color(CHAR).alpha(.9f)
                 .glow(MAGMA, 3.5f).cooling(400, 0xff4a0800).patternScale(1.2f, .6f).depth(7).normalFilter(0)
-                .startAt("impact").fade(2, 300).persist(1200).build());
+                .acquireExposed().startAt("impact").fade(2, 300).persist(1200).build());
         Effects.lights(id("aftermath"), Light.point(at(0, 1, 0)).color(EMBER).intensity(3).radius(14).weightPhase("flash").build());
     }
 

@@ -157,9 +157,9 @@
   "vfxsample.surface.about.runes": "Ritual circle traced around its center (ANGULAR reveal) with a runic EnergyMaterial, an original sigil texture turning inside it and four animated glyph sheets.",
   "vfxsample.surface.about.frost": "Frost spreading outward over 3 s (RADIAL reveal) on ground and slopes; no block is changed, it melts away 30 s later.",
   "vfxsample.surface.about.cracks": "Dark fissures open from the center with a molten front and cool over 13 s; beside them, energy fissures glowing with a plasma EnergyMaterial.",
-  "vfxsample.surface.about.projection": "Projection on every surface: runes on the ground, the sigil on a wall within 16 blocks ahead, frost on a ceiling above you, scorch and slash over uneven terrain further ahead.",
+  "vfxsample.surface.about.projection": "Projection on every surface: runes on the ground, the sigil on a wall within 16 blocks ahead, frost on a ceiling above you, scorch and slash over uneven terrain further ahead. The wall sigil is a PROJECTED decal (it paints whoever stands in front of the wall); every other decal stays on the surfaces it was placed on.",
   "vfxsample.surface.about.shockwave": "Expanding ground rings on the same track as a light ring and a screen shockwave, over a scorch that stays.",
-  "vfxsample.surface.about.aftermath": "Natural destruction plus residue: a small crater carved without heat or palette (natural walls); the scorch and glowing cracks are decals that stay a minute. Undo the crater with /calamidade terrain undo.",
+  "vfxsample.surface.about.aftermath": "Natural destruction plus residue: a small crater carved without heat or palette (natural walls); the scorch and glowing cracks are decals that stay a minute and spread onto the crater walls the carve exposes (acquireExposed). Undo the crater with /calamidade terrain undo.",
   "vfxsample.surface.about.hero": "HERO attack: ritual circle, helix lance, impact frame, shockwave ring, energy cracks, scorch and three scars that stay a minute after the instance.",
   "vfxsample.surface.about.stress": "Stress: n cells of eight overlapping decals 6 blocks apart; compare /calamidade_client decals list and F7 (Surface line) against the profile caps."
 }

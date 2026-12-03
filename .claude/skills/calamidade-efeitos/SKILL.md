@@ -173,6 +173,11 @@ Start from the skeleton: `python3 scripts/novo_efeito.py <namespace> <name> --pr
   `ceiling(point, r)`, `at(point, w, l).orientation(yaw, pitch)`, `span(from, to, width)`.
 - Projection: `depth(blocks)` (deep for crater walls), `normalFilter(minCos)` (0 for uneven terrain; .5 keeps a wall
   decal off the floor), `softness`, `round`, `roll`, `spin`, `distanceFade`.
+- Receivers: default `SURFACE_LOCKED` (the mark stays on the block surfaces present when it activated; mobs and blocks
+  placed later hide it without receiving it; breaking a receiving block removes that part). Add `.acquireExposed()`
+  when the effect carves terrain under the live decal (crater floors and walls then join as they open). Use
+  `receivers(Decal.Receivers.PROJECTED)` only for a deliberate projector (paints entities; `.receiveEntities(false)`
+  keeps it on blocks). Never fix "mobs get painted" by shrinking `depth`.
 - Look: `pattern(SCORCH|CRACKS|RUNES|FROST|SLASH|RING|CONTAMINATION|SOLID)` or `texture("ns:textures/....png")`
   (white on transparent takes the colors; `frames(n, fps)`, `uvScroll`, `pixelated`), `blend(ALPHA|MULTIPLY|ADDITIVE)`,
   `glow`, `emission(Emission)`, `material(EnergyMaterial)`, `reveal(RADIAL|LINEAR|ANGULAR, frontGlow)` with a `REVEAL`

@@ -91,10 +91,10 @@ public final class TerrainLab {
         Effects.decals(id("crater"),
             Decal.ground(Point.center(), 19).pattern(Decal.Pattern.SCORCH).blend(Decal.Blend.MULTIPLY).color(SOOT).alpha(.85f)
                 .glow(EMBER, 1.5f).cooling(300, 0xff5a0a02).depth(9).normalFilter(0).reveal(Decal.Reveal.RADIAL, 1.5f)
-                .track(Decal.Param.REVEAL, "open").startAt("impact").fade(2, 200).persist(800).build(),
+                .track(Decal.Param.REVEAL, "open").acquireExposed().startAt("impact").fade(2, 200).persist(800).build(),
             Decal.ground(Point.center(), 17).pattern(Decal.Pattern.CRACKS).blend(Decal.Blend.MULTIPLY).color(CHAR).alpha(.9f)
                 .glow(MAGMA, 3.5f).cooling(400, 0xff4a0800).patternScale(1.3f, .6f).depth(9).normalFilter(0)
-                .reveal(Decal.Reveal.RADIAL, 2.5f).track(Decal.Param.REVEAL, "open").startAt("impact").fade(2, 200).persist(800).build());
+                .reveal(Decal.Reveal.RADIAL, 2.5f).track(Decal.Param.REVEAL, "open").acquireExposed().startAt("impact").fade(2, 200).persist(800).build());
     }
 
     // ------------------------------------------------------------------------------------------------ trench
@@ -127,7 +127,8 @@ public final class TerrainLab {
             .weightPhase("beam").emission(Emission.neon(CYAN).heat(.5f).build()).build());
         Effects.decals(id("trench"), Decal.span(at(0, 0, 4), at(0, 0, 100), 9).pattern(Decal.Pattern.SCORCH)
             .blend(Decal.Blend.MULTIPLY).color(SOOT).alpha(.8f).glow(CYAN, 2).cooling(260, 0xff0a2a6a).depth(6).normalFilter(0)
-            .reveal(Decal.Reveal.LINEAR, 2).track(Decal.Param.REVEAL, "scar").startAt("cut").fade(2, 200).persist(600).build());
+            .reveal(Decal.Reveal.LINEAR, 2).track(Decal.Param.REVEAL, "scar").acquireExposed().startAt("cut").fade(2, 200).persist(600)
+            .build());
     }
 
     // ------------------------------------------------------------------------------------------------ shockwave
@@ -157,7 +158,8 @@ public final class TerrainLab {
         Effects.decals(id("shockwave"),
             Decal.ground(Point.center(), reach).pattern(Decal.Pattern.SCORCH).blend(Decal.Blend.MULTIPLY).color(SOOT).alpha(.6f)
                 .glow(GOLD, 1).cooling(200, 0xff5a1a02).patternScale(2, .5f).depth(5).normalFilter(0)
-                .reveal(Decal.Reveal.RADIAL, 2).track(Decal.Param.REVEAL, "front").startAt("impact").fade(2, 200).persist(600).build(),
+                .reveal(Decal.Reveal.RADIAL, 2).track(Decal.Param.REVEAL, "front").acquireExposed().startAt("impact").fade(2, 200)
+                .persist(600).build(),
             Decal.ground(Point.center(), 1).pattern(Decal.Pattern.RING).blend(Decal.Blend.ADDITIVE).color(GOLD).alpha(.4f)
                 .glow(WHITE, 3).depth(5).normalFilter(.05f).track(Decal.Param.SIZE, "radius").weightPhase("wave").build());
     }

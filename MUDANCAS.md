@@ -26,6 +26,15 @@ same engine version on the server and every client; effect definitions must matc
   `meteor` and `hero` unchanged.
 - **VFX Sample 1.16.4**: Surface FX Laboratory, `/vfxsample surface scorch|slash|runes|frost|cracks|projection|
   shockwave|aftermath|hero|stress <n>|stop`, original textures (`scripts/make_surface_textures.py`).
+- **Receiver fix (surface-locked decals)**: decals no longer behave like world-space projectors. New
+  `Decal.Receivers` (`SURFACE_LOCKED`, the default, and `PROJECTED`), `Decal.Builder.receivers`, `receiveEntities` and
+  `acquireExposed`. A surface-locked decal is bound to the block surfaces present when it activates (a bounded
+  receiver mask captured once per decal, updated only by client block changes through a read-only
+  `LevelRenderer.blockChanged` mixin): mobs and blocks placed later occlude it without receiving it, removing such a
+  block reveals it, a destroyed or replaced receiver is invalidated, and with `acquireExposed()` a live decal adopts
+  the original surfaces a destruction front exposes. `PROJECTED` keeps dynamic projection, with entities on or off.
+  Decal rows grow to 18 texels; masks share one RGBA32F texture (at most 4 MiB, freed when no masked decal remains).
+  VFX Sample: crater, trench, shockwave and aftermath decals acquire; the `projection` wall sigil is `PROJECTED`.
 - **Tests**: `testDecals` (`DecalCheck`, also in `checkBudget`); `testSurfaceGame` (Surface FX Laboratory in game).
 - **Roadmap**: Decal & Surface FX done (awaiting manual approval); next Particle Engine, Sky Objects & Cinematics (not
   started); Shooting Star recommendations kept.

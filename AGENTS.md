@@ -11,8 +11,12 @@ pass), never change a block and never create a light (pair an explicit `Light` o
 layers apart: `TerrainEdit.carve` destroys, `TerrainPalette` transforms explicitly, decals are temporary visuals;
 ordinary attacks keep natural materials (carve + decals; short or no terrain heat so they do not double). Pure math in
 `api/DecalMath` with its GLSL mirror `caDecalCoverage` in `shaders/fx/calamidade_decal.glsl`: change one, change the
-other and run `testDecals`. In game: `xvfb-run -a ./gradlew testSurfaceGame`. Reference compositions: the Surface FX
-Laboratory (`/vfxsample surface hero`).
+other and run `testDecals`. Decals are **surface-locked** by default (bound to the block surfaces present when they
+activate: mobs and later blocks occlude them without receiving them; a destroyed receiver is invalidated); use
+`.acquireExposed()` when terrain is carved under a live decal, and `receivers(Decal.Receivers.PROJECTED)` only for a
+deliberate projector. Receiver masks: pure core `api/DecalReceivers`, mirrored by `caDecalReceiver` in the same GLSL
+file; fed by `LevelRendererDecalMixin` (block changes). In game: `xvfb-run -a ./gradlew testSurfaceGame`. Reference
+compositions: the Surface FX Laboratory (`/vfxsample surface hero`).
 
 ## Advanced Terrain (0.16.6 experimental)
 
