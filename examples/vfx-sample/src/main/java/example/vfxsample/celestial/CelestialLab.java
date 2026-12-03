@@ -46,9 +46,11 @@ import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
  * <li>{@code eclipse}: {@code eclipse} (a Sky eclipse disk over a replaced sun) and {@code solid} (an analytic dark body
  * with a backlit atmosphere crossing an analytic star);</li>
  * <li>{@code examples}: {@code sun}, {@code boss} (the compiled examples of the 0.16.1 chapter);</li>
- * <li>{@code models}: reserved for model-backed sky objects (impostors, future mesh bodies); addons and later sample
- * versions register them with {@link #add(Category, String, String, ResourceLocation...)} and they get the same
- * lifecycle, listing and F7 inspection.</li>
+ * <li>{@code models} (1.17.0, engine 0.17.0, {@link example.vfxsample.models.ModelLab}): Blockbench sky models
+ * {@code satellite}, {@code station}, {@code planet}, {@code animated}, {@code creature}, {@code portal},
+ * {@code lighting}, {@code lod}, {@code hero}; plus {@code /vfxsample models stress <n>}. {@code /vfxsample models ...}
+ * is a shortcut of this category. Addons register more with {@link #add(Category, String, String, ResourceLocation...)}
+ * and they get the same lifecycle, listing and F7 inspection.</li>
  * </ul>
  * Compatibility: the flat 1.15.x paths ({@code /vfxsample celestial hide_sun}, {@code ... phases}, {@code ... eclipse},
  * {@code ... orbits fast}, {@code ... example boss}, ...) and the 1.16.6 tree {@code /vfxsample cosmos <demo>} remain
@@ -65,7 +67,7 @@ public final class CelestialLab {
         ANALYTIC("analytic solid bodies (Celestial.Solid): phases from geometry, planets, stars, rings"),
         ECLIPSE("eclipses: a Sky eclipse disk and an analytic occluding body"),
         EXAMPLES("the compiled examples of the celestial chapter"),
-        MODELS("model-backed sky objects (reserved: impostors and future mesh bodies)");
+        MODELS("Blockbench sky models (SkyModel): satellites, stations, planets, creatures, portals, lighting, LOD");
 
         /** One-line description printed by {@code list}. */
         public final String summary;
@@ -83,6 +85,8 @@ public final class CelestialLab {
     private static final Map<String, Demo> ALIASES = new LinkedHashMap<>();
     /** Analytic stress chunks (eight bodies each), started by {@code stress <n>}. */
     private static final List<ResourceLocation> STRESS = new ArrayList<>();
+    /** 1.17.0: model stress chunks (four models each), started by {@code /vfxsample models stress <n>}. */
+    private static final List<ResourceLocation> MODEL_STRESS = new ArrayList<>();
     private static final Map<UUID, List<Effects.Handle>> LIVE = new HashMap<>();
 
     /** Sustained between 40 and 160: the envelope fades in over ~34 ticks and out over ~67 after a release. */
@@ -102,6 +106,9 @@ public final class CelestialLab {
 
     /** Adds the analytic stress chunks (registered effects of eight bodies each). */
     public static void stressChunks(List<ResourceLocation> chunks) { STRESS.clear(); STRESS.addAll(chunks); }
+
+    /** 1.17.0: adds the model stress chunks (registered effects of four models each). */
+    public static void modelStressChunks(List<ResourceLocation> chunks) { MODEL_STRESS.clear(); MODEL_STRESS.addAll(chunks); }
 
     /** Maps a legacy path to an existing entry. */
     public static void alias(String path, Category category, String name) {
@@ -195,6 +202,8 @@ public final class CelestialLab {
         add(Category.EXAMPLES, "boss", "compiled example: a boss night", BossNight.ID);
         // 0.16.9 (VFX Sample 1.16.6): analytic bodies, formerly the separate Cosmos Laboratory.
         example.vfxsample.cosmos.CosmosLab.register();
+        // 1.17.0 (engine 0.17.0): Blockbench sky models.
+        example.vfxsample.models.ModelLab.register();
         // Compatibility aliases: the flat 1.15.x paths and the 1.16.6 /vfxsample cosmos tree keep working.
         for (String legacy : new String[] {"vanilla", "hide_sun", "hide_moon", "hide_both", "replace_sun", "replace_moon", "big",
             "dramatic", "backdrop", "transition"}) alias(legacy, Category.OVERRIDES, legacy);
@@ -245,6 +254,25 @@ public final class CelestialLab {
         root.child("stop").run = ctx -> stopCommand(ctx.getSource(), true);
         var tree = root.build(Commands.literal("cosmos"));
         tree.then(stressCommand());
+        return tree;
+    }
+
+    /**
+     * {@code /vfxsample models ...} (1.17.0): a shortcut of the {@code models} category with its own {@code stress <n>}
+     * (n models, four per effect, at most 48), {@code list} and {@code stop}.
+     */
+    public static LiteralArgumentBuilder<CommandSourceStack> modelsAlias() {
+        Node root = new Node();
+        for (Demo d : CATALOG.getOrDefault(Category.MODELS, Map.of()).values()) root.child(d.name()).run = ctx -> start(ctx.getSource(), d);
+        root.child("list").run = ctx -> list(ctx.getSource(), Category.MODELS);
+        root.child("stop").run = ctx -> stopCommand(ctx.getSource(), true);
+        root.child("reset").run = ctx -> stopCommand(ctx.getSource(), false);
+        var tree = root.build(Commands.literal("models"));
+        tree.then(Commands.literal("stress").then(Commands.argument("n", IntegerArgumentType.integer(1, Math.max(1, MODEL_STRESS.size() * 4)))
+            .executes(ctx -> {
+                int n = IntegerArgumentType.getInteger(ctx, "n"), chunks = Math.min(MODEL_STRESS.size(), (n + 3) / 4);
+                return start(ctx.getSource(), "models stress " + chunks * 4, MODEL_STRESS.subList(0, chunks).toArray(ResourceLocation[]::new));
+            })));
         return tree;
     }
 

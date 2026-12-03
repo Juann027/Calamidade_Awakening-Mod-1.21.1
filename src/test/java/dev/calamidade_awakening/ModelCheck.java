@@ -531,15 +531,15 @@ public final class ModelCheck {
         String lang = read("src/main/resources/assets/calamidade_awakening/lang/en_us.json");
         require(lang.contains("perf.calamidade_awakening.models") && lang.contains("perf.calamidade_awakening.modelcost"), "F7 lines");
         // The VFXSample assets parse, bind and stay within the LOW budget per model.
-        Path root = Path.of("examples/vfx-sample/src/main/resources/assets/vfx_sample");
-        Path models = root.resolve("models/sky");
-        if (!Files.isDirectory(models)) return;
+        Path root = Path.of("examples/vfx-sample/src/main/resources/assets/vfxsample");
+        Path models = root.resolve("geo/sky");
+        require(Files.isDirectory(models), "the VFXSample model assets exist");
         try (var files = Files.list(models)) {
             for (Path p : files.filter(f -> f.toString().endsWith(".geo.json")).sorted().toList()) {
                 var g = ModelGeometry.parse(Files.readString(p), null);
                 var mesh = ModelGeometry.bake(g, new int[g.bones().size()], 1);
                 String name = p.getFileName().toString().replace(".geo.json", "");
-                require(mesh.quads() > 0 && mesh.quads() <= 4096, name + ": quads " + mesh.quads());
+                require(mesh.quads() > 0 && mesh.quads() <= ModelMath.caps("LOW").quads(), name + ": quads " + mesh.quads());
                 require(g.warnings().isEmpty(), name + ": no warnings " + g.warnings());
                 require(Files.exists(root.resolve("textures/sky/models/" + name + ".png")), name + ": texture");
                 Path anim = root.resolve("animations/sky/" + name + ".animation.json");

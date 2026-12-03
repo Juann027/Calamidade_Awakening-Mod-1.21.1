@@ -190,6 +190,8 @@ public final class Sample {
         root.then(example.vfxsample.particle.ParticleLab.command());
         // 1.16.7: /vfxsample cosmos is an alias of the Celestial Laboratory's analytic category.
         root.then(example.vfxsample.celestial.CelestialLab.cosmosAlias());
+        // 1.17.0: /vfxsample models is a shortcut of the Celestial Laboratory's models category (Blockbench sky models).
+        root.then(example.vfxsample.celestial.CelestialLab.modelsAlias());
         // 1.10.0 — Boss API demo boss.
         Cmd.then(root, example.vfxsample.receitas.SentinelaEclipse.comando(), "chefe");
         event.getDispatcher().register(root);
