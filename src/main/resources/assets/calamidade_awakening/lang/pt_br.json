@@ -91,6 +91,7 @@
   "command.calamidade_awakening.terrain.none": "Nenhuma edição de terreno para desfazer",
   "command.calamidade_awakening.terrain.last": "Última: %s",
   "command.calamidade_awakening.terrain.undo": "Desfazendo %s",
+  "command.calamidade_awakening.terrain.stats": "Diagnóstico de terreno:",
   "command.calamidade_awakening.status.terrain": "Terreno: %s em escrita · %s desfazíveis · %s commits · %s blocos escritos · recusadas %s (config %s, dimensão %s, mobGriefing %s, evento %s, volume %s, estrutura %s, erro %s, evento de explosão %s, permissão %s, protegida %s)",
   "perf.calamidade_awakening.terrain": "Terreno: %s zonas quentes · %s dublês · passe %s",
   "calamidade_awakening.configuration.terrain": "Terreno (Terrain API)",

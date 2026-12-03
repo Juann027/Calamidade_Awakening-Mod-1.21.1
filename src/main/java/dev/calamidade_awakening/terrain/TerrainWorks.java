@@ -13,6 +13,7 @@ import dev.calamidade_awakening.api.v1.TerrainEditEvent;
 import dev.calamidade_awakening.config.ServerConfig;
 import dev.calamidade_awakening.net.StageEvent;
 import dev.calamidade_awakening.net.StageNetwork;
+import dev.calamidade_awakening.net.TerrainProgressSync;
 import dev.calamidade_awakening.net.TerrainSync;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -71,6 +72,16 @@ public final class TerrainWorks {
         });
     private static final Map<Long, Instance> INSTANCES = new HashMap<>();
     private static final List<TerrainJob> JOBS = new ArrayList<>();
+    /** (0.16.6) Runs waiting for an overlapping commit to finish, in arrival order. */
+    private static final List<Run> QUEUED = new ArrayList<>();
+    /** (0.16.6) Ticks after which a protection check made before the marker is run again at the commit. */
+    static final int STALE_GUARD_TICKS = 100;
+    /** (0.16.6) Lag change (ticks) that makes the server correct the clients' job clock, and the least gap between corrections. */
+    static final int LAG_STEP = 10, LAG_GAP = 20;
+    private static int overlapWaits, revalidations, cancels;
+    private static long nextJobId = 1;
+    /** (0.16.6) Diagnostics of the last finished commit (see {@link #stats}). */
+    private static List<String> lastStats = List.of();
     private static final Deque<TerrainSnapshot> HISTORY = new ArrayDeque<>();
     private static final Set<String> UNKNOWN = new HashSet<>();
     private static final int[] REFUSED = new int[Reason.values().length];
@@ -101,10 +112,12 @@ public final class TerrainWorks {
         /** (0.11.1) Player source that may not build (adventure, spectator). */
         PERMISSION,
         /** (0.11.1) Every position left out by the protection checks (border, spawn, explosion listeners). */
-        PROTECTED
+        PROTECTED,
+        /** (0.16.6) Cancelled through {@code TerrainJobs.cancel} before its commit started. */
+        CANCELLED
     }
 
-    enum State { WAITING, PLANNING, READY, COMMITTING, DONE, REFUSED }
+    enum State { WAITING, PLANNING, READY, QUEUED, COMMITTING, DONE, REFUSED }
 
     private TerrainWorks() {}
 
@@ -141,6 +154,12 @@ public final class TerrainWorks {
         int guardedRules, guardedListeners;
         /** Server-thread time of the protection checks (when the plan was ready), for the report. */
         long guardNanos;
+        /** (0.16.6) Server tick of the last protection check, the running commit, the last progress packet and lag sent. */
+        long guardTick;
+        TerrainJob.Commit job;
+        TerrainProgressSync progress;
+        long progressTick = Long.MIN_VALUE;
+        int sentLag;
 
         Run(Instance instance, int index, TerrainEdit edit) { this.instance = instance; this.index = index; this.edit = edit; }
 
@@ -188,8 +207,12 @@ public final class TerrainWorks {
     public static void ended(long order) {
         Instance instance = INSTANCES.remove(order);
         if (instance == null) return;
-        for (Run run : instance.runs)
-            if (run != null && run.future != null && run.state.ordinal() < State.COMMITTING.ordinal()) run.future.cancel(false);
+        for (Run run : instance.runs) {
+            if (run == null) continue;
+            if (run.future != null && run.state.ordinal() < State.QUEUED.ordinal()) run.future.cancel(false);
+            // 0.16.6: a progressive front follows its interruption policy (FINISH or HALT).
+            if (run.job != null) run.job.instanceEnded();
+        }
     }
 
     /** Terrain state for a player that just received the instance (late arrivals included). */
@@ -201,8 +224,10 @@ public final class TerrainWorks {
             if (run.state == State.REFUSED) NetApi.send(player, TerrainSync.refused(order, run.index));
             else {
                 if (run.structureSync != null) NetApi.send(player, run.structureSync);
-                if (run.state == State.COMMITTING || run.state == State.DONE)
+                if (run.state == State.COMMITTING || run.state == State.DONE) {
                     NetApi.send(player, TerrainSync.committed(order, run.index, run.commitTick, run.origin, run.yaw, run.pitch));
+                    if (run.progress != null && NetApi.canSend(player, TerrainProgressSync.PACKET)) NetApi.send(player, run.progress);
+                }
             }
         }
     }
@@ -267,19 +292,30 @@ public final class TerrainWorks {
             refuse(run, Reason.EVENT, broadcast);
             return;
         }
-        // 0.11.1: world border, spawn protection, build permission and NeoForge's explosion events (protection mods).
+        if (!guard(run, broadcast)) return;
+        run.state = State.READY;
+    }
+
+    /**
+     * 0.11.1: world border, spawn protection, build permission and NeoForge's explosion events (protection mods), on the
+     * server thread; false (and the run refused) when the whole edit is refused. 0.16.6: also run again at the commit
+     * when the plan was checked long before the marker, or after waiting for an overlapping commit (revalidation).
+     */
+    private static boolean guard(Run run, boolean broadcast) {
+        Instance instance = run.instance;
         long guardStart = System.nanoTime();
-        TerrainGuard.Result guard = TerrainGuard.check(instance.level, plan, run.origin, instance.source, entityOf(instance),
+        TerrainGuard.Result guard = TerrainGuard.check(instance.level, run.plan, run.origin, instance.source, entityOf(instance),
             ServerConfig.terrain());
-        run.guardNanos = System.nanoTime() - guardStart;
+        run.guardNanos += System.nanoTime() - guardStart;
+        run.guardTick = instance.level.getServer().getTickCount();
         if (guard.refusal() != null) {
             refuse(run, guard.refusal(), broadcast);
-            return;
+            return false;
         }
         run.allowed = guard.allowed();
         run.guardedRules = guard.byRules();
         run.guardedListeners = guard.byListeners();
-        run.state = State.READY;
+        return true;
     }
 
     private static Entity entityOf(Instance instance) {
@@ -311,7 +347,43 @@ public final class TerrainWorks {
             planned(run, true);
         } else if (run.state == State.PLANNING) planned(run, true);
         if (run.state != State.READY) return;
+        // 0.16.6: an overlapping commit still writing: wait for it (deterministic arrival order), then revalidate.
+        if (overlapping(run) || queuedBefore(run)) {
+            run.state = State.QUEUED;
+            QUEUED.add(run);
+            overlapWaits++;
+            return;
+        }
+        if (run.instance.level.getServer().getTickCount() - run.guardTick > STALE_GUARD_TICKS) {
+            revalidations++;
+            if (!guard(run, true)) return;
+        }
         start(run);
+    }
+
+    /** True when a running commit in the same level writes within one block of this run's planned box. */
+    private static boolean overlapping(Run run) {
+        TerrainPlan a = run.plan;
+        for (TerrainJob job : JOBS) {
+            if (!(job instanceof TerrainJob.Commit commit) || commit.level != run.instance.level) continue;
+            TerrainPlan b = commit.plan;
+            if (a.minX() - 1 <= b.maxX() && a.maxX() + 1 >= b.minX() && a.minY() - 1 <= b.maxY() && a.maxY() + 1 >= b.minY()
+                && a.minZ() - 1 <= b.maxZ() && a.maxZ() + 1 >= b.minZ()) return true;
+        }
+        return false;
+    }
+
+    /** True when an earlier queued run overlaps this one (keeps the arrival order among waiting runs). */
+    private static boolean queuedBefore(Run run) {
+        TerrainPlan a = run.plan;
+        for (Run other : QUEUED) {
+            if (other == run) return false;
+            if (other.instance.level != run.instance.level) continue;
+            TerrainPlan b = other.plan;
+            if (a.minX() - 1 <= b.maxX() && a.maxX() + 1 >= b.minX() && a.minY() - 1 <= b.maxY() && a.maxY() + 1 >= b.minY()
+                && a.minZ() - 1 <= b.maxZ() && a.maxZ() + 1 >= b.minZ()) return true;
+        }
+        return false;
     }
 
     private static void start(Run run) {
@@ -340,6 +412,10 @@ public final class TerrainWorks {
             run.edit.replacesBlockEntities() && rules.blockEntities(), snapshot);
         run.commitTick = level.getGameTime();
         run.state = State.COMMITTING;
+        run.job = job;
+        // 0.16.6: keep the loaded chunks of an edit that takes more than one tick loaded until it ends.
+        int perTick = run.edit.blocksPerTick() > 0 ? Math.min(run.edit.blocksPerTick(), rules.blocksPerTick()) : rules.blocksPerTick();
+        if (run.plan.progressive() || run.plan.total() > perTick) job.tickets = TerrainTickets.hold(level, nextJobId++, run.plan);
         JOBS.add(job);
         broadcast(run, TerrainSync.committed(instance.event.order(), run.index, run.commitTick, run.origin, run.yaw, run.pitch));
     }
@@ -362,6 +438,9 @@ public final class TerrainWorks {
     /** Called by a finished commit (server thread). */
     static void committed(TerrainJob.Commit job) {
         job.run.state = State.DONE;
+        if (job.progression != null)
+            progress(job.run, job.halted ? TerrainProgressSync.HALTED : TerrainProgressSync.DONE, job.clock, true);
+        lastStats = describe(job);
         commits++;
         blocksWritten += job.writer.written();
         TerrainSnapshot snapshot = job.snapshot.build();
@@ -391,6 +470,18 @@ public final class TerrainWorks {
         for (Instance instance : INSTANCES.values())
             for (Run run : instance.runs)
                 if (run != null && run.state == State.PLANNING && run.future.isDone()) planned(run, true);
+        // 0.16.6: runs waiting for an overlapping commit start once it is gone, after a fresh protection check.
+        for (Iterator<Run> it = QUEUED.iterator(); it.hasNext(); ) {
+            Run run = it.next();
+            if (run.state != State.QUEUED) {
+                it.remove();
+                continue;
+            }
+            if (overlapping(run) || queuedBefore(run)) continue;
+            it.remove();
+            revalidations++;
+            if (guard(run, true)) start(run);
+        }
         if (!JOBS.isEmpty()) {
             int budget = ServerConfig.terrain().blocksPerTick();
             for (Iterator<TerrainJob> it = JOBS.iterator(); it.hasNext() && budget > 0; ) {
@@ -410,7 +501,10 @@ public final class TerrainWorks {
                     }
                     done = true;
                 }
-                budget -= cap;
+                // 0.16.6: a progressive job only uses what its front released; the rest goes to the next jobs.
+                boolean front = job instanceof TerrainJob.Commit c && c.progression != null && c.border == null;
+                budget -= front ? job.used : cap;
+                if (job instanceof TerrainJob.Commit commit && commit.progression != null && !done) lag(commit, server);
                 if (done) it.remove();
             }
         }
@@ -509,7 +603,159 @@ public final class TerrainWorks {
             lines.add(String.format(java.util.Locale.ROOT, "#%d %s · %d %d %d (%s) · %d blocks · %ds ago · %s", s.id, s.effect,
                 s.origin.getX(), s.origin.getY(), s.origin.getZ(), s.dimension.location(), s.blocks, (now - s.createdTick) / 20, s.source));
         }
-        for (TerrainJob job : JOBS) lines.add("running: " + job.label + " · " + job.remaining() + " left");
+        for (TerrainJob job : JOBS) {
+            String extra = "";
+            if (job instanceof TerrainJob.Commit c && c.progression != null)
+                extra = String.format(java.util.Locale.ROOT, " · front %s %d/%d waves, clock %d%s", c.progression.order(),
+                    c.released, c.plan.waves(), c.clock, c.paused ? " (paused)" : c.finishNow ? " (finishing)" : "");
+            lines.add("running: " + job.label + " · " + job.remaining() + " left" + extra);
+        }
+        for (Run run : QUEUED) lines.add("queued (overlap): " + run.label());
+        return lines;
+    }
+
+    // ------------------------------------------------------------------------------------------------ 0.16.6 fronts
+
+    /** Sends a job clock state to the instance's players (and keeps it for late arrivals). */
+    private static void progress(Run run, int state, int clock, boolean broadcast) {
+        ServerLevel level = run.instance.level;
+        run.progress = new TerrainProgressSync(run.instance.event.order(), run.index, state, level.getGameTime(), clock);
+        run.progressTick = level.getServer().getTickCount();
+        if (!broadcast) return;
+        for (ServerPlayer player : StageNetwork.recipients(run.instance.event.order()))
+            if (NetApi.canSend(player, TerrainProgressSync.PACKET)) NetApi.send(player, run.progress);
+    }
+
+    /**
+     * Backpressure: when the job clock falls behind the game clock by {@link #LAG_STEP} ticks more (or less) than the
+     * clients were last told, they get a correction (at most every {@link #LAG_GAP} ticks). Never per tick.
+     */
+    private static void lag(TerrainJob.Commit job, MinecraftServer server) {
+        if (job.paused || job.finishNow) return;
+        Run run = job.run;
+        int lag = (int) (job.level.getGameTime() - run.commitTick) - job.clock;
+        if (Math.abs(lag - run.sentLag) < LAG_STEP || server.getTickCount() - run.progressTick < LAG_GAP) return;
+        run.sentLag = lag;
+        progress(run, TerrainProgressSync.RUNNING, job.clock, true);
+    }
+
+    /** Run of edit {@code index} of an instance, live or still committing after the instance ended; null when unknown. */
+    private static Run find(long order, int index) {
+        Instance instance = INSTANCES.get(order);
+        if (instance != null) return index >= 0 && index < instance.runs.length ? instance.runs[index] : null;
+        for (TerrainJob job : JOBS)
+            if (job instanceof TerrainJob.Commit c && c.run.instance.event.order() == order && c.run.index == index) return c.run;
+        return null;
+    }
+
+    /**
+     * Progress of edit {@code index} of an instance for {@code TerrainJobs.progress}: state ordinal of
+     * {@code TerrainJobs.State}, planned, visited, written, waves released, waves, job clock, lag; null when unknown.
+     */
+    public static long[] progress(long order, int index) {
+        Run run = find(order, index);
+        if (run == null) return null;
+        TerrainJob.Commit job = run.job;
+        int state = switch (run.state) {
+            case WAITING -> 1;
+            case PLANNING -> 2;
+            case READY -> 3;
+            case QUEUED -> 4;
+            case COMMITTING -> job == null ? 5 : job.paused ? 6 : job.border != null ? 7 : 5;
+            case DONE -> job != null && job.halted ? 9 : 8;
+            case REFUSED -> 10;
+        };
+        long planned = run.plan == null ? 0 : run.plan.total();
+        if (job == null) return new long[] {state, planned, 0, 0, 0, run.plan == null ? 0 : Math.max(1, run.plan.waves()), 0, 0};
+        int waves = Math.max(1, job.plan.waves());
+        int released = job.progression == null ? (job.section >= job.plan.sections().size() ? 1 : 0)
+            : job.finishNow ? waves : job.released;
+        int lag = job.progression == null ? 0 : (int) Math.max(0, job.level.getGameTime() - run.commitTick - job.clock);
+        return new long[] {state, planned, job.visited, job.writer.written(), released, waves, job.clock, lag};
+    }
+
+    /** Pauses a running progressive front (true when it was running). */
+    public static boolean pause(long order, int index) {
+        Run run = find(order, index);
+        if (run == null || run.job == null || run.job.progression == null || run.job.paused || run.job.border != null
+            || run.job.finishNow) return false;
+        run.job.paused = true;
+        progress(run, TerrainProgressSync.PAUSED, run.job.clock, true);
+        return true;
+    }
+
+    /** Resumes a paused front (true when it was paused). */
+    public static boolean resume(long order, int index) {
+        Run run = find(order, index);
+        if (run == null || run.job == null || !run.job.paused) return false;
+        run.job.paused = false;
+        run.job.caughtUp = false;   // the clock resumes where it stopped
+        progress(run, TerrainProgressSync.RUNNING, run.job.clock, true);
+        return true;
+    }
+
+    /**
+     * Cancels an edit: before its commit the plan is dropped (refused as {@link Reason#CANCELLED}); while committing it
+     * stops where it is, keeps and finalizes what was written and records it for undo. True when something changed.
+     */
+    public static boolean cancel(long order, int index) {
+        Run run = find(order, index);
+        if (run == null) return false;
+        if (run.state.ordinal() < State.COMMITTING.ordinal()) {
+            if (run.future != null) run.future.cancel(false);
+            QUEUED.remove(run);
+            cancels++;
+            refuse(run, Reason.CANCELLED, true);
+            return true;
+        }
+        if (run.state != State.COMMITTING || run.job == null || run.job.border != null) return false;
+        run.job.paused = false;
+        run.job.halt = true;
+        cancels++;
+        return true;
+    }
+
+    /** Diagnostics lines of a finished commit. */
+    private static List<String> describe(TerrainJob.Commit job) {
+        TerrainPlan plan = job.plan;
+        var st = plan.stats();
+        Run run = job.run;
+        long entries = plan.total();
+        // Rough memory of the prepared data: plan entries (5 B), snapshot (10 B per change), written-position set (~16 B).
+        double mib = (entries * 5.0 + job.writer.written() * 26.0) / (1024 * 1024);
+        List<String> lines = new ArrayList<>();
+        lines.add(String.format(java.util.Locale.ROOT, "%s%s: %d planned (%d carve), %d written, %d visited",
+            job.label, job.progression != null ? " · front " + job.progression.order() + (job.halted ? " halted" : "") : "",
+            entries, plan.count(TerrainPlan.CARVE), job.writer.written(), job.visited));
+        lines.add(String.format(java.util.Locale.ROOT, "plan: %.2f ms on a worker · %d cells scanned · sections %d (%d full, %d empty, %d partial)%s",
+            st.nanos() / 1e6, st.scanned(), st.sections(), st.full(), st.empty(), st.partial(),
+            plan.progressive() ? " · " + plan.waves() + " waves in " + plan.sections().size() + " slices" : ""));
+        lines.add(String.format(java.util.Locale.ROOT, "server thread: guard %.2f ms · commit %.2f ms over %d ticks (worst tick %.2f ms) · server MSPT %.2f",
+            run.guardNanos / 1e6, job.nanos / 1e6, job.ticks, job.maxNanos / 1e6,
+            job.level.getServer().getAverageTickTimeNanos() / 1e6));
+        lines.add(String.format(java.util.Locale.ROOT, "world: %d light checks queued · %d section packets (%d entries, ~%d KiB) · %d border updates · %d chunks kept loaded · ~%.1f MiB prepared+undo",
+            job.writer.lightChecks(), job.writer.sectionsSent(), job.writer.packetEntries(),
+            (job.writer.sectionsSent() * 12L + job.writer.packetEntries() * 4L) / 1024, job.borderUpdates,
+            job.tickets == null ? 0 : job.ticketCount, mib));
+        lines.add(String.format(java.util.Locale.ROOT, "skipped: %d protected · %d guarded · %d unloaded sections%s",
+            job.protectedSkipped, job.guardedSkipped, job.unloadedSkipped,
+            job.progression != null ? String.format(java.util.Locale.ROOT, " · job clock %d of %d game ticks", job.clock,
+                job.level.getGameTime() - run.commitTick) : ""));
+        return lines;
+    }
+
+    /** /calamidade terrain stats: queues, tickets, counters and the diagnostics of the last commit. */
+    public static List<String> stats() {
+        List<String> lines = new ArrayList<>();
+        int planning = 0;
+        for (Instance instance : INSTANCES.values())
+            for (Run run : instance.runs) if (run != null && run.state == State.PLANNING) planning++;
+        int fronts = 0;
+        for (TerrainJob job : JOBS) if (job instanceof TerrainJob.Commit c && c.progression != null) fronts++;
+        lines.add(String.format(java.util.Locale.ROOT,
+            "queues: %d planning · %d writing (%d fronts) · %d waiting for an overlap · %d chunks kept loaded · %d overlap waits · %d revalidations · %d cancels",
+            planning, JOBS.size(), fronts, QUEUED.size(), TerrainTickets.held(), overlapWaits, revalidations, cancels));
+        lines.addAll(lastStats);
         return lines;
     }
 
@@ -534,6 +780,10 @@ public final class TerrainWorks {
             for (Run run : instance.runs) if (run != null && run.future != null) run.future.cancel(false);
         INSTANCES.clear();
         JOBS.clear();
+        QUEUED.clear();
+        TerrainTickets.reset();
+        overlapWaits = revalidations = cancels = 0;
+        lastStats = List.of();
         HISTORY.clear();
         UNKNOWN.clear();
         java.util.Arrays.fill(REFUSED, 0);

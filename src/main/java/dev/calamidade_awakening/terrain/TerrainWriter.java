@@ -46,6 +46,9 @@ final class TerrainWriter {
     private final LongOpenHashSet positions = new LongOpenHashSet();
     private Touched current;
     private int written, sectionsSent;
+    /** (0.16.6) Light checks queued and section packet entries sent (diagnostics). */
+    private int lightChecks;
+    private long packetEntries;
 
     /** A section changed in this batch. */
     private static final class Touched {
@@ -144,6 +147,7 @@ final class TerrainWriter {
             ChunkSkyLightSources sources = t.chunk.getSkyLightSources();
             if (sources != null) sources.update(t.chunk, lx, y, lz);
             light.checkBlock(fixed);
+            lightChecks++;
         }
         level.onBlockStateChange(fixed, old, target);
         if (target.hasBlockEntity()) {
@@ -190,6 +194,7 @@ final class TerrainWriter {
                 }
             }
             sectionsSent++;
+            packetEntries += t.changed.size();
         }
         touched.clear();
         current = null;
@@ -200,6 +205,12 @@ final class TerrainWriter {
 
     /** Blocks written since this writer was made. */
     int written() { return written; }
+
+    /** (0.16.6) Light checks queued by this writer (block changes with different light properties). */
+    int lightChecks() { return lightChecks; }
+
+    /** (0.16.6) Changed positions carried by the section packets of this writer. */
+    long packetEntries() { return packetEntries; }
 
     /** Section packets sent (sections changed in a batch, counted once per batch). */
     int sectionsSent() { return sectionsSent; }

@@ -34,6 +34,9 @@ abstract class TerrainJob {
     final long startedTick;
     int ticks;
     long nanos;
+    /** (0.16.6) Longest single step, nanoseconds, and the budget units used by the last step. */
+    long maxNanos;
+    int used;
 
     TerrainJob(ServerLevel level, String label) {
         this.level = level;
@@ -56,6 +59,7 @@ abstract class TerrainJob {
         try {
             if (border == null) {
                 boolean written;
+                used = 0;
                 try {
                     written = work(budget);
                 } finally {
@@ -67,6 +71,7 @@ abstract class TerrainJob {
                     border = new TerrainBorder(level, writer.writtenPositions());
                 }
             } else {
+                used = budget;
                 done = border.step(budget);
                 borderUpdates = border.updated;
                 borderShapes = border.shapes;
@@ -74,7 +79,9 @@ abstract class TerrainJob {
             }
         } finally {
             ticks++;
-            nanos += System.nanoTime() - t0;
+            long spent = System.nanoTime() - t0;
+            nanos += spent;
+            maxNanos = Math.max(maxNanos, spent);
         }
         if (done) finish();
         return done;
@@ -110,6 +117,18 @@ abstract class TerrainJob {
         /** First global plan entry of each section (for {@code run.allowed}, which is in plan order). */
         final int[] offsets;
         int section, entry, protectedSkipped, unloadedSkipped, guardedSkipped;
+        /** (0.16.6) Progressive front: null for a classic commit. */
+        final dev.calamidade_awakening.api.v1.TerrainProgression progression;
+        final dev.calamidade_awakening.api.v1.Timeline timeline;
+        final int markerTick;
+        /** Job clock (ticks the front has advanced), waves released, entries visited. */
+        int clock, released, visited;
+        /** The previous step wrote everything released (the clock may advance); the first step has run. */
+        boolean caughtUp = true, started;
+        /** Paused by the API; finish the rest at full budget (instance ended, FINISH); stop where it is (HALT, cancel). */
+        boolean paused, finishNow, halt, halted;
+        /** Chunks kept loaded while the job runs (released at the end). */
+        TerrainTickets tickets;
 
         Commit(ServerLevel level, TerrainWorks.Run run, TerrainPlan plan, BlockState[][] bands, BlockState fill,
                BlockState[] structure, java.util.Map<Long, CompoundTag> structureData, boolean blockEntities,
@@ -117,14 +136,39 @@ abstract class TerrainJob {
             super(level, run.label());
             this.run = run; this.plan = plan; this.bands = bands; this.fill = fill; this.structure = structure;
             this.structureData = structureData; this.blockEntities = blockEntities; this.snapshot = snapshot;
+            progression = plan.progressive() ? run.edit.progression() : null;
+            timeline = run.instance.kind.timeline();
+            markerTick = timeline == null ? 0 : timeline.tick(run.edit.marker());
             offsets = new int[plan.sections().size()];
             for (int i = 1; i < offsets.length; i++) offsets[i] = offsets[i - 1] + plan.sections().get(i - 1).size();
         }
 
+        /** Slices that may be written now: all for a classic commit, the released waves for a progressive one. */
+        int limit() {
+            if (progression == null || finishNow) return plan.sections().size();
+            return plan.waveStart(released);
+        }
+
+        /** True when the front is complete or being finished at full budget. */
+        boolean frontComplete() { return progression == null || finishNow || released >= plan.waves(); }
+
         @Override boolean work(int budget) {
+            if (halt) {
+                halted = true;
+                return true;   // keep what was written: shell update and snapshot of the committed part only
+            }
+            if (progression != null && !finishNow) {
+                if (paused) return false;
+                if (started && caughtUp) clock++;
+                started = true;
+                released = dev.calamidade_awakening.api.TerrainSchedule.released(
+                    progression.progressAt(timeline, markerTick, clock), plan.waves());
+            }
             var sections = plan.sections();
+            int limit = limit();
+            var worldBorder = progression != null ? level.getWorldBorder() : null;
             int done = 0;
-            while (section < sections.size() && done < budget) {
+            while (section < limit && done < budget) {
                 TerrainPlan.Section s = sections.get(section);
                 if (entry == 0 && !writer.enter(s.x(), s.y(), s.z())) {
                     unloadedSkipped++;
@@ -144,6 +188,11 @@ abstract class TerrainJob {
                         continue;
                     }
                     BlockPos pos = writer.pos(index);
+                    // 0.16.6: a progressive job can run for minutes; the world border is checked again at the write.
+                    if (worldBorder != null && !worldBorder.isWithinBounds(pos)) {
+                        guardedSkipped++;
+                        continue;
+                    }
                     if (isProtected(old, pos)) {
                         if (!old.isAir()) protectedSkipped++;
                         continue;
@@ -159,7 +208,17 @@ abstract class TerrainJob {
                 }
                 if (entry >= s.size()) { section++; entry = 0; }
             }
+            used = done;
+            visited += done;
+            caughtUp = section >= limit;
             return section >= sections.size();
+        }
+
+        /** The instance ended before the front finished: HALT stops here, FINISH writes the rest at full budget. */
+        void instanceEnded() {
+            if (progression == null || border != null) return;
+            if (progression.interrupt() == dev.calamidade_awakening.api.v1.TerrainProgression.Interrupt.HALT) halt = true;
+            else finishNow = true;
         }
 
         boolean isProtected(BlockState old, BlockPos pos) {
@@ -218,11 +277,24 @@ abstract class TerrainJob {
             }
         }
 
-        @Override void finish() { TerrainWorks.committed(this); }
+        @Override void finish() {
+            releaseTickets();
+            TerrainWorks.committed(this);
+        }
 
         @Override void abort() {
             writer.flush();
+            releaseTickets();
             TerrainWorks.committed(this);
+        }
+
+        /** Chunks that were kept loaded (for the report, after the release). */
+        int ticketCount;
+
+        void releaseTickets() {
+            if (tickets == null) return;
+            ticketCount = Math.max(ticketCount, tickets.size());
+            tickets.release();
         }
 
         @Override int remaining() {
@@ -267,6 +339,7 @@ abstract class TerrainJob {
                 }
                 if (entry >= s.index().length) { section++; entry = 0; }
             }
+            used = done;
             return section >= snapshot.sections.size();
         }
 

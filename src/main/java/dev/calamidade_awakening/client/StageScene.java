@@ -194,6 +194,13 @@ public final class StageScene {
     /** Aim rays already cast this frame, by entity id and reach (several beams may share one). */
     private final Map<Long, Vec3> aims = new HashMap<>();
 
+    /** (0.16.6) Resolves {@code Point.terrainFront} from the client terrain state; set by the client hooks. */
+    interface FrontResolver {
+        Vec3 resolve(StageEvent event, Vec3 center, Basis basis, int edit, double up, float partial);
+    }
+
+    static FrontResolver fronts;
+
     /** Forgets the aim rays of the previous frame. */
     void newFrame() { aims.clear(); }
 
@@ -206,6 +213,8 @@ public final class StageScene {
         var source = point.source();
         if (source == dev.calamidade_awakening.api.v1.Point.Source.CENTER) return center.add(turn(basis, point.x(), point.y(), point.z()));
         if (source == dev.calamidade_awakening.api.v1.Point.Source.WORLD) return new Vec3(point.x(), point.y(), point.z());
+        if (source == dev.calamidade_awakening.api.v1.Point.Source.TERRAIN_FRONT)
+            return fronts == null ? null : fronts.resolve(event, center, basis, point.terrainEdit(), point.y(), partial);
         net.minecraft.world.entity.Entity entity = source.caster() ? caster(event) : anchor(event);
         if (entity == null) return null;
         // 0.13.0: rig anchors (visual pose: capture, carried capture, provider, static, eyes).

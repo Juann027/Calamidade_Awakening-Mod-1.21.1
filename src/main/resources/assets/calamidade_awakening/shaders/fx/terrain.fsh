@@ -6,7 +6,7 @@
 // A área quente vem da MESMA forma analítica e da mesma seed do plano do servidor (TerrainShape.distance e
 // TerrainNoise, aritmética inteira de 32 bits): o cliente não recebe a lista de blocos.
 //
-// Dados numa textura RGBA32F (CaTerrainData, 23 texels por linha). Zonas nas linhas 0..zonas-1:
+// Dados numa textura RGBA32F (CaTerrainData, 27 texels por linha). Zonas nas linhas 0..zonas-1:
 //   0: origem (relativa à câmera, blocos), calor 0..1
 //   1: eixo esquerdo do referencial (mundo), alcance da forma (blocos)
 //   2: eixo de cima, espessura da casca (blocos, >= 1)
@@ -16,6 +16,11 @@
 //   6: força das fissuras, segundos desde o commit, 0, 0
 //   7 + 2k: primitiva k: (tipo + 4 se subtrai, a, b, c); 8 + 2k: (x, y, z, d)  — tipos: 0 esfera, 1 cratera,
 //           2 trincheira, 3 cilindro (os mesmos parâmetros de TerrainShape.Primitive)
+//   (0.16.6) Progressive front (TerrainProgression), mode 0 for a classic edit:
+//   23: mode (0 none, 1 radial, 2 inward, 3 axis), key min, key span (blocks), progress 0..1
+//   24: axis (local frame: left, up, forward), band width (blocks)
+//   25: front color (linear), front glow (0 when halted or done)
+//   26: front duration (s), cooling (s, 0 = use the zone heat), age of the tip of the front (s), 0
 // Dublês nas linhas seguintes:
 //   0: centro (relativo à câmera), raio (blocos)
 //   1: direção da queda (unitária), opacidade
@@ -144,7 +149,11 @@ void main() {
                 }
             }
         }
+        vec4 t23 = terrainTexel(23, i);
+        bool front = t23.x > 0.5;
         if (sky) {
+            // 0.16.6: a progressive edit opens gradually, the hole is never the whole shape at once.
+            if (front) continue;
             // Logo depois do commit, o cliente ainda remonta as seções e o buraco mostra o céu por alguns quadros:
             // onde o raio atravessa a forma escavada e só acha céu, pinta o fundo quente da cratera.
             if (t6.y < 1.5) {
@@ -171,6 +180,29 @@ void main() {
         float d = caTerrainShape(i, local, count, t3.w, max(t4.x, 0.5), seed);
         float w = d < 0.0 ? 1.0 : 1.0 - smoothstep(0.0, thickness + 0.3, d);
         if (w <= 0.0) continue;
+        vec3 frontGlow = vec3(0.0);
+        if (front) {
+            // 0.16.6: the same key the server ordered its waves by; ahead of the front the ground still stands and only
+            // the leading band glows; behind it every part cools from the moment the front passed it.
+            vec4 t24 = terrainTexel(24, i);
+            vec4 t25 = terrainTexel(25, i);
+            vec4 t26 = terrainTexel(26, i);
+            int mode = int(t23.x + 0.5);
+            float key = mode == 1 ? length(local) : mode == 2 ? -length(local) : dot(local, t24.xyz);
+            float span = max(t23.z, 1e-3);
+            float ahead = (key - t23.y) - span * t23.w;
+            float band = max(t24.w, 0.5);
+            if (ahead > 0.0) {
+                emission += t25.rgb * exp(-ahead / band) * t25.w * w * 1.4;
+                continue;
+            }
+            frontGlow = t25.rgb * exp(ahead / band) * t25.w * 1.8;
+            if (t26.y > 0.0) {
+                float age = t26.z + (-ahead / span) * t26.x;
+                heat = pow(clamp(1.0 - age / t26.y, 0.0, 1.0), 1.6);
+            }
+        }
+        emission += frontGlow * w;
         // Brasa irregular, fissuras luminosas e um pulso lento (parado com "ocultar clarões").
         float mottle = fbm3(local * 0.85 + vec3(float(seed & 1023u)));
         float crack = 1.0 - smoothstep(0.0, 0.06 + 0.04 * (1.0 - heat), abs(vnoise3(local * 0.45 + vec3(5.3, 1.7, 9.1)) - 0.5));

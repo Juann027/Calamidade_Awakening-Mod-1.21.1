@@ -34,6 +34,9 @@ public final class ServerConfig {
     private static final ModConfigSpec.IntValue TERRAIN_MAX_STRUCTURE;
     private static final ModConfigSpec.BooleanValue TERRAIN_EXPLOSION_EVENT;
     private static final ModConfigSpec.BooleanValue TERRAIN_SPAWN_PROTECTION;
+    private static final ModConfigSpec.IntValue TERRAIN_CHUNK_TICKETS;
+    /** (0.16.6) Default of {@link #terrainChunkTickets()}. */
+    public static final int TERRAIN_CHUNK_TICKETS_DEFAULT = 256;
     /** Most global events at once (0.12.0). */
     private static final ModConfigSpec.IntValue WORLD_EVENTS_MAX;
 
@@ -134,6 +137,9 @@ public final class ServerConfig {
         TERRAIN_SPAWN_PROTECTION = builder.comment("Edits leave the server's spawn protection area (spawn-protection in server.properties) intact; an operator is exempt only when the edit is theirs.")
             .translation("calamidade_awakening.configuration.terrainSpawnProtection")
             .define("terrainSpawnProtection", TERRAIN_DEFAULT.spawnProtection());
+        TERRAIN_CHUNK_TICKETS = builder.comment("(0.16.6) Most chunks kept loaded at once, for the whole server, by terrain edits that take more than one tick (progressive fronts, large craters): only chunks already loaded when the commit starts are kept (never loads or generates new ones), released when the edit ends or is cancelled. 0 keeps none: a section whose chunk unloads mid-edit is skipped, as before 0.16.6.")
+            .translation("calamidade_awakening.configuration.terrainChunkTickets")
+            .defineInRange("terrainChunkTickets", TERRAIN_CHUNK_TICKETS_DEFAULT, 0, 4096);
         builder.pop();
         builder.comment("Global events (0.12.0): effects seen by a whole dimension or by the whole server, such as an eclipse.")
             .translation("calamidade_awakening.configuration.worldEvents").push("worldEvents");
@@ -183,6 +189,15 @@ public final class ServerConfig {
                 TERRAIN_EXPLOSION_EVENT.get(), TERRAIN_SPAWN_PROTECTION.get());
         } catch (IllegalStateException notLoaded) {
             return TERRAIN_DEFAULT;
+        }
+    }
+
+    /** (0.16.6) Global cap of chunks kept loaded by running terrain edits (0 = none); the default until the config loads. */
+    public static int terrainChunkTickets() {
+        try {
+            return TERRAIN_CHUNK_TICKETS.get();
+        } catch (IllegalStateException notLoaded) {
+            return TERRAIN_CHUNK_TICKETS_DEFAULT;
         }
     }
 }

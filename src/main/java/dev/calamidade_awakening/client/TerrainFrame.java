@@ -27,14 +27,14 @@ import java.util.Map;
  */
 final class TerrainFrame {
     static final String PROGRAM = "calamidade_awakening:terrain";
-    static final int TEXELS = 23, ROWS = 16;
+    static final int TEXELS = 27, ROWS = 16;
     /** Most hot zones and stand-ins drawn per frame, by quality (LOW, BALANCED, HIGH). */
     static final int[] ZONES = {2, 4, 8}, STAND_INS = {4, 8, 8};
     private static final Light DISC = Light.disc(Point.center(), 1).build();
     private static final Light POINT = Light.point(Point.center()).build();
 
     /** A hot zone: origin relative to the camera, frame, heat and the edit. */
-    record Zone(TerrainEdit edit, Vec3 origin, Basis basis, float heat, int seed, float seconds) {}
+    record Zone(TerrainEdit edit, Vec3 origin, Basis basis, float heat, int seed, float seconds, TerrainClient.Front front) {}
 
     /** A stand-in: center relative to the camera, fall direction, opacity, and whether the shader draws the ball. */
     record StandIn(TerrainEdit edit, Vec3 center, Vec3 direction, float opacity, float radius, boolean ball, float trail) {}
@@ -78,11 +78,14 @@ final class TerrainFrame {
                 TerrainEdit edit = edits.get(i);
                 TerrainClient.Commit commit = state.commit(sample.event(), sample.kind(), edit, i, now, center, sample.basis());
                 if (commit != null) {
-                    float heat = edit.heatAt(timeline, sample.localAge(), commit.since());
+                    // 0.16.6: a progressive edit is hot behind its front; the zone keeps the heat of its youngest part.
+                    TerrainClient.Front front = state.front(sample.event(), sample.kind(), edit, i, now, commit);
+                    float heat = front == null ? edit.heatAt(timeline, sample.localAge(), commit.since())
+                        : commit.since() < 0 ? 0 : edit.heatAt(timeline, sample.localAge(), front.tipAge());
                     if (heat > 2e-3f && zoneList.size() < ZONES[q]) {
                         Vec3 origin = commit.origin().subtract(camera);
                         zoneList.add(new Zone(edit, origin, commit.basis(), heat, TerrainNoise.seed32(sample.event().seed()),
-                            (float) (commit.since() / 20.0)));
+                            (float) (commit.since() / 20.0), front));
                         used = true;
                         float reach = (float) edit.shape().extent() + edit.thickness();
                         int color = ember(edit.glow(), heat);
@@ -90,6 +93,8 @@ final class TerrainFrame {
                         sampleLights.add(new LightFrame.Resolved(DISC, at, at,
                             new Light.State(1, 0, 0, 0, color, 1.8f * heat, Math.min(Light.MAX_RADIUS, reach), 1.5f, reach * .5f,
                                 Math.max(4, reach * .8f)), 1));
+                        if (front != null && front.progress() < 1 && !front.halted() && edit.progression().frontGlow() > 0)
+                            sampleLights.add(frontLight(edit, commit, origin, front));
                     }
                 }
                 TerrainClient.Entry entry = state.get(sample.event().order(), i);
@@ -122,6 +127,26 @@ final class TerrainFrame {
         }
         zones = zoneList;
         standIns = standInList;
+    }
+
+    /**
+     * Light of an advancing front (0.16.6): a disc as wide as the front radius for a radial order, a point light riding
+     * the front for an axis order, in the front color.
+     */
+    private static LightFrame.Resolved frontLight(TerrainEdit edit, TerrainClient.Commit commit, Vec3 origin, TerrainClient.Front front) {
+        var p = edit.progression();
+        double[] range = dev.calamidade_awakening.api.TerrainSchedule.range(edit);
+        double k = range[0] + (range[1] - range[0]) * front.progress();
+        float strength = 2.2f * p.frontGlow() * (front.paused() ? .6f : 1);
+        if (p.radialOrder()) {
+            float radius = (float) Math.min(Light.MAX_RADIUS, Math.abs(k) + p.band() * 2);
+            Vec3 at = origin.add(StageScene.turn(commit.basis(), 0, .5, 0));
+            return new LightFrame.Resolved(DISC, at, at, new Light.State(1, 0, 0, 0, p.frontColor(), strength, radius, 1.5f,
+                (float) Math.abs(k) * .5f, Math.max(4, radius * .8f)), 1);
+        }
+        Vec3 at = origin.add(StageScene.turn(commit.basis(), p.axisX() * k, p.axisY() * k + 1, p.axisZ() * k));
+        return new LightFrame.Resolved(POINT, at, at, new Light.State(1, 0, 0, 0, p.frontColor(), strength,
+            Math.min(Light.MAX_RADIUS, 6 + p.band() * 3), 1.6f, 0, 0), 1);
     }
 
     /** Engine lights of the zones and stand-ins of an instance this frame (added to the lights pass), or null. */
@@ -159,6 +184,27 @@ final class TerrainFrame {
             for (TerrainShape.Primitive p : shape.primitives()) {
                 k = put(k, p.kind().ordinal() + (p.subtract() ? 4 : 0), p.a(), p.b(), p.c());
                 k = put(k, p.x(), p.y(), p.z(), p.d());
+            }
+            // 0.16.6: progressive front (texels 23..26), mode 0 for a classic edit.
+            k = row + 23 * 4;
+            TerrainClient.Front front = z.front();
+            if (front == null) {
+                k = put(k, 0, 0, 0, 0);
+            } else {
+                var p = edit.progression();
+                double[] range = dev.calamidade_awakening.api.TerrainSchedule.range(edit);
+                int mode = switch (p.order()) {
+                    case RADIAL -> 1;
+                    case INWARD -> 2;
+                    default -> 3;
+                };
+                k = put(k, mode, (float) range[0], (float) Math.max(1e-3, range[1] - range[0]), front.progress());
+                k = put(k, p.axisX(), p.axisY(), p.axisZ(), p.band());
+                int c = p.frontColor();
+                float glow = front.halted() || front.progress() >= 1 ? 0 : p.frontGlow();
+                k = put(k, BeamFrame.red(c), BeamFrame.green(c), BeamFrame.blue(c), glow);
+                boolean track = edit.heatTrack() != null || !edit.heat();
+                k = put(k, p.duration() / 20f, track ? 0 : edit.cooling() / 20f, (float) (front.tipAge() / 20.0), 0);
             }
         }
         for (int j = 0; j < standCount; j++) {

@@ -26,6 +26,7 @@ public final class TerrainCommand {
         event.getDispatcher().register(Commands.literal("calamidade").requires(source -> source.hasPermission(2))
             .then(Commands.literal("terrain")
                 .then(Commands.literal("list").executes(TerrainCommand::list))
+                .then(Commands.literal("stats").executes(TerrainCommand::stats))
                 .then(Commands.literal("undo").executes(ctx -> undo(ctx, -1))
                     .then(Commands.literal("last").executes(ctx -> undo(ctx, -1)))
                     // Legacy Portuguese aliases (hidden from the docs): same implementation.
@@ -33,6 +34,13 @@ public final class TerrainCommand {
                     .then(Commands.literal("ultimo").executes(ctx -> undo(ctx, -1)))
                     .then(Commands.argument("id", IntegerArgumentType.integer(1))
                         .executes(ctx -> undo(ctx, IntegerArgumentType.getInteger(ctx, "id")))))));
+    }
+
+    /** Queues, chunk tickets and the measured costs of the last commit (0.16.6). */
+    private static int stats(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> ctx) {
+        ctx.getSource().sendSuccess(() -> Component.translatableWithFallback(PREFIX + "stats", "Terrain diagnostics:"), false);
+        for (String line : TerrainWorks.stats()) ctx.getSource().sendSuccess(() -> Component.literal(line), false);
+        return 1;
     }
 
     private static int list(CommandContext<CommandSourceStack> ctx) {

@@ -49,6 +49,16 @@ public final class ClientHooks {
     private static final TerrainClient TERRAIN = new TerrainClient();
     private static final TerrainFrame TERRAIN_FRAME = new TerrainFrame(SCENE, TERRAIN);
     private static final TerrainMeshes TERRAIN_MESHES = new TerrainMeshes(TERRAIN);
+
+    static {
+        // 0.16.6: Point.terrainFront follows the client's view of the authoritative job clock.
+        StageScene.fronts = (event, center, basis, edit, up, partial) -> {
+            var level = Minecraft.getInstance().level;
+            if (level == null) return null;
+            return TERRAIN.frontPoint(event, dev.calamidade_awakening.api.VisualKind.byId(event.visual()), edit,
+                level.getGameTime() + partial, center, basis, up);
+        };
+    }
     /** Sky layers of the frame (0.12.0). */
     private static final SkyFrame SKY = new SkyFrame(SCENE, WORLD, PROFILES);
     /** Custom sky backgrounds of the frame (0.14.0). */
@@ -141,6 +151,8 @@ public final class ClientHooks {
                     }
                 }));
             NetClientApi.receive(dev.calamidade_awakening.net.TerrainSync.PACKET, (packet, context) ->
+                Minecraft.getInstance().execute(() -> TERRAIN.receive(packet)));
+            NetClientApi.receive(dev.calamidade_awakening.net.TerrainProgressSync.PACKET, (packet, context) ->
                 Minecraft.getInstance().execute(() -> TERRAIN.receive(packet)));
             NetClientApi.receive(dev.calamidade_awakening.net.ReleaseEffect.PACKET, (packet, context) ->
                 Minecraft.getInstance().execute(() -> {

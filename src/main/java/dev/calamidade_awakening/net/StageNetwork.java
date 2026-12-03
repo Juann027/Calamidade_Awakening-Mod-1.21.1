@@ -466,6 +466,8 @@ public final class StageNetwork {
         NetApi.toClient(EndEffect.PACKET);
         NetApi.toClient(ReleaseEffect.PACKET);
         NetApi.toClient(TerrainSync.PACKET);
+        // 0.16.6: job clock of progressive terrain edits (state changes only).
+        NetApi.toClient(TerrainProgressSync.PACKET);
         // 0.12.0: global events.
         NetApi.toClient(WorldEventSync.PACKET);
         NetApi.toClient(WorldEventEnd.PACKET);

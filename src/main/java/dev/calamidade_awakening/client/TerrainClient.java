@@ -5,6 +5,7 @@ import dev.calamidade_awakening.api.VisualKind;
 import dev.calamidade_awakening.api.v1.TerrainEdit;
 import dev.calamidade_awakening.api.v1.Timeline;
 import dev.calamidade_awakening.net.StageEvent;
+import dev.calamidade_awakening.net.TerrainProgressSync;
 import dev.calamidade_awakening.net.TerrainSync;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -28,6 +29,37 @@ final class TerrainClient {
         Structure structure;
         /** True once the dust burst of the landing was spawned. */
         boolean dusted;
+        /** Last job clock correction of a progressive edit (0.16.6): state 0 = none, the clock follows the commit tick. */
+        int jobState;
+        long jobTick;
+        int jobClock;
+
+        /**
+         * Job clock of a progressive edit at game time {@code now} (fractional): ticks since the commit until the server
+         * corrects it (paused, behind its schedule, halted, done).
+         */
+        double clock(double now) {
+            return switch (jobState) {
+                case TerrainProgressSync.RUNNING -> jobClock + Math.max(0, now - jobTick);
+                case TerrainProgressSync.PAUSED, TerrainProgressSync.HALTED -> jobClock;
+                case TerrainProgressSync.DONE -> Double.POSITIVE_INFINITY;
+                default -> now - commitTick;
+            };
+        }
+
+        /** True when the server halted (or cancelled) the front where it was. */
+        boolean halted() { return jobState == TerrainProgressSync.HALTED; }
+
+        /**
+         * Ticks since the tip of the front was written: 0 while it advances, then counted from the end of the schedule
+         * (or from the server's DONE, PAUSED or HALTED correction).
+         */
+        double tipAge(double now, double clock, int length) {
+            return switch (jobState) {
+                case TerrainProgressSync.DONE, TerrainProgressSync.PAUSED, TerrainProgressSync.HALTED -> Math.max(0, now - jobTick);
+                default -> Math.max(0, clock - length);
+            };
+        }
     }
 
     /** Blocks of a structure stand-in: rotated states and positions packed {@code x | y << 6 | z << 12} from the corner. */
@@ -65,6 +97,15 @@ final class TerrainClient {
             }
             default -> { }
         }
+    }
+
+    /** Job clock correction of a progressive edit (0.16.6). */
+    void receive(TerrainProgressSync packet) {
+        if (packet.index() < 0 || packet.index() >= TerrainEdit.MAX_PER_EFFECT) return;
+        Entry entry = entry(packet.order(), packet.index());
+        entry.jobState = packet.state();
+        entry.jobTick = packet.tick();
+        entry.jobClock = packet.clock();
     }
 
     /** Entry of an edit, created when missing (to remember client-side flags before any packet). */
@@ -147,6 +188,46 @@ final class TerrainClient {
             return new Commit(entry.origin, Basis.of(entry.yaw, entry.pitch), now - entry.commitTick);
         int marker = kind.timeline().tick(edit.marker());
         return new Commit(center, basis, now - (event.tick() + marker));
+    }
+
+    /**
+     * Front of a progressive edit this frame (0.16.6): progress 0..1 from the job clock (the server's corrections, or
+     * ticks since the commit), the tip age in ticks and whether it was halted. Null for a classic edit.
+     */
+    record Front(float progress, double tipAge, boolean halted, boolean paused) {}
+
+    Front front(StageEvent event, VisualKind kind, TerrainEdit edit, int index, double now, Commit commit) {
+        var progression = edit.progression();
+        if (progression == null || commit == null) return null;
+        Entry entry = get(event.order(), index);
+        boolean committed = entry != null && entry.state == TerrainSync.COMMITTED;
+        double clock = committed ? entry.clock(now) : commit.since();
+        if (clock < 0) return new Front(0, 0, false, false);
+        int marker = kind.timeline().tick(edit.marker());
+        float p = Double.isInfinite(clock) ? 1 : progression.progressAt(kind.timeline(), marker, clock);
+        double tip = committed ? entry.tipAge(now, clock, progression.length()) : Math.max(0, clock - progression.length());
+        return new Front(p, tip, committed && entry.halted(), committed && entry.jobState == TerrainProgressSync.PAUSED);
+    }
+
+    /**
+     * World position of the front of edit {@code index} for {@code Point.terrainFront} (0.16.6): along the axis of an
+     * axis order (centered on the origin across it), at the front radius straight ahead of the origin for a radial
+     * order, plus {@code up} blocks; the origin for a classic edit; null when refused or unknown.
+     */
+    Vec3 frontPoint(StageEvent event, VisualKind kind, int index, double now, Vec3 center, Basis basis, double up) {
+        if (kind == null || index < 0 || index >= kind.terrain().size()) return null;
+        TerrainEdit edit = kind.terrain().get(index);
+        Commit commit = commit(event, kind, edit, index, now, center, basis);
+        if (commit == null) return null;
+        Front front = front(event, kind, edit, index, now, commit);
+        if (front == null) return commit.origin().add(StageScene.turn(commit.basis(), 0, up, 0));
+        double[] range = dev.calamidade_awakening.api.TerrainSchedule.range(edit);
+        double k = range[0] + (range[1] - range[0]) * front.progress();
+        var p = edit.progression();
+        double x, y, z;
+        if (p.radialOrder()) { x = 0; y = 0; z = Math.abs(k); }
+        else { x = p.axisX() * k; y = p.axisY() * k; z = p.axisZ() * k; }
+        return commit.origin().add(StageScene.turn(commit.basis(), x, y + up, z));
     }
 
     /**

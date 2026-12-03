@@ -69,10 +69,15 @@ public final class Point {
         /** (0.13.0) A rig anchor of the anchor entity plus an offset in the anchor's frame (right, up, forward). */
         ANCHOR_SOCKET,
         /** (0.13.0) First block hit along the forward of a rig anchor of the anchor entity, up to the reach. */
-        ANCHOR_SOCKET_AIM;
+        ANCHOR_SOCKET_AIM,
+        /**
+         * (0.16.6) Front of a progressive terrain edit of the same instance ({@link #terrainFront}), resolved on the
+         * client from the authoritative job clock.
+         */
+        TERRAIN_FRONT;
 
         /** True when the point needs an entity (anchor or caster) loaded on the client. */
-        public boolean entity() { return this != CENTER && this != WORLD; }
+        public boolean entity() { return this != CENTER && this != WORLD && this != TERRAIN_FRONT; }
         /** True for the caster's points. */
         public boolean caster() { return this == CASTER || this == CASTER_EYE || this == CASTER_AIM; }
         /** True for the look-ray points ({@code *_AIM}). */
@@ -126,6 +131,28 @@ public final class Point {
             throw new IllegalArgumentException("World point outside the world: " + x + ", " + y + ", " + z);
         return new Point(Source.WORLD, x, y, z, 0);
     }
+
+    /**
+     * Front of the progressive terrain edit {@code edit} (index in the definition's terrain list) of the same instance,
+     * plus {@code up} blocks along the instance up axis (0.16.6). Follows the front the server is actually writing (its
+     * job clock, corrected when the job pauses, falls behind, halts or finishes), so a beam end, a light or a primitive
+     * can ride it. For an axis order ({@link TerrainProgression#forward}, {@code descent}, {@code axis}...) the point
+     * moves along the axis through the origin; for a radial order it sits at the front radius straight ahead (instance
+     * forward); for a classic edit it stays at the edit origin. Before the commit it is at the start of the front; when
+     * the edit is refused or unknown the point is unresolved (like a missing entity).
+     *
+     * @param edit index of the edit in {@code Effects.terrain(...)} (0-based, below {@link TerrainEdit#MAX_PER_EFFECT})
+     * @param up   offset along the instance up axis, blocks
+     * @return the point
+     */
+    public static Point terrainFront(int edit, double up) {
+        if (edit < 0 || edit >= TerrainEdit.MAX_PER_EFFECT) throw new IllegalArgumentException("Terrain edit index out of range: " + edit);
+        if (!Double.isFinite(up) || Math.abs(up) > MAX_OFFSET) throw new IllegalArgumentException("Point offset must be finite and within " + MAX_OFFSET + " blocks");
+        return new Point(Source.TERRAIN_FRONT, 0, up, 0, edit);
+    }
+
+    /** (0.16.6) Edit index of a {@link Source#TERRAIN_FRONT} point, -1 for other sources. */
+    public int terrainEdit() { return source == Source.TERRAIN_FRONT ? (int) reach : -1; }
 
     /** Feet of the anchor entity ({@link Effects#follow}) plus an offset in blocks. */
     public static Point anchor(double dx, double dy, double dz) { return offset(Source.ANCHOR, dx, dy, dz); }
