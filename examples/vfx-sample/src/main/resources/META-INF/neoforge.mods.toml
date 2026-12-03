@@ -4,13 +4,13 @@ license="MIT"
 
 [[mods]]
 modId="vfxsample"
-version="1.16.2"
+version="1.16.3"
 displayName="VFX Sample"
 
 [[dependencies.vfxsample]]
 modId="calamidade_awakening"
 type="required"
-versionRange="[0.16.5,0.17.0)"
+versionRange="[0.16.6,0.17.0)"
 ordering="AFTER"
 side="BOTH"
 

@@ -253,6 +253,7 @@ public final class TerrainWorks {
         run.state = State.REFUSED;
         run.reason = reason;
         REFUSED[reason.ordinal()]++;
+        remember(run);
         LOGGER.debug("Terrain edit {} refused: {}", run.label(), reason);
         if (broadcast) broadcast(run, TerrainSync.refused(run.instance.event.order(), run.index));
     }
@@ -441,6 +442,7 @@ public final class TerrainWorks {
         if (job.progression != null)
             progress(job.run, job.halted ? TerrainProgressSync.HALTED : TerrainProgressSync.DONE, job.clock, true);
         lastStats = describe(job);
+        remember(job.run);
         commits++;
         blocksWritten += job.writer.written();
         TerrainSnapshot snapshot = job.snapshot.build();
@@ -639,6 +641,22 @@ public final class TerrainWorks {
         progress(run, TerrainProgressSync.RUNNING, job.clock, true);
     }
 
+    /**
+     * Final progress of the last {@value #FINISHED_KEPT} finished or refused edits, so {@code TerrainJobs.progress} still
+     * answers DONE, HALTED or REFUSED after the instance ended (bounded: a few hundred bytes).
+     */
+    private static final int FINISHED_KEPT = 64;
+    private static final java.util.LinkedHashMap<Long, long[]> FINISHED = new java.util.LinkedHashMap<>(16, .75f, false) {
+        @Override protected boolean removeEldestEntry(Map.Entry<Long, long[]> eldest) { return size() > FINISHED_KEPT; }
+    };
+
+    private static long finishedKey(long order, int index) { return order * TerrainEdit.MAX_PER_EFFECT + index; }
+
+    private static void remember(Run run) {
+        long[] p = progressOf(run);
+        if (p != null) FINISHED.put(finishedKey(run.instance.event.order(), run.index), p);
+    }
+
     /** Run of edit {@code index} of an instance, live or still committing after the instance ended; null when unknown. */
     private static Run find(long order, int index) {
         Instance instance = INSTANCES.get(order);
@@ -654,7 +672,11 @@ public final class TerrainWorks {
      */
     public static long[] progress(long order, int index) {
         Run run = find(order, index);
-        if (run == null) return null;
+        if (run == null) return FINISHED.get(finishedKey(order, index));
+        return progressOf(run);
+    }
+
+    private static long[] progressOf(Run run) {
         TerrainJob.Commit job = run.job;
         int state = switch (run.state) {
             case WAITING -> 1;
@@ -781,6 +803,7 @@ public final class TerrainWorks {
         INSTANCES.clear();
         JOBS.clear();
         QUEUED.clear();
+        FINISHED.clear();
         TerrainTickets.reset();
         overlapWaits = revalidations = cancels = 0;
         lastStats = List.of();

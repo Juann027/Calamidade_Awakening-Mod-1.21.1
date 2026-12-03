@@ -28,6 +28,7 @@ public final class SampleClient {
         example.vfxsample.impact.ImpactLab.Client.setup();
         example.vfxsample.material.MaterialLab.Client.setup();
         example.vfxsample.beam.BeamLab.Client.setup();
+        example.vfxsample.terrain.TerrainLab.Client.setup();
         AddonLayers.world(Sample.SIGNAL,world -> {
             double phase = world.time().progress()*Math.TAU;
             for (int i=0; i<6; i++) {

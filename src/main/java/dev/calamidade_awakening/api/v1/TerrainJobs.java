@@ -8,7 +8,8 @@ import java.util.Optional;
  * Control and progress of the terrain edits of a running instance (0.16.6), server side. An edit is addressed by the
  * {@link Effects.Handle} of its instance and its index in the definition's {@code terrain(...)} list (0-based). All
  * methods run on the server thread and are cheap (no world access); they return quietly when the instance or edit is
- * unknown, so an addon can call them from a boss phase, a command or a timeline cue without checks.
+ * unknown, so an addon can call them from a boss phase, a command or a timeline cue without checks. The final state of
+ * the last 64 finished or refused edits stays readable after their instance ended.
  *
  * <p>The progress is the <b>authoritative</b> one: visuals that must follow the real front (a beam end, a light, a
  * camera) read {@link Progress#fraction()} on the server and send what they need, or rely on the client's own front,
@@ -24,7 +25,7 @@ public final class TerrainJobs {
 
     /** Life of one edit. */
     public enum State {
-        /** Unknown edit or instance (ended long ago, or never existed). */
+        /** Unknown edit or instance (never existed, or ended and no longer among the last 64 finished edits). */
         UNKNOWN,
         /** Waiting for its plan marker. */
         WAITING,

@@ -136,5 +136,19 @@
   "vfxsample.impact.stage.8": "Afterimage",
   "vfxsample.impact.stage.9": "Grain",
   "vfxsample.impact.stage.10": "Shake",
-  "vfxsample.impact.stage.11": "Combined"
+  "vfxsample.impact.stage.11": "Combined",
+  "vfxsample.terrain.started": "Advanced Terrain Laboratory: %s (%s instances)",
+  "vfxsample.terrain.none": "No Terrain Laboratory instance running: start one with /vfxsample terrain crater",
+  "vfxsample.terrain.pause": "Paused %s progressive fronts",
+  "vfxsample.terrain.resume": "Resumed %s progressive fronts",
+  "vfxsample.terrain.cancel": "Cancelled %s terrain edits (written blocks stay and can be undone)",
+  "vfxsample.terrain.progress": "Edit %s: %s, %s, %s of %s blocks written, waves %s/%s, job clock %s (lag %s ticks)",
+  "vfxsample.terrain.about.crater": "Radial crater (radius 14): opens from the center over 1.5 s behind a gold front band, molten walls cool ring by ring from when each was carved.",
+  "vfxsample.terrain.about.trench": "A beam drags a 96-block trench forward: the beam end, its light and ring ride the authoritative front (Point.terrainFront); vitrified walls glow behind it.",
+  "vfxsample.terrain.about.shockwave": "Wide shallow crater driven by a timeline track: the same track drives the light ring, ground ring and screen shockwave, so terrain and visuals share one clock.",
+  "vfxsample.terrain.about.meteor": "A burning meteor falls; at impact the crater opens outward in one second and the core stays as magma blocks.",
+  "vfxsample.terrain.about.excavate": "Energy drill: a 9-block shaft descends 40 blocks over 5 s (descent order); the beam and its light ride the bottom of the shaft.",
+  "vfxsample.terrain.about.hero": "Hero sequence: a charging star, a lance sweeping a trench toward the target, then the impact crater (radius 34) expanding with a shockwave, impact frame and cooling molten walls.",
+  "vfxsample.terrain.about.colossal": "Explicit large workload: radius-64 crater over 10 s. Needs terrainMaxVolume >= 400000 in the server config; refused (nothing changes) on a default server.",
+  "vfxsample.terrain.about.stress": "Stress: n radius-10 progressive craters 26 blocks apart; check /vfxsample terrain stats and the server MSPT."
 }

@@ -92,6 +92,7 @@ final class Roteiro implements Runnable {
         pontosDeInteresse();
         cascaExterna();
         custoDaCratera();
+        advancedTerrain();
         soChunksFull();
         eventosGlobais();
         chefes();
@@ -958,6 +959,227 @@ final class Roteiro implements Runnable {
         field.setAccessible(true);
         var value = (net.neoforged.neoforge.common.ModConfigSpec.BooleanValue) field.get(null);
         no(() -> value.set(valor));
+    }
+
+    // ------------------------------------------------------------------------------------------------ 0.16.6
+
+    /**
+     * Advanced Terrain (0.16.6) on the dedicated server: progressive radial order and final equivalence with the
+     * classic commit, pause and resume, chunk tickets held and released, cancel then exact undo, halt when the instance
+     * ends, overlapping edits queued, protected blocks kept by a front, and the cost of a large crater progressive vs
+     * classic (worst tick, plan, commit and MSPT from /calamidade terrain stats).
+     */
+    private void advancedTerrain() throws Exception {
+        progressiveOrder();
+        pauseResumeTickets();
+        cancelUndo();
+        haltOnEnd();
+        overlapQueue();
+        frontProtection();
+        frontCost();
+    }
+
+    private static BoundingBox craterBox(int cx, int cz) { return new BoundingBox(cx - 13, -9, cz - 13, cx + 13, 6, cz + 13); }
+
+    private Effects.Handle startHandle(ResourceLocation id, int cx, int cz) throws Exception {
+        var handle = no(() -> Effects.start(id, server.overworld(), new Vec3(cx + .5, 1, cz + .5)));
+        if (handle.isEmpty()) throw new IllegalStateException("effect " + id + " did not start");
+        return handle.get();
+    }
+
+    private dev.calamidade_awakening.api.v1.TerrainJobs.Progress progressOf(Effects.Handle handle) throws Exception {
+        return no(() -> dev.calamidade_awakening.api.v1.TerrainJobs.progress(handle, 0).orElse(null));
+    }
+
+    private int statNumber(String regex) throws Exception {
+        String text = String.join("\n", no(TerrainWorks::stats));
+        Matcher m = Pattern.compile(regex).matcher(text);
+        return m.find() ? Integer.parseInt(m.group(1)) : -1;
+    }
+
+    private String statsText() throws Exception { return String.join(" | ", no(TerrainWorks::stats)); }
+
+    private static int changed(BlockState[] a, BlockState[] b) { return diferencas(a, b); }
+
+    /** Positions (relative to the center) that became air. */
+    private static java.util.Set<Long> carved(BoundingBox box, int cx, int cz, BlockState[] before, BlockState[] after) {
+        java.util.Set<Long> out = new java.util.HashSet<>();
+        int i = 0;
+        for (BlockPos pos : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
+            if (!before[i].isAir() && after[i].isAir()) out.add(BlockPos.asLong(pos.getX() - cx, pos.getY(), pos.getZ() - cz));
+            i++;
+        }
+        return out;
+    }
+
+    private void progressiveOrder() throws Exception {
+        int cx = 4000, cz = 0;
+        carregar(cx, cz, 24);
+        BoundingBox box = craterBox(cx, cz);
+        BlockState[] before = ler(box);
+        var handle = startHandle(CalamidadeTeste.PROG, cx, cz);
+        boolean mid = aguardar(() -> {
+            var p = dev.calamidade_awakening.api.v1.TerrainJobs.progress(handle, 0).orElse(null);
+            return p != null && p.written() > 0 && p.fraction() > .2f && p.fraction() < .7f;
+        }, 200);
+        BlockState[] during = ler(box);
+        var pMid = progressOf(handle);
+        aguardar(() -> !TerrainWorks.busy(), 300);
+        ticks(2);
+        BlockState[] after = ler(box);
+        var done = progressOf(handle);
+        java.util.Set<Long> midCarved = carved(box, cx, cz, before, during), finalCarved = carved(box, cx, cz, before, after);
+        double maxDone = 0, minPending = 1e9;
+        for (long key : finalCarved) {
+            double r = Math.sqrt(Math.pow(BlockPos.getX(key) + .5 - .5, 2) + Math.pow(BlockPos.getY(key) + .5 - 1, 2)
+                + Math.pow(BlockPos.getZ(key) + .5 - .5, 2));
+            if (midCarved.contains(key)) maxDone = Math.max(maxDone, r); else minPending = Math.min(minPending, r);
+        }
+        check("progressive: mid-front state is partial (" + midCarved.size() + " of " + finalCarved.size() + " carved, "
+                + (pMid == null ? "?" : pMid.released() + "/" + pMid.waves() + " waves") + ")",
+            mid && !midCarved.isEmpty() && midCarved.size() < finalCarved.size(), String.valueOf(pMid));
+        check(String.format(java.util.Locale.ROOT, "progressive: radial order (carved up to r %.1f, pending from r %.1f)", maxDone, minPending),
+            maxDone <= minPending + 2.0, "");
+        check("progressive: finished as DONE with every planned block visited",
+            done != null && done.state() == dev.calamidade_awakening.api.v1.TerrainJobs.State.DONE && done.visited() == done.planned(),
+            String.valueOf(done));
+        // The same shape as a classic commit, 200 blocks away: the same blocks carved.
+        int bx = cx + 200;
+        carregar(bx, cz, 24);
+        BoundingBox classicBox = craterBox(bx, cz);
+        BlockState[] classicBefore = ler(classicBox);
+        commit(CalamidadeTeste.PROG_CLASSIC, bx, cz);
+        java.util.Set<Long> classic = carved(classicBox, bx, cz, classicBefore, ler(classicBox));
+        check("progressive: final carve equals the classic commit (" + finalCarved.size() + " blocks)",
+            classic.equals(finalCarved), classic.size() + " classic vs " + finalCarved.size() + " progressive");
+    }
+
+    private void pauseResumeTickets() throws Exception {
+        int cx = 4400, cz = 0;
+        carregar(cx, cz, 24);
+        var handle = startHandle(CalamidadeTeste.PROG_LONG, cx, cz);
+        aguardar(() -> dev.calamidade_awakening.api.v1.TerrainJobs.progress(handle, 0).map(p -> p.written() > 0).orElse(false), 200);
+        int tickets = statNumber("(\\d+) chunks kept loaded");
+        boolean paused = no(() -> dev.calamidade_awakening.api.v1.TerrainJobs.pause(handle, 0));
+        var p0 = progressOf(handle);
+        ticks(30);
+        var p1 = progressOf(handle);
+        check("pause: the front stops (written " + p0.written() + " -> " + p1.written() + ", clock " + p0.clock() + " -> " + p1.clock() + ")",
+            paused && p1.state() == dev.calamidade_awakening.api.v1.TerrainJobs.State.PAUSED && p1.written() == p0.written()
+                && p1.clock() == p0.clock(), String.valueOf(p1));
+        check("tickets: chunks of a running front kept loaded (" + tickets + ")", tickets > 0, statsText());
+        boolean resumed = no(() -> dev.calamidade_awakening.api.v1.TerrainJobs.resume(handle, 0));
+        aguardar(() -> !TerrainWorks.busy(), 400);
+        ticks(2);
+        var p2 = progressOf(handle);
+        check("resume: the front finishes after the pause", resumed && p2 != null
+            && p2.state() == dev.calamidade_awakening.api.v1.TerrainJobs.State.DONE && p2.visited() == p2.planned(), String.valueOf(p2));
+        check("tickets: all released after the front", statNumber("(\\d+) chunks kept loaded") == 0, statsText());
+    }
+
+    private void cancelUndo() throws Exception {
+        int cx = 4600, cz = 0;
+        carregar(cx, cz, 24);
+        BoundingBox box = craterBox(cx, cz);
+        BlockState[] before = ler(box);
+        var handle = startHandle(CalamidadeTeste.PROG_LONG, cx, cz);
+        aguardar(() -> dev.calamidade_awakening.api.v1.TerrainJobs.progress(handle, 0)
+            .map(p -> p.written() > 100 && p.fraction() < .6f).orElse(false), 300);
+        boolean cancelled = no(() -> dev.calamidade_awakening.api.v1.TerrainJobs.cancel(handle, 0));
+        aguardar(() -> !TerrainWorks.busy(), 200);
+        ticks(2);
+        var p = progressOf(handle);
+        BlockState[] after = ler(box);
+        int diff = changed(before, after);
+        check("cancel: halted mid-front, blocks changed equal blocks written (" + diff + ")", cancelled && p != null
+            && p.state() == dev.calamidade_awakening.api.v1.TerrainJobs.State.HALTED && diff == p.written() && p.written() < p.planned(),
+            String.valueOf(p));
+        String undone = no(() -> TerrainWorks.undo(server, -1));
+        aguardar(() -> !TerrainWorks.busy(), 200);
+        ticks(2);
+        check("cancel: undo restores exactly the committed part", undone != null && changed(before, ler(box)) == 0,
+            undone + "; " + changed(before, ler(box)) + " differences");
+        boolean again = no(() -> dev.calamidade_awakening.api.v1.TerrainJobs.cancel(handle, 0));
+        check("cancel: a finished edit cannot be cancelled again", !again, "");
+    }
+
+    private void haltOnEnd() throws Exception {
+        int cx = 4800, cz = 0;
+        carregar(cx, cz, 24);
+        BoundingBox box = craterBox(cx, cz);
+        BlockState[] before = ler(box);
+        startHandle(CalamidadeTeste.PROG_HALT, cx, cz);
+        ticks(10);
+        aguardar(() -> !TerrainWorks.busy(), 300);
+        ticks(2);
+        int diff = changed(before, ler(box));
+        String stats = statsText();
+        check("halt: the instance ended mid-front, the front stopped where it was (" + diff + " blocks)",
+            diff > 0 && stats.contains("halted"), stats);
+        no(() -> TerrainWorks.undo(server, -1));
+        aguardar(() -> !TerrainWorks.busy(), 200);
+    }
+
+    private void overlapQueue() throws Exception {
+        int cx = 5000, cz = 0;
+        carregar(cx, cz, 28);
+        int waits = statNumber("(\\d+) overlap waits");
+        var first = startHandle(CalamidadeTeste.PROG_LONG, cx, cz);
+        var second = startHandle(CalamidadeTeste.PROG, cx + 5, cz);
+        boolean queued = aguardar(() -> dev.calamidade_awakening.api.v1.TerrainJobs.progress(second, 0)
+            .map(p -> p.state() == dev.calamidade_awakening.api.v1.TerrainJobs.State.QUEUED).orElse(false), 100);
+        var firstMid = progressOf(first);
+        aguardar(() -> !TerrainWorks.busy() && dev.calamidade_awakening.api.v1.TerrainJobs.progress(second, 0)
+            .map(p -> p.state() == dev.calamidade_awakening.api.v1.TerrainJobs.State.DONE).orElse(false), 600);
+        var a = progressOf(first);
+        var b = progressOf(second);
+        check("overlap: the second edit waits while the first writes", queued && firstMid != null
+            && firstMid.state() == dev.calamidade_awakening.api.v1.TerrainJobs.State.WRITING, String.valueOf(firstMid));
+        check("overlap: both finish, the second revalidated after waiting", a != null && b != null
+            && a.state() == dev.calamidade_awakening.api.v1.TerrainJobs.State.DONE && b.state() == dev.calamidade_awakening.api.v1.TerrainJobs.State.DONE
+            && statNumber("(\\d+) overlap waits") > waits, "first " + a + ", second " + b + "; " + statsText());
+    }
+
+    private void frontProtection() throws Exception {
+        int cx = 5200, cz = 0;
+        carregar(cx, cz, 24);
+        BlockPos guarded = new BlockPos(cx + 3, -2, cz);
+        no(() -> server.overworld().setBlockAndUpdate(guarded, Blocks.BEDROCK.defaultBlockState()));
+        int c0 = contador(COMMITS);
+        startHandle(CalamidadeTeste.PROG, cx, cz);
+        aguardar(() -> contador(COMMITS) > c0 && !TerrainWorks.busy(), 300);
+        ticks(2);
+        boolean kept = no(() -> server.overworld().getBlockState(guarded).is(Blocks.BEDROCK));
+        boolean around = no(() -> server.overworld().getBlockState(guarded.offset(0, 0, 1)).isAir());
+        check("protection: a progressive front keeps a protected block and carves around it", kept && around, statsText());
+    }
+
+    private void frontCost() throws Exception {
+        int px = 5600, bx = 5900, cz = 0;
+        carregar(px, cz, 48);
+        carregar(bx, cz, 48);
+        ticks(40);
+        Medidor.ligar();
+        int c0 = contador(COMMITS);
+        startHandle(CalamidadeTeste.PROG_BIG, px, cz);
+        aguardar(() -> contador(COMMITS) > c0 && !TerrainWorks.busy(), 600);
+        double worstProgressive = Medidor.desligar();
+        List<String> progressive = no(TerrainWorks::stats);
+        ticks(40);
+        Medidor.ligar();
+        commit(CalamidadeTeste.CLASSIC_BIG, bx, cz);
+        double worstClassic = Medidor.desligar();
+        List<String> classic = no(TerrainWorks::stats);
+        escrever("  progressive crater r32 d12 (worst tick " + String.format(java.util.Locale.ROOT, "%.1f", worstProgressive) + " ms):", true);
+        for (String line : progressive) escrever("    " + line, true);
+        escrever("  classic crater r32 d12 (worst tick " + String.format(java.util.Locale.ROOT, "%.1f", worstClassic) + " ms):", true);
+        for (String line : classic) escrever("    " + line, true);
+        check(String.format(java.util.Locale.ROOT, "cost: large crater worst tick progressive %.1f ms, classic %.1f ms", worstProgressive, worstClassic),
+            worstProgressive < 50 && worstClassic < 50, "");
+        no(() -> TerrainWorks.undo(server, -1));
+        aguardar(() -> !TerrainWorks.busy(), 400);
+        no(() -> TerrainWorks.undo(server, -1));
+        aguardar(() -> !TerrainWorks.busy(), 400);
     }
 
     // ------------------------------------------------------------------------------------------------ thread

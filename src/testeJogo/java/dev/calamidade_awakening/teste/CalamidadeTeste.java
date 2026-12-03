@@ -42,6 +42,12 @@ public final class CalamidadeTeste {
     static final ResourceLocation ENTIDADES = id("entidades");
     /** Esfera de raio 24 com casca de 2 (~73 000 blocos), a cratera grande da medição da 0.11.0: custo da casca externa. */
     static final ResourceLocation GRANDE = id("grande");
+    /** (0.16.6) Radial progressive crater r10 over 40 ticks, and the same shape as a classic commit. */
+    static final ResourceLocation PROG = id("prog"), PROG_CLASSIC = id("prog_classic");
+    /** (0.16.6) The same crater over 160 ticks (pause, cancel, overlap), and one that halts when its 40-tick instance ends. */
+    static final ResourceLocation PROG_LONG = id("prog_long"), PROG_HALT = id("prog_halt");
+    /** (0.16.6) Crater r32 depth 12 with a shell of 2: progressive over 100 ticks and classic, for the cost comparison. */
+    static final ResourceLocation PROG_BIG = id("prog_big"), CLASSIC_BIG = id("classic_big");
 
     public CalamidadeTeste() {
         registrar(CRATERA, TerrainEdit.carve(TerrainShape.crater(6, 4)).commitAt("impacto").burn(TerrainPalette.burnt(), 1).build());
@@ -53,6 +59,7 @@ public final class CalamidadeTeste {
             .fill(TerrainEdit.Fill.solid("minecraft:composter", 1f).at(0, -3, 0)).build());
         registrar(GRANDE, TerrainEdit.carve(TerrainShape.sphere(24)).commitAt("impacto").burn(TerrainPalette.burnt(), 2).noHeat().build());
         registrar(ENTIDADES, TerrainEdit.carve(TerrainShape.crater(6, 4)).commitAt("impacto").replacingBlockEntities().noHeat().build());
+        registerProgressive();
         registrarCeu();
         registrarFundos();
         registrarEstrelas();
@@ -306,6 +313,29 @@ public final class CalamidadeTeste {
 
     /** Voltas do laço do evento global em que o cue rodou (no servidor). */
     static final java.util.concurrent.atomic.AtomicInteger CUES_GLOBAIS = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** 0.16.6: Advanced Terrain effects (progressive fronts); longer instances than the classic ones. */
+    private static void registerProgressive() {
+        TerrainShape small = TerrainShape.crater(10, 5);
+        progressive(PROG, 200, TerrainEdit.carve(small).commitAt("impacto").burn(TerrainPalette.burnt(), 1).noHeat()
+            .progressive(dev.calamidade_awakening.api.v1.TerrainProgression.radial().over(40).build()).build());
+        progressive(PROG_CLASSIC, 200, TerrainEdit.carve(small).commitAt("impacto").burn(TerrainPalette.burnt(), 1).noHeat().build());
+        progressive(PROG_LONG, 400, TerrainEdit.carve(small).commitAt("impacto").burn(TerrainPalette.burnt(), 1).noHeat()
+            .progressive(dev.calamidade_awakening.api.v1.TerrainProgression.radial().over(160).build()).build());
+        progressive(PROG_HALT, 40, TerrainEdit.carve(small).commitAt("impacto").burn(TerrainPalette.burnt(), 1).noHeat()
+            .progressive(dev.calamidade_awakening.api.v1.TerrainProgression.radial().over(160)
+                .interrupt(dev.calamidade_awakening.api.v1.TerrainProgression.Interrupt.HALT).build()).build());
+        TerrainShape big = TerrainShape.crater(32, 12);
+        progressive(PROG_BIG, 400, TerrainEdit.carve(big).commitAt("impacto").burn(TerrainPalette.burnt(), 2).noHeat()
+            .progressive(dev.calamidade_awakening.api.v1.TerrainProgression.radial().over(100).build()).build());
+        progressive(CLASSIC_BIG, 400, TerrainEdit.carve(big).commitAt("impacto").burn(TerrainPalette.burnt(), 2).noHeat().build());
+    }
+
+    private static void progressive(ResourceLocation id, int duration, TerrainEdit edit) {
+        Effects.register(id, new Effects.Definition(duration, 40, 0xffff5a14, Effects.Shape.NONE, Effects.Material.NONE, null, null));
+        Effects.timeline(id, Timeline.builder(duration).marker("impacto", 5).build());
+        Effects.terrain(id, edit);
+    }
 
     private static void registrar(ResourceLocation id, TerrainEdit edit) {
         Effects.register(id, new Effects.Definition(60, 12, 0xffff5a14, Effects.Shape.NONE, Effects.Material.NONE, null, null));
