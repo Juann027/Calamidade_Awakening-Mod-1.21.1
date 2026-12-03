@@ -79,6 +79,17 @@ public final class StageScene {
         released.remove(order);
     }
 
+    /**
+     * 0.16.7: true when a resident instance is at its natural end, or within {@code slack} ticks of it (the server and
+     * client clocks drift by a few ticks). The server sends the same end packet for a natural expiry and for a stop;
+     * surface decals use this to play their aftermath after an expiry and to vanish after a stop.
+     */
+    public boolean nearNaturalEnd(long order, long slack) {
+        StageEvent event = active.get(order);
+        if (event == null || level == null) return false;
+        return expired(event, level.getGameTime() - event.tick() + slack);
+    }
+
     /** Instances dropped by the server's live lists since the client started (0.15.0, F7). */
     private int reconciled;
 

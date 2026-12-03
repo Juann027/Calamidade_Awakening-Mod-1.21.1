@@ -129,6 +129,16 @@ neoForge {
             programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
         }
+        // 0.16.7: Decal & Surface FX in game (Surface FX Laboratory of the vfx-sample in mods/), one client launch.
+        surfaceGame {
+            client()
+            sourceSet = sourceSets.testeJogo
+            gameDirectory = layout.projectDirectory.dir('run/test-surface').asFile
+            systemProperty 'calamidade.teste', 'surface'
+            programArgument '--quickPlaySingleplayer'; programArgument 'teste'
+            programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
+            loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
+        }
         // 0.16.5: Advanced Beam & Trail in game (Advanced Beam & Trail Laboratory of the vfx-sample in mods/).
         beamGame {
             client()
@@ -1225,6 +1235,46 @@ tasks.register('testMaterialsGame') {
         lines.findAll { it.startsWith('MEASURE') || it.startsWith('INFO') }.each { logger.lifecycle(it) }
         logger.lifecycle("testMaterialsGame: ${lines.count { it.startsWith('PASS') }} checks passed, ${failed.size()} failed (${report})")
         if (!failed.isEmpty()) throw new GradleException('testMaterialsGame:\n' + failed.join('\n'))
+    }
+}
+
+// 0.16.7: focused Decal & Surface FX validation in game (xvfb-run -a ./gradlew testSurfaceGame): inactive frame,
+// every Surface FX Laboratory demo with captures and stop, aftermath after a natural end and explicit removal, the HERO
+// to its end, chunk-unload cleanup, decal caps per profile under stress with one frame-time comparison. Report in run/test-surface/calamidade-surface.txt. Requires testGame and the vfx-sample built.
+def testSurfaceDir = layout.projectDirectory.dir('run/test-surface').asFile
+def prepareSurfaceGame = tasks.register('prepareSurfaceGame') {
+    group = 'verification'
+    description = 'Copies the testGame world and the vfx-sample JAR to run/test-surface.'
+    mustRunAfter 'testeJogo'
+    doLast {
+        def world = new File(testeJogoDir, 'world')
+        if (!world.isDirectory()) throw new GradleException('prepareSurfaceGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
+        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        if (sample.isEmpty()) throw new GradleException('prepareSurfaceGame: run ./gradlew -p examples/vfx-sample build first')
+        ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testSurfaceDir, it)) }
+        project.delete(new File(testSurfaceDir, 'calamidade-surface.txt'))
+        project.copy { from world; into new File(testSurfaceDir, 'saves/teste'); exclude 'session.lock'; exclude 'data/calamidade_awakening_*' }
+        project.copy { from sample; into new File(testSurfaceDir, 'mods') }
+        new File(testSurfaceDir, 'options.txt').text = ['onboardAccessibility:false', 'pauseOnLostFocus:false',
+            'renderDistance:8', 'simulationDistance:8', 'guiScale:2', 'tutorialStep:none', 'skipMultiplayerWarning:true',
+            'narrator:0', 'soundCategory_master:0.0', 'renderClouds:"false"', 'joinedFirstServer:true', 'lang:en_us',
+            'maxFps:260', 'enableVsync:false'].join('\n') + '\n'
+    }
+}
+tasks.configureEach { task -> if (task.name == 'runSurfaceGame') task.dependsOn prepareSurfaceGame }
+tasks.register('testSurfaceGame') {
+    group = 'verification'
+    description = 'Decal & Surface FX in game with the Surface FX Laboratory (needs a screen: xvfb-run); fails if a case fails.'
+    dependsOn 'runSurfaceGame'
+    doLast {
+        def report = new File(testSurfaceDir, 'calamidade-surface.txt')
+        if (!report.exists()) throw new GradleException('testSurfaceGame: the report was not written')
+        def lines = report.readLines('UTF-8')
+        def failed = lines.findAll { it.startsWith('FAIL') }
+        if (!lines.contains('END surface')) failed << "FAIL incomplete script (missing 'END surface')"
+        lines.findAll { it.startsWith('MEASURE') || it.startsWith('INFO') }.each { logger.lifecycle(it) }
+        logger.lifecycle("testSurfaceGame: ${lines.count { it.startsWith('PASS') }} checks passed, ${failed.size()} failed (${report})")
+        if (!failed.isEmpty()) throw new GradleException('testSurfaceGame:\n' + failed.join('\n'))
     }
 }
 

@@ -103,6 +103,9 @@ public final class ClientHooks {
     /** 0.16.7: one-line decal summary of the last frame (tests). */
     public static String decalSummary() { return DECALS.summary(); }
 
+    /** 0.16.7: ticks before its natural end within which an end packet still counts as an expiry (clock drift). */
+    static final long END_SLACK = 20;
+
     /** 0.16.7: {resident, detached, drawn} decals (tests). */
     public static int[] decalCounts() { return new int[] {DECALS.resident(), DECALS.detachedCount(), DECALS.count()}; }
 
@@ -149,9 +152,12 @@ public final class ClientHooks {
                     net.neoforged.neoforge.client.gui.ConfigurationScreen::new));
             NetClientApi.receive(dev.calamidade_awakening.net.EndEffect.PACKET, (packet, context) ->
                 Minecraft.getInstance().execute(() -> {
+                    // 0.16.7: an end at the instance's natural expiry lets its decals play their aftermath; any
+                    // earlier end (stop, out of range) cancels them.
+                    boolean natural = SCENE.nearNaturalEnd(packet.order(), END_SLACK);
                     SCENE.remove(packet.order());
                     TRAILS.stopped(packet.order());
-                    DECALS.cancel(packet.order(), now());
+                    if (!natural) DECALS.cancel(packet.order(), now());
                     TERRAIN.forget(packet.order());
                     FILMS.end(packet.order());
                     COORDINATOR.invalidate();
@@ -159,10 +165,12 @@ public final class ClientHooks {
             // 0.15.0: periodic live list from the server; residents missing from it lost their end and are dropped.
             NetClientApi.receive(dev.calamidade_awakening.net.LiveList.PACKET, (packet, context) ->
                 Minecraft.getInstance().execute(() -> {
+                    java.util.Set<Long> natural = new java.util.HashSet<>();
+                    for (var resident : SCENE.events()) if (SCENE.nearNaturalEnd(resident.order(), END_SLACK)) natural.add(resident.order());
                     var gone = SCENE.reconcile(packet.orders());
                     for (long order : gone) {
                         TRAILS.stopped(order);
-                        DECALS.cancel(order, now());
+                        if (!natural.contains(order)) DECALS.cancel(order, now());
                         TERRAIN.forget(order);
                         FILMS.end(order);
                     }

@@ -11,7 +11,6 @@ import dev.calamidade_awakening.api.v1.EnergyMaterial;
 import dev.calamidade_awakening.api.v1.Timeline;
 import dev.calamidade_awakening.net.StageEvent;
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
@@ -238,7 +237,9 @@ final class DecalFrame {
             if (DecalMath.dead(it.decal, it.ageAt(now), it.endedAt)) {
                 iter.remove();
                 stats.expired++;
-            } else if (level != null && !level.hasChunkAt(BlockPos.containing(it.cx, it.cy, it.cz))) {
+            } else if (level != null && !level.getChunkSource().hasChunk(
+                    net.minecraft.util.Mth.floor(it.cx) >> 4, net.minecraft.util.Mth.floor(it.cz) >> 4)) {
+                // The client chunk cache, not ClientLevel.hasChunk (always true on the client).
                 iter.remove();
                 stats.unloaded++;
             }
