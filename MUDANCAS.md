@@ -1,3 +1,30 @@
+# 0.16.9 - Advanced Celestial Rendering (experimental)
+
+Engine **0.16.9**, VFX Sample **1.16.6**, on top of `31fa567` (0.16.8). **No network channel added or changed** (run
+the same engine version on the server and every client; effect definitions must match). Public API: additive only.
+Chapter: [docs/CELESTIAL-0.16.9.md](docs/CELESTIAL-0.16.9.md).
+
+- **`Celestial.Solid`**: analytic solid sky bodies: `sphere()`, `cube()`, `ellipsoid(polar)`, with `tilt`, `rotation`,
+  `spin`, pixel-art (`pixels`, `toon`) or smooth styles. Hosted by `SkyImage.body(...)` / `SkyImage.Builder.solid(...)`
+  (any number of bodies with motion and anchors) and `Celestial.Builder.solid(...)` (sun and moon replacements).
+- **Light**: from a `SkyAnchor` (sun, moon or another object: phases from geometry), a fixed direction, the lunar
+  calendar (`moonPhaseLight`) or the body itself (`selfLit`); `proximity` for a nearby star; terminator softness,
+  ambient color, limb darkening, toon ramps, terminator tint, light color and intensity; timeline tracks for the light
+  direction and the layers.
+- **Surfaces and layers**: `TEXTURE` (host texture as a map), `TERRAIN`, `ROCK`, `BANDS` (storms), `STAR`
+  (granulation, spots); rotating clouds, emissive regions (cities on the night side, lava, fissures, energy),
+  atmospheric rim and halo with forward scattering, analytic rings with shadows both ways, stellar prominences,
+  pulsation; coronas through the host's `Emission`.
+- **Rendering and budgets**: shared GLSL include `calamidade_solid.glsl` used by `sky_sprite` and `celestial`; 20 texels
+  in the existing rows; no pass, packet, world light or extra draw call. LOD by apparent size (levels 0..3), priority
+  admission with per-profile caps (bodies with detail 6/12/24/32, max level 1/2/3/3, octaves 1/2/3/4, detailed
+  coverage), demotion instead of removal. No existing budget raised. F7 sky page "Solids" line.
+- **VFX Sample 1.16.6**: Cosmos Laboratory, `/vfxsample cosmos phases|pixel|planet|gasgiant|star|rings|eclipse|system|
+  hero|stress <n>|list|stop`; no texture shipped.
+- **Tests**: `testSolids` (pure, in `build`), `scripts/solid_preview.cjs` (WebGL: shader link, GLSL vs Java silhouette
+  probes, contact sheet `docs/celestial-previews/sheet.png`), `xvfb-run -a ./gradlew testCosmosGame` (in game,
+  including a bounded profile comparison).
+
 # 0.16.8 - Particle Engine (experimental)
 
 Engine **0.16.8**, VFX Sample **1.16.5**, on top of `196fd0b` (0.16.7 with the decal receiver fix). **No network

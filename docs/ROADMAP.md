@@ -2,15 +2,13 @@
 
 ## Current experimental priority
 
-**0.16.8 Particle Engine / VFX Sample 1.16.5.** Native, opt-in particles (`ParticleEmitter`, `Effects.particles`):
-point, sphere, hemisphere, disc, ring, box, cone, segment and beam-path emitters on any `Point` (entities, projectiles,
-rig sockets, terrain fronts); continuous and burst emission driven by the timeline; deterministic per-particle
-variation; an analytic ballistic path for cheap particles and a bounded integrated path (turbulence, attraction, orbit,
-bounce/settle collision); curves, sprite sheets, lit particles, advanced looks through `Primitive` + `Emission` +
-`EnergyMaterial`; own per-profile budgets; explicit DRAIN/CLEAR end policy. Pooled storage, batched in the existing
-trail lane: no new pass, shader, packet or per-particle object. Vanilla's `ParticleEngine` is untouched. See
-[PARTICLES-0.16.8.md](PARTICLES-0.16.8.md). Physical-GPU and artistic validation are pending the maintainer's manual
-test.
+**0.16.9 Advanced Celestial Rendering / VFX Sample 1.16.6.** Analytic solid sky bodies (`Celestial.Solid`): spheres,
+cubes and ellipsoids with directional light, phases from geometry, terminators, limb, ambient, toon ramps, procedural
+or image surfaces (terrain, rock, gas-giant bands and storms, stellar granulation), clouds, emissive regions,
+atmospheres, rings, prominences and pulsation, in pixel-art or smooth styles; hosted by sky images (`SkyImage.body`) and
+sun/moon replacements. Rendered in the existing quads (shared include `calamidade_solid.glsl`), with LOD by apparent size
+and per-profile priority admission. No new pass, packet or world light. See [CELESTIAL-0.16.9.md](CELESTIAL-0.16.9.md).
+Physical-GPU and artistic validation are pending the maintainer's manual test.
 
 **Completed in this line:**
 
@@ -22,9 +20,10 @@ test.
   **image-textured beams** and **selective bloom on beams** (see [BEAM-0.16.5.md](BEAM-0.16.5.md#8-limitations)).
 - **0.16.6 Advanced Terrain** — implemented, awaiting manual approval. See [TERRAIN-0.16.6.md](TERRAIN-0.16.6.md).
 - **0.16.7 Decal & Surface FX** — implemented, awaiting manual approval. See [DECALS-0.16.7.md](DECALS-0.16.7.md).
-- **0.16.8 Particle Engine** — implemented (this version), awaiting manual approval.
+- **0.16.8 Particle Engine** — implemented, awaiting manual approval. See [PARTICLES-0.16.8.md](PARTICLES-0.16.8.md).
+- **0.16.9 Advanced Celestial Rendering** — implemented (this version), awaiting manual approval.
 
-**Next, in Shooting Star-oriented order (not started):** Sky Objects & Cinematics (advanced sky, synthetic cinematics). Each reuses the shared infrastructure (trail lane batches and rows, materials,
+**Next, in Shooting Star-oriented order (not started):** Synthetic cinematic environments (independent cinematic spaces, cameras and scale), then model-backed sky objects reusing the `Celestial.Solid` lighting and admission. Each reuses the shared infrastructure (trail lane batches and rows, materials,
 primitives, beam paths, budgets with HERO priority) instead of parallel systems, with selective quality scaling and
 backwards compatibility. The longer-term rendering recommendations of the Shooting Star investigation are kept below in
 [Shooting Star capability objective](#shooting-star-capability-objective-future-rendering-work).
@@ -34,10 +33,15 @@ backwards compatibility. The longer-term rendering recommendations of the Shooti
 The objective stays: let addon developers reach Shooting Star Demo-class sophistication (Quasar, Hyperion, Solar Flare,
 SA Series) through coherent layering, animation, scale, lighting and composition, with native, budgeted, opt-in APIs
 and without imposing an artistic style. The recommendations below come from the original Shooting Star technical
-investigation and are **future work: none of them is implemented in 0.16.8**. They complement, and do not replace, the
+investigation and are **future work unless marked done**: the analytic-body part of *Advanced celestial rendering* is implemented in 0.16.9 (see the note under that heading); everything else stays future work. They complement, and do not replace, the
 priorities above and the deferred items further down.
 
 ### Advanced celestial rendering
+
+> **0.16.9 status:** analytic solid bodies, directional illumination, phases, terminators, limb, atmospheric
+> approximations, independent surface/emission/glow controls, pixel-art and textured surfaces, and apparent-size LOD are
+> **implemented** ([CELESTIAL-0.16.9.md](CELESTIAL-0.16.9.md)). Still future: Blockbench/model-backed bodies and impostor
+> lighting.
 
 - Optional analytical solid celestial bodies, including shader-rendered spheres and other shapes.
 - Directional illumination, planetary phases, terminators, limb lighting and atmospheric scattering approximations.

@@ -1,4 +1,8 @@
-# Command reference (0.16.8 Experimental, VFX Sample 1.16.5)
+# Command reference (0.16.9 Experimental, VFX Sample 1.16.6)
+
+## Cosmos Laboratory (VFX Sample 1.16.6)
+
+/vfxsample cosmos phases|pixel|planet|gasgiant|star|rings|eclipse|system|hero (analytic celestial bodies; starting one releases the previous); /vfxsample cosmos stress <1..96> (mixed bodies, rounded up to a multiple of 8); /vfxsample cosmos list; /vfxsample cosmos stop. Night demos look best at `/time set 18000`; `star` replaces the sun (daytime); `eclipse` fixes it high in the south. See [CELESTIAL-0.16.9.md](CELESTIAL-0.16.9.md#6-cosmos-laboratory-vfx-sample-1166). F7 sky page shows the "Solids" line.
 
 ## Particle Laboratory (VFX Sample 1.16.5)
 
@@ -203,6 +207,9 @@ English task names are canonical; the Portuguese names stay operational.
 | `testImpactShaders` | — | (0.16.3) Impact & Distortion shader probes in a hidden OpenGL context (`xvfb-run -a` without a display): fallback copy, compositor intervals, history, depth occlusion, overlapping palettes and distortions. |
 | `testDecals` | — | (0.16.7) Decal & Surface FX pure checks: API validation, decal frame, projection weights and their GLSL mirror, life envelope and cooling, admission and HERO. Also in `checkBudget`. |
 | `testParticles` | — | (0.16.8) Particle Engine pure checks: API limits, determinism, shapes, ballistic motion, exact emission schedule, budgets, registration and wiring, analytic cost. Also in `checkBudget`. |
+| `testSolids` | — | (0.16.9) Advanced Celestial Rendering pure checks: `Celestial.Solid` API and hosts, compatibility, silhouettes, phases from geometry, orbits, LOD and admission per profile, row layout, shader wiring. Also in `checkBudget`. |
+| `solidPreviewData` | — | (0.16.9) Prints the scenes and silhouette probes for `node scripts/solid_preview.cjs` (WebGL: compiles both host shaders, GLSL vs Java probes, contact sheet in `build/solid-preview/`). |
+| `testCosmosGame` | — | (0.16.9) Client (xvfb-run), Cosmos Laboratory in game: inactive cost, every demo, sun/moon hosts, the four profiles under `stress 96`. Report `run/test-cosmos/calamidade-cosmos.txt`. Requires `testGame` and the vfx-sample built. |
 | `testParticlesGame` | — | (0.16.8) Client (xvfb-run), Particle Laboratory in game: inactive cost, every demo, DRAIN/CLEAR, natural end, explicit clear, caps per profile under stress, vanilla vs native comparison. Report `run/test-particles/calamidade-particles.txt`. Requires `testGame` and the vfx-sample built. |
 | `testSurfaceGame` | — | (0.16.7) Client (xvfb-run), Surface FX Laboratory in game: inactive frame, every demo, aftermath and removal, HERO end, chunk unload, caps per profile under stress. Requires `testGame` and the vfx-sample built. |
 | `testTerrain` | — | (0.16.6) Advanced Terrain pure checks: fast planner = dense reference (232 cases), large sparse shapes, schedule determinism and wave order, progression math and validation, planner measurements. Also in `checkBudget`. |

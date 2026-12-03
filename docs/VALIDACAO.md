@@ -1,5 +1,29 @@
 # Validação, medições e limites
 
+## 0.16.9 Advanced Celestial Rendering (English)
+
+Session of 2026-12-03, Calamidade Cloud container (Java 21, Gradle 9.2.1, RimuLib 1.3.0, glslang, 4 shared vCPUs,
+Mesa llvmpipe under Xvfb). Base `31fa567` (0.16.8). Everything below was **executed in this session**. Chapter:
+[CELESTIAL-0.16.9.md](CELESTIAL-0.16.9.md).
+
+* **Gradle**: `./gradlew apiDocs`, then `./gradlew build dist` and `./gradlew -p examples/vfx-sample build` green
+  (`checkBudget` with `SolidCheck`, `checkShaders` (sky_sprite and celestial with the new include), `checkApiDocs`,
+  `checkApiCompat`, `checkModVersion`: engine 0.16.9, sample 1.16.6 requires [0.16.9,0.17.0)).
+* **Pure** (`./gradlew testSolids`): **120 checks** (API, hosts and compatibility, silhouettes, phases from geometry,
+  orbits, LOD and admission, row layout, shader wiring).
+* **WebGL** (`scripts/solid_preview.cjs`, SwiftShader): both host shaders compile and link as GLSL ES; GLSL vs Java
+  silhouette on 108 probes, worst 2.2e-6, no sign mismatch; contact sheet `docs/celestial-previews/sheet.png` (it led to
+  two shader fixes: rock ridges drawn as thin cracks, flares not fading inside the quad).
+* **In game** (`xvfb-run -a ./gradlew testCosmosGame`, after `./gradlew testeJogo` 98/98): **60 checks, 0 failed** in the
+  final run (earlier runs found the test dispatcher missing the new script, stale solid counters when no sprite is
+  drawn (an engine fix in `SkyObjectsFrame`), a test expectation for bodies outside the view, and the atmospheric halo
+  clipped by the quad (a shader fix)). Numbers: [CELESTIAL-0.16.9.md, section 8](CELESTIAL-0.16.9.md#8-measured-results-software-rendering).
+* **Regressions**: `node scripts/objetos_composicao.cjs` 43/43 (sky images through the changed `sky_sprite`),
+  `xvfb-run -a ./gradlew testCelestial` 60/60 (sun and moon overrides through the changed `celestial`).
+* **javap** (rule 4), new use: `LevelTimeAccess.getMoonPhase()` returning `int` (default method, reached through
+  `ClientLevel`).
+* **Not tested here**: a physical GPU, shaderpacks and alternative renderers, visual and artistic approval.
+
 ## 0.16.8 Particle Engine (English)
 
 Session of 2026-12-03, Calamidade Cloud container (Java 21, Gradle 9.2.1, RimuLib 1.3.0, glslang, 4 shared vCPUs,
