@@ -2,15 +2,14 @@
 
 ## Current experimental priority
 
-**0.16.6 Advanced Terrain / VFX Sample 1.16.3.** Shooting Star-oriented terrain at scale (Quasar, Hyperion, Luna,
-Halley, Solar Flare): a section-classified planner fast path (empty sections skipped, full sections without SDF
-evaluation, exact equivalence with the dense planner), progressive jobs (`TerrainProgression`: radial, inward,
-forward/backward travelling fronts, descent/ascent, any axis; duration and easing or a timeline track; FINISH or HALT),
-a job clock with backpressure, pause/resume/cancel through `TerrainJobs`, bounded chunk tickets, an overlap queue with
-revalidation, per-commit diagnostics (`/calamidade terrain stats`), and a client front (per-pixel progression mask,
-leading glow band, delayed cooling, front lights, `Point.terrainFront`) synchronized by the new `terrain_progress_v1`
-channel (state changes only). See [TERRAIN-0.16.6.md](TERRAIN-0.16.6.md). Physical-GPU and artistic validation are
-pending the maintainer's manual test.
+**0.16.7 Decal & Surface FX / VFX Sample 1.16.4.** Temporary surface effects projected onto the world (`Decal`,
+`Effects.decals`): scorch, glowing cracks, runes and ritual circles, frost, slash marks, contamination, shock rings and
+addon textures on ground, walls, ceilings and uneven terrain; procedural patterns and textures, alpha/multiply/additive,
+emission and energy materials on the glow, reveal and propagation, cooling, persistence after the instance with a
+bounded client aftermath; composed in the existing terrain surface pass with frustum, distance and coverage limits and
+HERO admission. Decals never change blocks or create lights: destruction (`carve`), explicit transformation
+(`TerrainPalette`) and surface FX stay independent. See [DECALS-0.16.7.md](DECALS-0.16.7.md). Physical-GPU and
+artistic validation are pending the maintainer's manual test.
 
 **Completed in this line:**
 
@@ -20,9 +19,10 @@ pending the maintainer's manual test.
 - **0.16.4 Material & Emission** — implemented, awaiting manual approval. See [MATERIAL-0.16.4.md](MATERIAL-0.16.4.md).
 - **0.16.5 Advanced Beam & Trail** — implemented, awaiting manual approval. Deferred refinements recorded for later:
   **image-textured beams** and **selective bloom on beams** (see [BEAM-0.16.5.md](BEAM-0.16.5.md#8-limitations)).
-- **0.16.6 Advanced Terrain** — implemented (this version), awaiting manual approval.
+- **0.16.6 Advanced Terrain** — implemented, awaiting manual approval. See [TERRAIN-0.16.6.md](TERRAIN-0.16.6.md).
+- **0.16.7 Decal & Surface FX** — implemented (this version), awaiting manual approval.
 
-**Next, in Shooting Star-oriented order (not started):** Decal API, Particle Engine, Sky Objects & Cinematics. Each reuses the shared infrastructure (trail lane batches and rows, materials,
+**Next, in Shooting Star-oriented order (not started):** Particle Engine, Sky Objects & Cinematics (advanced sky, synthetic cinematics). Each reuses the shared infrastructure (trail lane batches and rows, materials,
 primitives, beam paths, budgets with HERO priority) instead of parallel systems, with selective quality scaling and
 backwards compatibility. The longer-term rendering recommendations of the Shooting Star investigation are kept below in
 [Shooting Star capability objective](#shooting-star-capability-objective-future-rendering-work).
@@ -32,7 +32,7 @@ backwards compatibility. The longer-term rendering recommendations of the Shooti
 The objective stays: let addon developers reach Shooting Star Demo-class sophistication (Quasar, Hyperion, Solar Flare,
 SA Series) through coherent layering, animation, scale, lighting and composition, with native, budgeted, opt-in APIs
 and without imposing an artistic style. The recommendations below come from the original Shooting Star technical
-investigation and are **future work: none of them is implemented in 0.16.6**. They complement, and do not replace, the
+investigation and are **future work: none of them is implemented in 0.16.7**. They complement, and do not replace, the
 priorities above and the deferred items further down.
 
 ### Advanced celestial rendering
@@ -269,7 +269,9 @@ template. Each phase reuses the previous ones' infrastructure instead of adding 
    **0.16.1 hotfixes** (same branch): part A, the shared **Emission** composition ([EMISSION-0.16.1.md](EMISSION-0.16.1.md));
    part B, the **Celestial** overrides of the vanilla sun and moon at their own draw ([CELESTIAL-0.16.1.md](CELESTIAL-0.16.1.md),
    Celestial Laboratory in vfx-sample 1.15.2). Not a Combat VFX phase.
-2. **Decal & Surface FX API** — planned, not started (scorch marks, frost, slash marks projected on blocks).
+2. **Decal & Surface FX API — 0.16.7 experimental, implemented** (awaiting manual approval): projected surface
+   decals with procedural patterns and addon textures, reveal, cooling and bounded aftermath, composed in the terrain
+   surface pass ([DECALS-0.16.7.md](DECALS-0.16.7.md)).
 3. **Impact & Distortion API - 0.16.3 experimental, implemented and manually approved** (completed ahead of decals). Original compositor, additive ImpactFrame, Distortion and ScreenRegion; shared bounded post pass; lab and limitations in [IMPACT-0.16.3.md](IMPACT-0.16.3.md).
    **0.16.4 Material & Emission** (not a numbered phase): procedural energy materials, emission rim/heat/detail,
    world-space primitives in the trail lane, light source radius and highlights, oscillator tracks

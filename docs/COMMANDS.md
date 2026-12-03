@@ -1,4 +1,8 @@
-# Command reference (0.16.6 Experimental, VFX Sample 1.16.3)
+# Command reference (0.16.7 Experimental, VFX Sample 1.16.4)
+
+## Surface FX Laboratory (VFX Sample 1.16.4)
+
+/vfxsample surface scorch|slash|runes|frost|cracks|projection|shockwave|aftermath|hero; /vfxsample surface stress <1..32>; /vfxsample surface stop (cancels the player's lab decals; aftermath already detached stays until it fades or is cleared). `aftermath` carves a small natural crater (undo with `/calamidade terrain undo`). See [DECALS-0.16.7.md](DECALS-0.16.7.md#9-surface-fx-laboratory-vfx-sample-1164). F7 page 3 shows a "Surface" line.
 
 ## Advanced Terrain Laboratory (VFX Sample 1.16.3)
 
@@ -51,6 +55,7 @@ existing scripts and tests do not break. New documentation, examples and scripts
 | `/calamidade_client debug measure effects \| passes \| all` | Cost measure sweep; writes a report. |
 | `/calamidade_client debug lighttiles on \| off` | Tiled lighting on or off (comparison). |
 | `/calamidade_client quality defaults low \| balanced \| high \| ultra \| all` | Restores the caps of a profile to the current defaults (other settings kept). |
+| `/calamidade_client decals list \| clear` | (0.16.7) Prints the surface decal counters (live, aftermath, drawn, caps, culled, over cap, textured, cancelled, expired, evicted, unloaded) or removes every decal on this client. |
 | `/calamidade_client coverage on \| off` | Coverage first on or off (light lane, density admission). |
 | `/calamidade_client record <seconds>` | Records frame times for a benchmark (1..300 s). |
 
@@ -191,6 +196,8 @@ English task names are canonical; the Portuguese names stay operational.
 | `testEmission` | — | (0.16.1) Pure Emission checks; also inside `checkBudget`. |
 | `testCelestial` | — | (0.16.1) Celestial overrides in game (`xvfb-run -a`): hide, replace, phases, sunrise/sunset, rain, orbits, emission, transitions, eclipse, backdrop, blindness, missing texture, precedence, world event, reload, Nether, profile and engine-owned sky, relog. Run `testGame` and build the vfx-sample first. |
 | `testImpactShaders` | — | (0.16.3) Impact & Distortion shader probes in a hidden OpenGL context (`xvfb-run -a` without a display): fallback copy, compositor intervals, history, depth occlusion, overlapping palettes and distortions. |
+| `testDecals` | — | (0.16.7) Decal & Surface FX pure checks: API validation, decal frame, projection weights and their GLSL mirror, life envelope and cooling, admission and HERO. Also in `checkBudget`. |
+| `testSurfaceGame` | — | (0.16.7) Client (xvfb-run), Surface FX Laboratory in game: inactive frame, every demo, aftermath and removal, HERO end, chunk unload, caps per profile under stress. Requires `testGame` and the vfx-sample built. |
 | `testTerrain` | — | (0.16.6) Advanced Terrain pure checks: fast planner = dense reference (232 cases), large sparse shapes, schedule determinism and wave order, progression math and validation, planner measurements. Also in `checkBudget`. |
 | `testBeams` | — | (0.16.5) Advanced Beam & Trail pure tests: API compatibility of the additions, path mathematics and dynamic control points, curvature and adaptive tessellation, strands and branches, admission under shared pressure (HERO first), the GLSL packing mirror, trail strands, cross-sections and caps, CPU cost. Also in `checkBudget`. |
 | `testBeamsGame` | — | (0.16.5) One client launch under `xvfb-run -a`: idle beams pass, every Advanced Beam & Trail Laboratory demo with captures, the HERO to its natural end, HERO admission under stress on HIGH/BALANCED/LOW, cancellation, idle lane afterwards. Report in `run/test-beams/`. Requires `testGame` and the vfx-sample built. |

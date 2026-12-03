@@ -1,3 +1,35 @@
+# 0.16.7 - Decal & Surface FX (experimental)
+
+Engine **0.16.7**, VFX Sample **1.16.4**, on top of `0b1cfcf` (0.16.6). **No network channel added or changed** (run the
+same engine version on the server and every client; effect definitions must match). Public API: additive only
+(`checkApiCompat` green). Chapter: [docs/DECALS-0.16.7.md](docs/DECALS-0.16.7.md).
+
+- **`Decal`** + `Effects.decals(id, ...)` (up to 8 per effect): temporary surface effects projected onto the world.
+  Factories `ground`, `wall`, `ceiling`, `at` (yaw/pitch orientation) and `span` (between two points); world-space
+  anchors through `Point` (moving anchors, rig sockets, `Point.terrainFront`); size, projection depth, normal filter,
+  edge softness, round or rectangular footprint, roll and spin.
+- **Look**: procedural `SCORCH`, `CRACKS`, `RUNES`, `FROST`, `SLASH`, `RING`, `CONTAMINATION`, `SOLID` patterns or an
+  addon `TEXTURE` (shared cookie atlas; sprite sheets, UV scale and scroll, pixelated); alpha, multiply and additive
+  blends; color and color ramps; glow with `Emission` and `EnergyMaterial`; RADIAL, LINEAR and ANGULAR reveal with a
+  glowing front; per-decal distance fade.
+- **Lifetime**: own clock (marker or tick), lifetime, fade in/out, cooling toward a cool color, persistence after the
+  instance (client-side aftermath, at most 96 per client, evicted by tier then age), cancellation on stop unless
+  `keepOnCancel`, explicit removal (`SurfaceDecals.clear`, `/calamidade_client decals clear`), cleanup on chunk unload,
+  dimension change, disconnect and resource reload. Timeline tracks for size, alpha, intensity, rotation, reveal,
+  offsets, color, weight and UV offsets.
+- **Rendering**: composed in the existing terrain surface pass (no new pass; paid from the ENGINE pool when no terrain
+  zone is drawn; no pass at all when nothing is visible); one RGBA32F row texture; frustum, distance and fog culling;
+  caps per profile (16/32/48/64 decals, 3/4/6/8 overlapping per pixel, 2/3/4/4 noise octaves); HERO admission first.
+  No existing budget raised. F7 page 3 "Surface" line; `/calamidade_client decals list`.
+- **Natural materials**: decals never change blocks or create lights; the Terrain Laboratory `crater`, `trench` and
+  `shockwave` now carry scorch, cracks and cooling as decals, with short crack-free terrain heat (no doubling);
+  `meteor` and `hero` unchanged.
+- **VFX Sample 1.16.4**: Surface FX Laboratory, `/vfxsample surface scorch|slash|runes|frost|cracks|projection|
+  shockwave|aftermath|hero|stress <n>|stop`, original textures (`scripts/make_surface_textures.py`).
+- **Tests**: `testDecals` (`DecalCheck`, also in `checkBudget`); `testSurfaceGame` (Surface FX Laboratory in game).
+- **Roadmap**: Decal & Surface FX done (awaiting manual approval); next Particle Engine, Sky Objects & Cinematics (not
+  started); Shooting Star recommendations kept.
+
 # 0.16.6 - Advanced Terrain (experimental)
 
 Engine **0.16.6**, VFX Sample **1.16.3**, on top of `9005d25` (0.16.5). **Network: new channel `terrain_progress_v1`**

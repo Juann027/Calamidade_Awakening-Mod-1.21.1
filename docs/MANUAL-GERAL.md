@@ -1,4 +1,4 @@
-# Manual geral do Calamidade_Awakening 0.16.6
+# Manual geral do Calamidade_Awakening 0.16.7
 
 Minecraft Java 1.21.1 · NeoForge 21.1.267 · Java 21 · RimuLib 1.3.0
 
@@ -42,13 +42,14 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · Java 21 · RimuLib 1.3.0
 19. [Integração com outros mods: orientação, fontes, limites e gatilhos](#cap19)
 20. [Terrain API: destruição, crateras e objetos que viram blocos reais](#cap20)
 21. [Advanced Terrain (0.16.6, experimental)](#cap21)
-22. [Céu fantástico, eventos globais e céu por dimensão](#cap22)
-23. [Chefes: Boss API, BossBar e Rig Anchors](#cap23)
-24. [Arquitetura do motor](#cap24)
-25. [Criar habilidades dentro do motor](#cap25)
-26. [Testes em GPU real e multiplayer](#cap26)
-27. [Validação, medições e limites](#cap27)
-28. [Histórico e evolução prevista](#cap28)
+22. [Decal & Surface FX (0.16.7, experimental)](#cap22)
+23. [Céu fantástico, eventos globais e céu por dimensão](#cap23)
+24. [Chefes: Boss API, BossBar e Rig Anchors](#cap24)
+25. [Arquitetura do motor](#cap25)
+26. [Criar habilidades dentro do motor](#cap26)
+27. [Testes em GPU real e multiplayer](#cap27)
+28. [Validação, medições e limites](#cap28)
+29. [Histórico e evolução prevista](#cap29)
 
 Leitura complementar, fora do manual: [estudo técnico da integração da SA Series](ESTUDO-SA-SERIES.md).
 
@@ -4979,7 +4980,192 @@ Not repeated: the Beam, Sky, Material and Impact suites (unchanged code paths); 
 
 <a id="cap22"></a>
 
-## 22. Céu fantástico, eventos globais e céu por dimensão
+## 22. Decal & Surface FX (0.16.7, experimental)
+
+Engine **0.16.7**, VFX Sample **1.16.4**, on top of `0b1cfcf` (0.16.6). **No network channel added or changed**: a
+decal is part of an effect definition (`Effects.decals`), registered on both sides like timelines and lights, and
+every client derives it from the instance it already receives. Public API: additive only (`checkApiCompat` green).
+
+Decals are **temporary visuals projected onto the world's surfaces**: scorch marks, glowing fissures, runes and
+ritual circles, frost, slash marks, contamination, shock rings, heated crater edges and addon textures. They never
+change a block and never create a light.
+
+### 1. Three independent layers
+
+| Layer | API | What it does | Lifetime |
+|---|---|---|---|
+| Physical destruction | `TerrainEdit.carve` | Removes blocks (undoable) | Permanent until undo |
+| Explicit transformation | `TerrainPalette` (`burn`, `molten`, `vitrified`...) | Replaces blocks, opt-in only | Permanent until undo |
+| Surface FX | `Decal` (this chapter) | Draws on the surfaces, changes nothing | Temporary, bounded |
+
+Ordinary attacks keep the natural materials: compose `carve` (optionally with `.noHeat()` or short terrain heat) with
+decals for the scorch, cracks and cooling. Nothing ever replaces ice, snow, sand or grass automatically. Use a
+`TerrainPalette` only when the transformation is the point of the effect (a meteor core, a molten hero crater).
+
+### 2. Quick start
+
+```java
+Effects.register(id, definition);
+Effects.timeline(id, Timeline.builder(100).marker("impact", 10).build());
+Effects.decals(id,
+    Decal.ground(Point.center(), 5)                       // round, 5 blocks radius, on the ground
+        .pattern(Decal.Pattern.SCORCH).blend(Decal.Blend.MULTIPLY).color(0xff2a1a12).alpha(.9f)
+        .glow(0xffff6a1c, 3).cooling(200, 0xff5a0a02)     // ember glow cooling to deep red over 10 s
+        .startAt("impact").fade(3, 200)
+        .persist(900)                                      // stays 45 s after the instance (aftermath)
+        .build());
+```
+
+Up to `Decal.MAX_PER_EFFECT` (8) decals per effect. `Effects.decals` validates every decal against the effect's
+timeline (markers, tracks, phases) and throws at registration on a bad name.
+
+### 3. Placement and projection
+
+Factories (all in the instance frame: x = left, y = up, z = forward, the caster's facing):
+
+| Factory | Footprint | Orientation |
+|---|---|---|
+| `Decal.ground(point, radius)` | round | pitch 90 (normal up) |
+| `Decal.wall(point, width, height)` | rectangle | pitch 0 facing back toward the caster: image upright on a wall ahead |
+| `Decal.ceiling(point, radius)` | round | pitch -90 (normal down) |
+| `Decal.at(point, width, length)` | rectangle | ground by default; `orientation(yaw, pitch)` |
+| `Decal.span(from, to, width)` | rectangle along the segment | ground by default; the length follows `to - from` on the surface plane |
+
+The anchors are ordinary `Point`s, so a decal follows **moving anchors** (caster, target, rig sockets,
+`Point.terrainFront`, timeline offsets via `track(Param.X/Y/Z, ...)`) while its instance lives; once detached it
+freezes where it was.
+
+Projection is **deferred**: the existing terrain surface pass reconstructs each pixel's world position from depth and
+its normal from neighbouring depths, and every decal tests the pixel against its oriented box:
+
+* `size(halfWidth, halfLength)`, `depth(blocks)` (half-depth along the normal, default 2, up to 24: deep boxes cover
+  crater walls and uneven terrain).
+* `normalFilter(minCos)` (default .35): surfaces whose normal is further than that from the decal normal are skipped,
+  so a ground decal does not smear down walls and a wall decal stays off the floor. `normalFilter(0)` accepts every
+  surface facing the decal (uneven terrain, crater walls).
+* `softness(0..1)` edge fade, `round(boolean)`, `orientation(yaw, pitch)`, `roll(deg)`, `spin(deg/s)`.
+* The depth fades over its last 40 % and the normal filter over 0.15 of cosine, so edges never cut hard.
+
+**No projection through geometry**: only the visible surface (the depth buffer) is decorated, so foreground blocks
+occlude the decal naturally. **No z-fighting**: there is no decal geometry. **No stretching**: the normal filter
+rejects surfaces at grazing angles to the projection axis.
+
+### 4. Look: patterns, textures, color and composition
+
+* `pattern(Pattern)`: `SOLID`, `SCORCH`, `CRACKS`, `RUNES`, `FROST`, `SLASH`, `RING`, `CONTAMINATION` (procedural,
+  shared noise with the materials) or `TEXTURE`. `patternScale(scale, detail)` sets repetitions and sharpness. Octaves
+  drop on lower profiles (silhouettes stay).
+* `texture("ns:textures/....png")`: addon image (premultiplied in the shared cookie atlas, 512 px per frame at most;
+  white images take the decal's colors). `uvScale`, `uvScroll(u, v)` (animated UVs), `frames(count, fps)` (vertical
+  sprite sheet), `pixelated()`. A texture still loading draws nothing (no placeholder).
+* `color(argb)`, `alpha`, `colorRamp(...)` with a `COLOR` track.
+* `blend(ALPHA | MULTIPLY | ADDITIVE)`: alpha over the surface, darken (scorch, soot) or add light (energy marks).
+* Glow: `glow(argb, intensity)`, `emission(Emission)` (reuses the 0.16.1 emission colors), `material(EnergyMaterial)`
+  (the 0.16.4 procedural plasma / electric / corona / runic layers on the glow). The glow is emissive color in the
+  image; **it is not a light**: pair an explicit `Light` on the same timeline track when the scene should be lit.
+* `reveal(RADIAL | LINEAR | ANGULAR, frontGlow)` with a `REVEAL` track: progressive reveal and propagation (fissures
+  opening from the center, a cut drawn along a span, a circle traced around).
+* `distanceFade(near, far)`: per-decal distance falloff (defaults to the effect range and the fog end).
+
+### 5. Lifetime
+
+Each decal has its own clock, started by `startAt(marker)` or `startAt(tick)` (default: the instance start).
+
+| Builder | Meaning |
+|---|---|
+| `lifetime(ticks)` | own lifetime from its start; 0 = sustained while the instance lives |
+| `fade(in, out)` | fade-in and fade-out (default 4, 20) |
+| `cooling(ticks, coolColor)` | glow heat 1 → 0 (power 1.6, like terrain heat), color moving from hot to cool |
+| `persist(ticks)` | may outlive its instance by this many ticks (fade-out included): the aftermath |
+| `keepOnCancel()` | a stopped instance still leaves its persisting decals |
+| `weightPhase(phase)`, `track(Param, track)` | timeline weighting and animation of `SIZE`, `ALPHA`, `INTENSITY`, `ROTATION`, `REVEAL`, `X`/`Y`/`Z`, `COLOR`, `WEIGHT`, `U_OFFSET`, `V_OFFSET` |
+
+* **Natural end** (the instance's duration runs out): persisting decals detach on each client, frozen in place (spin
+  continues), and play out their persistence; the others fade out.
+* **Cancellation** (`Handle.stop()`, `/calamidade stop`, leaving the effect's range, the live-list reconcile): the
+  instance's decals are removed at once unless `keepOnCancel()`. The server sends the same end packet for an expiry
+  and for a stop, so the client calls it a natural end when the instance is within 20 ticks of its expiry (clock
+  drift); a stop in the last second of an instance therefore leaves its persisting decals.
+* **Explicit removal** (client): `SurfaceDecals.clear()`, `SurfaceDecals.clear(effectId)`,
+  `/calamidade_client decals clear`.
+* **Bounds**: at most `Decal.MAX_DETACHED` (96) detached decals per client (the lowest tier, then the oldest, are
+  evicted); lifetimes, persistence and cooling are capped at 6000 ticks.
+* **Cleanup**: detached decals are dropped when their chunk unloads on the client, on dimension change, on disconnect;
+  the GL data texture is released on resource reload and rebuilt on use.
+* **No per-tick networking**: all of this is client-side, derived from the instance start and end the client already
+  gets.
+
+### 6. Integration
+
+* **Terrain**: `Point.terrainFront` anchors and the progression's timeline track drive a `REVEAL` or `SIZE`, so a
+  scorch spreads with a crater front or a span follows a trench. Keep the terrain heat short (or `.noHeat()`, and
+  `cracks(0)`) when decals carry the scorch and cracks, so the two do not double.
+* **Beam / BeamPath / Trail**: put the decal's anchor on the beam end point or a rig socket; `span` between two
+  points for a slash or a beam scar.
+* **Primitive, EnergyMaterial, Emission, Light, ImpactFrame, Distortion**: share timeline tracks and phases; the
+  Surface FX Lab `shockwave` drives a RING decal, a light ring and a screen shockwave with one track.
+* **Boss**: bosses start ordinary effects; their decals behave like any other (HERO priority included).
+
+### 7. Performance and budgets
+
+* **No new pass.** Decals are composed inside the existing terrain surface pass (one fullscreen pass for every
+  decal, terrain zone and front). When no terrain zone is drawn but decals are, that same pass is paid from the
+  ENGINE pool (like the coverage lights); with nothing to draw, no pass runs and the inactive frame is unchanged (the
+  shader branch is skipped by a uniform count of 0).
+* **Shared resources**: one RGBA32F data texture (16 texels per decal), the shared cookie atlas for textures, the
+  shared material and noise GLSL.
+* **Culling**: exact view-frustum test of each decal's bounding sphere, distance fade and the fog end; decals not yet
+  started or already played out are skipped before upload.
+* **Caps per profile** (LOW / BALANCED / HIGH / ULTRA): decals per frame 16 / 32 / 48 / 64; overlapping decals
+  composed per pixel 3 / 4 / 6 / 8; noise octaves 2 / 3 / 4 / 4. Admission: tier first (CRITICAL > IMPORTANT >
+  NORMAL > DECORATIVE, a **HERO** effect lifts NORMAL to IMPORTANT), then the nearest.
+* No existing budget was raised. F7 page 3 shows a "Surface" line (live, aftermath, drawn, cap, overlap, culled, over
+  cap, textured, loading, cancelled, expired, evicted, unloaded); `/calamidade_client decals list` prints it.
+
+### 8. Limitations
+
+* **Translucent blocks and fluids**: the pass reconstructs positions from the depth it reads, so a decal behind
+  water, glass or stained glass is decorated where that depth is, not on the translucent surface; decals are not
+  designed for water surfaces. Not validated in this phase.
+* **Entities**: anything that writes the same depth (mobs, players, block entities) inside the decal box and facing
+  the decal can be tinted. Keep `depth` small for decals that coexist with creatures; there is no per-object mask.
+* **Shaderpacks** (Iris/Oculus): not validated; a pack that replaces the vanilla pipeline may skip or change the
+  terrain surface pass, and the decals with it. No compatibility is claimed.
+* **Normals** come from depth differences: on block edges and at long distance the filter is approximate (edges are
+  softened, not exact).
+* Very large decals at grazing view angles cost more fill; prefer several smaller decals or a lower profile.
+* Detached decals are per client: a player who joins later does not see the aftermath of an effect that ended before.
+
+### 9. Surface FX Laboratory (VFX Sample 1.16.4)
+
+`/vfxsample surface scorch|slash|runes|frost|cracks|projection|shockwave|aftermath|hero|stress <n>|stop`. Original
+textures (`textures/decal/sigil.png`, `claw.png`, `glyph_sheet.png`, generated by
+`scripts/make_surface_textures.py`); only the public API; no sample-specific shader. `aftermath` carves a small crater
+with `.noHeat()` (undo with `/calamidade terrain undo`); `hero` is a HERO effect with charge runes, a helix lance, an
+impact frame, a shockwave ring (decal, light and distortion on one track), energy cracks, a scorch and three scars that
+stay a minute.
+
+The **Terrain Laboratory** `crater`, `trench` and `shockwave` now carry their scorch, cracks and cooling as decals
+(the terrain heat became short and crack-free so the two do not double); `meteor` and `hero` are unchanged.
+
+### 10. Validation
+
+Executed in this session (details in [VALIDACAO.md](VALIDACAO.md#0167-decal--surface-fx-english)):
+
+| Command | Result |
+|---|---|
+| `./gradlew apiDocs`, `./gradlew build dist`, `./gradlew -p examples/vfx-sample build` | green (`checkApiCompat`, `checkApiDocs`, `checkShaders`, `checkModVersion`) |
+| `./gradlew testDecals` (also in `checkBudget`) | 261 checks |
+| `./gradlew testeJogo -PtesteMods=<folder with vfx-sample-1.16.4.jar>` | 106/106 (lab definitions register; Terrain Lab demos with decals finish) |
+| `xvfb-run -a ./gradlew testSurfaceGame` (llvmpipe) | 48/48: inactive frame without pass, every demo, stop, aftermath and removal, HERO end, chunk unload, caps per profile under stress 16 |
+
+Stress comparison on llvmpipe (trend only): inactive 24.5 ms, 128 decals at LOW 66.7 ms, at HIGH 116.7 ms per frame.
+No physical-GPU performance or artistic approval is claimed. `testSurfaceGame` requires `./gradlew testeJogo` first
+(it copies its world) and the vfx-sample built.
+
+<a id="cap23"></a>
+
+## 23. Céu fantástico, eventos globais e céu por dimensão
 
 Até a 0.11, o céu de um efeito era o gradiente da Atmosphere: cor, névoa, estrelas. Um buraco negro, um portal ou um eclipse exigiam um shader próprio de tela inteira, que gastava uma vaga do orçamento de addons, só valia para quem estava no alcance da instância e não sabia esconder o sol do jogo. A 0.12 traz três peças:
 
@@ -5125,9 +5311,9 @@ Sem o passo 3, `vanillaSun(false)` e `vanillaMoon(false)` funcionam em qualquer 
 - No Nether, o teto esconde o céu: um eclipse global aparece acima dele e, debaixo, só o escurecimento.
 - Coberto por `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck` no `checkBudget`, 34 casos no `testar_glsl.cjs`, a prévia (`node scripts/previa_passes.cjs ceu`) e os testes em jogo `testeJogo` (eventos e perfis no servidor dedicado, com reinício) e `testeCeu` (cliente). Roteiro manual: TESTE-REAL.md, parte 10.
 
-<a id="cap23"></a>
+<a id="cap24"></a>
 
-## 23. Chefes: Boss API, BossBar e Rig Anchors
+## 24. Chefes: Boss API, BossBar e Rig Anchors
 
 > **0.15 (experimental):** instâncias sustentadas com fonte `EffectSource.boss` pertencem ao controlador e são soltas quando ele acaba, mesmo sem handle; diagnóstico com `/calamidade fx list`. Veja [LUZ-0.15.md, Ciclo de vida](LUZ-0.15.md#ciclo-de-vida-fonte-âncora-e-dono-015).
 
@@ -5512,9 +5698,9 @@ providers (`api.v1.client`, nunca carregadas no servidor dedicado). Servidor e c
 | Chefe que troca de dimensão (portal, `tp` entre dimensões) | revisão estática (NeoForge 21.1.267): o estado vai com a entidade (`restoreFrom` copia o attachment); a cópia antiga sai com `CHANGED_DIMENSION`; ao entrar a nova, o controlador antigo é encerrado (sustain, evento de fase e sequência soltos, barra removida para quem via) e um novo é retomado na nova dimensão, só para jogadores dela. Sequência em andamento termina na chegada. Handle antigo deixa de valer. **Sem teste automatizado** (roteiro manual: TESTE-REAL.md, caso 109) |
 | Jogador que troca de dimensão ou renasce | a barra é revista a cada 10 ticks: no outro mundo ela pode continuar visível (e receber atualização de progresso) por até 0,5 s antes de sumir; ao renascer perto, pode faltar por até 0,5 s. Limitação conhecida, não bloqueante |
 
-<a id="cap24"></a>
+<a id="cap25"></a>
 
-## 24. Arquitetura do motor
+## 25. Arquitetura do motor
 
 ```mermaid
 flowchart TD
@@ -5614,9 +5800,9 @@ O Atlas interpola coordenadas locais na abertura e usa a mesma função de posi�
 
 PerfOverlay (tecla F7) mostra o renderizador OpenGL, FPS, mediana e percentil 95 dos últimos 240 quadros, perfil de qualidade, sequências residentes, efeitos e volumes desenhados, vértices emitidos e passes de pós-processamento. Os renderizadores escrevem os contadores durante o quadro e o painel publica os valores no início do quadro seguinte, então ele sempre mostra o último quadro completo. `/calamidade_client record <segundos>` grava os mesmos dados por quadro em `calamidade_bench/frames-*.csv` na pasta do jogo. No servidor, `/calamidade bench <n> [efeito]` cria uma carga reproduzível e `/calamidade status` informa as instâncias ativas. O roteiro de uso está em [TESTE-REAL.md](TESTE-REAL.md).
 
-<a id="cap25"></a>
+<a id="cap26"></a>
 
-## 25. Criar habilidades dentro do motor
+## 26. Criar habilidades dentro do motor
 
 Para publicar uma habilidade em um JAR separado, use o [tutorial de criação de addons 0.4](ADDONS-0.4.md).
 
@@ -5695,9 +5881,9 @@ Para consumidores da 0.3.x, comece pelo [guia da API pública](API-0.3.md) e pel
 
 Ao documentar uma nova camada, inclua o registro completo, o evento que a inicia, as unidades e os limites dos parâmetros, o comportamento para observadores e um comando para reproduzir o resultado. Para eventos luminosos, descreva também o resultado com a redução de clarões ligada. Faça o exemplo compilar contra o JAR que será distribuído.
 
-<a id="cap26"></a>
+<a id="cap27"></a>
 
-## 26. Testes em GPU real e multiplayer
+## 27. Testes em GPU real e multiplayer
 
 Até a 0.4.0, toda a validação gráfica usou Mesa llvmpipe (renderização por software) com servidor integrado. Este roteiro cobre o que faltava: desempenho em placa de vídeo física e sincronização entre dois clientes. Ele usa as ferramentas da 0.5.0 e leva cerca de 40 minutos.
 
@@ -6106,9 +6292,45 @@ Native trails (Combat VFX phase 1). Full chapter and the reasoning behind each s
 6. Record per run: p50/p95 frame time, F7 trail CPU ms, segments, draw calls, simplified/rejected, and whether any
    trail flickered, popped or changed reach between profiles (expected: LOW simpler, never empty; no oscillation).
 
-<a id="cap27"></a>
+<a id="cap28"></a>
 
-## 27. Validação, medições e limites
+## 28. Validação, medições e limites
+
+### 0.16.7 Decal & Surface FX (English)
+
+Session of 2026-12-03, Calamidade Cloud container (Java 21, Gradle 9.2.1 cache, RimuLib 1.3.0, glslang, 4 shared
+vCPUs). Base `0b1cfcf` (0.16.6). Everything below was **executed in this session**. Chapter:
+[DECALS-0.16.7.md](DECALS-0.16.7.md).
+
+* **Gradle**: `./gradlew apiDocs`, then `./gradlew build dist` and `./gradlew -p examples/vfx-sample build` green
+  (`checkBudget` with `DecalCheck`, `checkFrustum`, `checkShaders` (32 shaders, terrain pass with the decal include),
+  `checkApiDocs`, `checkApiCompat`, `checkModVersion`: engine 0.16.7, sample 1.16.4 requires [0.16.7,0.17.0)).
+* **Pure** (`./gradlew testDecals`): **261 checks**. API validation and limits (33), decal frame: ground, wall,
+  ceiling, yaw, roll, span axes (18), projection weight: footprint, depth, normal filter, softness, round/rectangle and
+  their GLSL mirror (156), life envelope, persistence, cancellation and cooling color (36), admission: caps per
+  profile, tier before distance, HERO lift (10), shader includes and uniforms (8).
+* **Dedicated server** (`./gradlew testeJogo -PtesteMods=<folder with vfx-sample-1.16.4.jar>`): **106/106**. Registers
+  every Surface FX Lab definition (decals validated against their timelines at registration) and runs every Terrain
+  Lab demo with the decal changes (crater, trench, shockwave) to completion.
+* **Client in game** (`xvfb-run -a ./gradlew testSurfaceGame`, Mesa llvmpipe 1280 × 720, BALANCED/HIGH/LOW, render
+  distance 8, flat world at night): **48/48 on the final run** (report `run/test-surface/calamidade-surface.txt`,
+  13 captures in `run/test-surface/screenshots/`). Checked: inactive frame before and after the lab (no decal, **no
+  fullscreen pass**); every demo draws decals, changes the image and resolves the addon textures (sigil, claw, glyph
+  sheet) from the shared atlas; stop cancels a running instance's decals; `aftermath` keeps 4 decals drawn after its
+  60-tick instance ended (the pass runs for the residue alone), `SurfaceDecals.clear()` removes them and the pass stops;
+  the HERO attack draws 7 decals and keeps 5 persistent scars after its natural end; teleporting 4 000 blocks away
+  drops the aftermath (chunk unloaded on the client); stress 16 (128 decals in 16 overlapping cells) draws exactly the
+  cap on each profile (HIGH 48, BALANCED 32, LOW 16; the rest counted "over cap") in one shared pass.
+* **Stress comparison** (llvmpipe, trend only, not a GPU claim): inactive 24.5 ms per frame, stress 16 at LOW 66.7 ms,
+  at HIGH 116.7 ms (same session; the inactive figure varied 21.6 to 44.5 ms between measurements of the same scene).
+* **Defects found by the in-game runs and fixed before the final run**: (1) the server sends the same end packet for a
+  natural expiry and for a stop, so every natural end cancelled the decals (no aftermath): the client now treats an end
+  within 20 ticks of the expiry as natural (`StageScene.nearNaturalEnd`); (2) `ClientLevel.hasChunk` always returns
+  true, so unloaded aftermath was never dropped: the check now asks the client chunk cache. The test itself was also
+  corrected to clear previous aftermath between cases and to skip the stop check when a slow software frame let the
+  instance reach its natural end first (one INFO line on the final run: `slash`, stopped at age 55 of 80).
+* **Not run in this phase**: physical GPU, shaderpacks, translucent and fluid surfaces, two-client sync, Terrain Lab
+  client captures; unchanged Beam, Sky, Material and Impact suites. No artistic approval is implied.
 
 ### 0.16.6 Advanced Terrain (English)
 
@@ -8057,21 +8279,20 @@ As outras quatro habilidades foram acionadas pelas teclas padrão U, I, V e Y. F
 
 O cliente usou Mesa llvmpipe com OpenGL 4.5. O teste cobriu um jogador em servidor integrado. Continuam pendentes multiplayer com dois clientes e medições de desempenho em GPU física.
 
-<a id="cap28"></a>
+<a id="cap29"></a>
 
-## 28. Histórico e evolução prevista
+## 29. Histórico e evolução prevista
 
 ### Current experimental priority
 
-**0.16.6 Advanced Terrain / VFX Sample 1.16.3.** Shooting Star-oriented terrain at scale (Quasar, Hyperion, Luna,
-Halley, Solar Flare): a section-classified planner fast path (empty sections skipped, full sections without SDF
-evaluation, exact equivalence with the dense planner), progressive jobs (`TerrainProgression`: radial, inward,
-forward/backward travelling fronts, descent/ascent, any axis; duration and easing or a timeline track; FINISH or HALT),
-a job clock with backpressure, pause/resume/cancel through `TerrainJobs`, bounded chunk tickets, an overlap queue with
-revalidation, per-commit diagnostics (`/calamidade terrain stats`), and a client front (per-pixel progression mask,
-leading glow band, delayed cooling, front lights, `Point.terrainFront`) synchronized by the new `terrain_progress_v1`
-channel (state changes only). See [TERRAIN-0.16.6.md](TERRAIN-0.16.6.md). Physical-GPU and artistic validation are
-pending the maintainer's manual test.
+**0.16.7 Decal & Surface FX / VFX Sample 1.16.4.** Temporary surface effects projected onto the world (`Decal`,
+`Effects.decals`): scorch, glowing cracks, runes and ritual circles, frost, slash marks, contamination, shock rings and
+addon textures on ground, walls, ceilings and uneven terrain; procedural patterns and textures, alpha/multiply/additive,
+emission and energy materials on the glow, reveal and propagation, cooling, persistence after the instance with a
+bounded client aftermath; composed in the existing terrain surface pass with frustum, distance and coverage limits and
+HERO admission. Decals never change blocks or create lights: destruction (`carve`), explicit transformation
+(`TerrainPalette`) and surface FX stay independent. See [DECALS-0.16.7.md](DECALS-0.16.7.md). Physical-GPU and
+artistic validation are pending the maintainer's manual test.
 
 **Completed in this line:**
 
@@ -8081,9 +8302,10 @@ pending the maintainer's manual test.
 - **0.16.4 Material & Emission** — implemented, awaiting manual approval. See [MATERIAL-0.16.4.md](MATERIAL-0.16.4.md).
 - **0.16.5 Advanced Beam & Trail** — implemented, awaiting manual approval. Deferred refinements recorded for later:
   **image-textured beams** and **selective bloom on beams** (see [BEAM-0.16.5.md](BEAM-0.16.5.md#8-limitations)).
-- **0.16.6 Advanced Terrain** — implemented (this version), awaiting manual approval.
+- **0.16.6 Advanced Terrain** — implemented, awaiting manual approval. See [TERRAIN-0.16.6.md](TERRAIN-0.16.6.md).
+- **0.16.7 Decal & Surface FX** — implemented (this version), awaiting manual approval.
 
-**Next, in Shooting Star-oriented order (not started):** Decal API, Particle Engine, Sky Objects & Cinematics. Each reuses the shared infrastructure (trail lane batches and rows, materials,
+**Next, in Shooting Star-oriented order (not started):** Particle Engine, Sky Objects & Cinematics (advanced sky, synthetic cinematics). Each reuses the shared infrastructure (trail lane batches and rows, materials,
 primitives, beam paths, budgets with HERO priority) instead of parallel systems, with selective quality scaling and
 backwards compatibility. The longer-term rendering recommendations of the Shooting Star investigation are kept below in
 [Shooting Star capability objective](#shooting-star-capability-objective-future-rendering-work).
@@ -8093,7 +8315,7 @@ backwards compatibility. The longer-term rendering recommendations of the Shooti
 The objective stays: let addon developers reach Shooting Star Demo-class sophistication (Quasar, Hyperion, Solar Flare,
 SA Series) through coherent layering, animation, scale, lighting and composition, with native, budgeted, opt-in APIs
 and without imposing an artistic style. The recommendations below come from the original Shooting Star technical
-investigation and are **future work: none of them is implemented in 0.16.6**. They complement, and do not replace, the
+investigation and are **future work: none of them is implemented in 0.16.7**. They complement, and do not replace, the
 priorities above and the deferred items further down.
 
 #### Advanced celestial rendering
@@ -8330,7 +8552,9 @@ template. Each phase reuses the previous ones' infrastructure instead of adding 
    **0.16.1 hotfixes** (same branch): part A, the shared **Emission** composition ([EMISSION-0.16.1.md](EMISSION-0.16.1.md));
    part B, the **Celestial** overrides of the vanilla sun and moon at their own draw ([CELESTIAL-0.16.1.md](CELESTIAL-0.16.1.md),
    Celestial Laboratory in vfx-sample 1.15.2). Not a Combat VFX phase.
-2. **Decal & Surface FX API** — planned, not started (scorch marks, frost, slash marks projected on blocks).
+2. **Decal & Surface FX API — 0.16.7 experimental, implemented** (awaiting manual approval): projected surface
+   decals with procedural patterns and addon textures, reveal, cooling and bounded aftermath, composed in the terrain
+   surface pass ([DECALS-0.16.7.md](DECALS-0.16.7.md)).
 3. **Impact & Distortion API - 0.16.3 experimental, implemented and manually approved** (completed ahead of decals). Original compositor, additive ImpactFrame, Distortion and ScreenRegion; shared bounded post pass; lab and limitations in [IMPACT-0.16.3.md](IMPACT-0.16.3.md).
    **0.16.4 Material & Emission** (not a numbered phase): procedural energy materials, emission rim/heat/detail,
    world-space primitives in the trail lane, light source radius and highlights, oscillator tracks

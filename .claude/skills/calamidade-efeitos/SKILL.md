@@ -1,6 +1,6 @@
 ---
 name: calamidade-efeitos
-description: Creates or changes visual effects of Calamidade_Awakening (a VFX engine for Minecraft 1.21.1, NeoForge, RimuLib) and its addons — definition, HERO priority, Timeline, Atmosphere (sky, fog, exposure), Beam, Light (light on the world, cookies, spotlights, projectors), Trails and ribbons (0.16: projectile, sword and weapon trails, swept arcs, procedural ribbons), Emission (0.16.1: neon, plasma, glow, halo, bloom, luminous gradients on trails, beams and lights; 0.16.4: rim, heat, texture detail), EnergyMaterial (0.16.4: procedural plasma, electric filaments, coronas, cells, runes, streaks), Advanced beams (0.16.5: curved, spline and segmented beam paths, helix strands, branching lightning, whips, flares, caps, retraction, lights along curves, ribbon strands and cross-sections), Primitive (0.16.4: billboards, flares, discs, rings, planes, energy columns), Terrain API (craters, trenches, burnt edge, a meteor that becomes a block, a falling structure; 0.16.6: large craters and progressive fronts that open outward, travel along a trench or descend, synchronized with beams and lights), Sky API, bosses, post-processing passes with GLSL shaders, world meshes, camera, server gameplay cues and tests with F7 and bench. Use it when asked for an effect, ability, attack, shader, beam, trail, ribbon, slash, sword trail, ring, bubble, impact frame, sky, fog, crater or terrain destruction for Calamidade, or for an addon that uses the dev.calamidade_awakening.api.v1 API.
+description: Creates or changes visual effects of Calamidade_Awakening (a VFX engine for Minecraft 1.21.1, NeoForge, RimuLib) and its addons — definition, HERO priority, Timeline, Atmosphere (sky, fog, exposure), Beam, Light (light on the world, cookies, spotlights, projectors), Trails and ribbons (0.16: projectile, sword and weapon trails, swept arcs, procedural ribbons), Emission (0.16.1: neon, plasma, glow, halo, bloom, luminous gradients on trails, beams and lights; 0.16.4: rim, heat, texture detail), EnergyMaterial (0.16.4: procedural plasma, electric filaments, coronas, cells, runes, streaks), Advanced beams (0.16.5: curved, spline and segmented beam paths, helix strands, branching lightning, whips, flares, caps, retraction, lights along curves, ribbon strands and cross-sections), Primitive (0.16.4: billboards, flares, discs, rings, planes, energy columns), Terrain API (craters, trenches, burnt edge, a meteor that becomes a block, a falling structure; 0.16.6: large craters and progressive fronts that open outward, travel along a trench or descend, synchronized with beams and lights), Decal & Surface FX (0.16.7: scorch marks, glowing cracks, runes and ritual circles, frost, slash marks, contamination, shock rings and addon textures projected on ground, walls, ceilings and uneven terrain, with reveal, cooling and aftermath), Sky API, bosses, post-processing passes with GLSL shaders, world meshes, camera, server gameplay cues and tests with F7 and bench. Use it when asked for an effect, ability, attack, shader, beam, trail, ribbon, slash, sword trail, ring, bubble, impact frame, scorch mark, decal, rune circle, frost, cracks, sky, fog, crater or terrain destruction for Calamidade, or for an addon that uses the dev.calamidade_awakening.api.v1 API.
 ---
 
 # Creating effects in Calamidade_Awakening
@@ -164,6 +164,27 @@ Start from the skeleton: `python3 scripts/novo_efeito.py <namespace> <name> --pr
   classic commit, and did not reliably lower the worst tick in measurements; use it for presentation. Check `/calamidade terrain stats` (plan vs server-thread cost, MSPT).
 - Reference: `docs/TERRAIN-0.16.6.md`; lab `/vfxsample terrain crater|trench|shockwave|meteor|excavate|hero`
   (`examples/vfx-sample/.../terrain/TerrainLab.java`).
+
+### 3e-ter. Surface decals (optional, 0.16.7, experimental)
+
+- `Effects.decals(id, Decal.ground(Point.center(), 5).pattern(Decal.Pattern.SCORCH).blend(Decal.Blend.MULTIPLY)
+  .color(0xff2a1a12).glow(0xffff6a1c, 3).cooling(200, 0xff5a0a02).startAt("impact").fade(3, 200).persist(900).build())`
+  after `register` and `timeline` (up to 8 per effect). Factories: `ground(point, r)`, `wall(point, w, h)`,
+  `ceiling(point, r)`, `at(point, w, l).orientation(yaw, pitch)`, `span(from, to, width)`.
+- Projection: `depth(blocks)` (deep for crater walls), `normalFilter(minCos)` (0 for uneven terrain; .5 keeps a wall
+  decal off the floor), `softness`, `round`, `roll`, `spin`, `distanceFade`.
+- Look: `pattern(SCORCH|CRACKS|RUNES|FROST|SLASH|RING|CONTAMINATION|SOLID)` or `texture("ns:textures/....png")`
+  (white on transparent takes the colors; `frames(n, fps)`, `uvScroll`, `pixelated`), `blend(ALPHA|MULTIPLY|ADDITIVE)`,
+  `glow`, `emission(Emission)`, `material(EnergyMaterial)`, `reveal(RADIAL|LINEAR|ANGULAR, frontGlow)` with a `REVEAL`
+  track, `track(Param.SIZE, "radius")` to grow with a shockwave.
+- Lifetime: `lifetime`, `fade(in, out)`, `cooling(ticks, cool)`, `persist(ticks)` (aftermath after a natural end;
+  `Handle.stop()` cancels unless `keepOnCancel()`), `weightPhase`, `priority`. Client: `SurfaceDecals.clear()`.
+- Rules: a decal never changes a block and never lights the scene (add a `Light` on the same track). For ordinary
+  attacks use `carve` + decals and keep terrain heat short (`cracks(0)`, short `cooling`, or `.noHeat()`) so the two
+  do not double; a `TerrainPalette` only for explicit transformations.
+- Reference: `docs/DECALS-0.16.7.md`; lab `/vfxsample surface scorch|slash|runes|frost|cracks|projection|shockwave|
+  aftermath|hero|stress <n>|stop` (`examples/vfx-sample/.../surface/SurfaceLab.java`). Tests: `testDecals`,
+  `xvfb-run -a ./gradlew testSurfaceGame`.
 
 ### 3f. Sky, global events and per-dimension sky (optional, 0.12.0)
 

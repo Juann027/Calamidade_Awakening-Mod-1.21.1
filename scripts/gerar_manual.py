@@ -34,6 +34,7 @@ CHAPTERS = [
     ("INTEGRACAO-0.10.md", "Integração com outros mods: orientação, fontes, limites e gatilhos"),
     ("TERRENO-0.11.md", "Terrain API: destruição, crateras e objetos que viram blocos reais"),
     ("TERRAIN-0.16.6.md", "Advanced Terrain (0.16.6, experimental)"),
+    ("DECALS-0.16.7.md", "Decal & Surface FX (0.16.7, experimental)"),
     ("CEU-0.12.md", "Céu fantástico, eventos globais e céu por dimensão"),
     ("BOSSES-0.13.md", "Chefes: Boss API, BossBar e Rig Anchors"),
     ("ARQUITETURA.md", "Arquitetura do motor"),

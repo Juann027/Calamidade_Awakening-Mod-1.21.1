@@ -1,5 +1,41 @@
 # Validação, medições e limites
 
+## 0.16.7 Decal & Surface FX (English)
+
+Session of 2026-12-03, Calamidade Cloud container (Java 21, Gradle 9.2.1 cache, RimuLib 1.3.0, glslang, 4 shared
+vCPUs). Base `0b1cfcf` (0.16.6). Everything below was **executed in this session**. Chapter:
+[DECALS-0.16.7.md](DECALS-0.16.7.md).
+
+* **Gradle**: `./gradlew apiDocs`, then `./gradlew build dist` and `./gradlew -p examples/vfx-sample build` green
+  (`checkBudget` with `DecalCheck`, `checkFrustum`, `checkShaders` (32 shaders, terrain pass with the decal include),
+  `checkApiDocs`, `checkApiCompat`, `checkModVersion`: engine 0.16.7, sample 1.16.4 requires [0.16.7,0.17.0)).
+* **Pure** (`./gradlew testDecals`): **261 checks**. API validation and limits (33), decal frame: ground, wall,
+  ceiling, yaw, roll, span axes (18), projection weight: footprint, depth, normal filter, softness, round/rectangle and
+  their GLSL mirror (156), life envelope, persistence, cancellation and cooling color (36), admission: caps per
+  profile, tier before distance, HERO lift (10), shader includes and uniforms (8).
+* **Dedicated server** (`./gradlew testeJogo -PtesteMods=<folder with vfx-sample-1.16.4.jar>`): **106/106**. Registers
+  every Surface FX Lab definition (decals validated against their timelines at registration) and runs every Terrain
+  Lab demo with the decal changes (crater, trench, shockwave) to completion.
+* **Client in game** (`xvfb-run -a ./gradlew testSurfaceGame`, Mesa llvmpipe 1280 × 720, BALANCED/HIGH/LOW, render
+  distance 8, flat world at night): **48/48 on the final run** (report `run/test-surface/calamidade-surface.txt`,
+  13 captures in `run/test-surface/screenshots/`). Checked: inactive frame before and after the lab (no decal, **no
+  fullscreen pass**); every demo draws decals, changes the image and resolves the addon textures (sigil, claw, glyph
+  sheet) from the shared atlas; stop cancels a running instance's decals; `aftermath` keeps 4 decals drawn after its
+  60-tick instance ended (the pass runs for the residue alone), `SurfaceDecals.clear()` removes them and the pass stops;
+  the HERO attack draws 7 decals and keeps 5 persistent scars after its natural end; teleporting 4 000 blocks away
+  drops the aftermath (chunk unloaded on the client); stress 16 (128 decals in 16 overlapping cells) draws exactly the
+  cap on each profile (HIGH 48, BALANCED 32, LOW 16; the rest counted "over cap") in one shared pass.
+* **Stress comparison** (llvmpipe, trend only, not a GPU claim): inactive 24.5 ms per frame, stress 16 at LOW 66.7 ms,
+  at HIGH 116.7 ms (same session; the inactive figure varied 21.6 to 44.5 ms between measurements of the same scene).
+* **Defects found by the in-game runs and fixed before the final run**: (1) the server sends the same end packet for a
+  natural expiry and for a stop, so every natural end cancelled the decals (no aftermath): the client now treats an end
+  within 20 ticks of the expiry as natural (`StageScene.nearNaturalEnd`); (2) `ClientLevel.hasChunk` always returns
+  true, so unloaded aftermath was never dropped: the check now asks the client chunk cache. The test itself was also
+  corrected to clear previous aftermath between cases and to skip the stop check when a slow software frame let the
+  instance reach its natural end first (one INFO line on the final run: `slash`, stopped at age 55 of 80).
+* **Not run in this phase**: physical GPU, shaderpacks, translucent and fluid surfaces, two-client sync, Terrain Lab
+  client captures; unchanged Beam, Sky, Material and Impact suites. No artistic approval is implied.
+
 ## 0.16.6 Advanced Terrain (English)
 
 Session of 2026-12-03, Calamidade Cloud container (Java 21, Gradle 9.2.1 cache, RimuLib 1.3.0, glslang, 4 shared
