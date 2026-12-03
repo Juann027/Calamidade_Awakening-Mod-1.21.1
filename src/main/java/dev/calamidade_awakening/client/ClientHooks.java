@@ -437,6 +437,10 @@ public final class ClientHooks {
             .then(net.minecraft.commands.Commands.literal("decals")
                 .then(net.minecraft.commands.Commands.literal("list").executes(ctx -> decalsCommand(false)))
                 .then(net.minecraft.commands.Commands.literal("clear").executes(ctx -> decalsCommand(true))))
+            // 0.16.8: native particles of this client: list the last frame's counters, or drop every particle.
+            .then(net.minecraft.commands.Commands.literal("particles")
+                .then(net.minecraft.commands.Commands.literal("list").executes(ctx -> particlesCommand(false)))
+                .then(net.minecraft.commands.Commands.literal("clear").executes(ctx -> particlesCommand(true))))
             .then(net.minecraft.commands.Commands.literal("coverage")
                 .then(net.minecraft.commands.Commands.literal("on").executes(ctx -> coverage(true)))
                 .then(net.minecraft.commands.Commands.literal("off").executes(ctx -> coverage(false))))
@@ -454,6 +458,17 @@ public final class ClientHooks {
                                 "A recording is already running"), false);
                         return started ? 1 : 0;
                     }))));
+    }
+
+    /** 0.16.8: /calamidade_client particles list|clear. */
+    private static int particlesCommand(boolean clear) {
+        int alive = TRAILS.particles.alive();
+        if (clear) TRAILS.particles.clear();
+        var player = Minecraft.getInstance().player;
+        if (player != null) player.displayClientMessage(clear
+            ? Component.translatableWithFallback("perf.calamidade_awakening.particles.cleared", "Cleared %s particles", alive)
+            : Component.literal(TRAILS.particles.summary()), false);
+        return Math.max(1, alive);
     }
 
     /** 0.16.7: /calamidade_client decals list|clear. */

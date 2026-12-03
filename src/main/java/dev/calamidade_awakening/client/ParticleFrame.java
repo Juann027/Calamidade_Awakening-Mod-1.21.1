@@ -61,6 +61,7 @@ final class ParticleFrame {
     private final List<ParticleBudget.Request> requests = new ArrayList<>();
     private final int[] totals = new int[3];
     private ParticleBudget.Limits limits = ParticleBudget.of("BALANCED");
+    private String limitsProfile;
     private double now;
     private int residentTotal, collisionsLeft;
     private static final com.sun.management.ThreadMXBean THREADS = threads();
@@ -210,11 +211,19 @@ final class ParticleFrame {
         long alloc0 = allocated();
         this.now = now;
         resetStats();
-        limits = ParticleBudget.of(profile);
-        stats.limits = limits.name() + " " + limits.drawn() + "/" + limits.resident() + "/" + limits.draws();
+        if (!profile.equals(limitsProfile)) {
+            limits = ParticleBudget.of(profile);
+            limitsProfile = profile;
+            stats.limits = limits.name() + " " + limits.drawn() + "/" + limits.resident() + "/" + limits.draws();
+        }
         visible.clear();
         requests.clear();
         boolean any = false;
+        if (live.isEmpty() && scene.noEvents()) {
+            stats.simulateMs = 0;
+            stats.allocatedBytes = Math.max(0, allocated() - alloc0);
+            return false;
+        }
         for (StageEvent ev : scene.events()) {
             VisualKind kind = VisualKind.byId(ev.visual());
             if (kind == null || kind.particles().isEmpty()) continue;
@@ -228,7 +237,11 @@ final class ParticleFrame {
             inst.event = ev;
             any = true;
         }
-        if (live.isEmpty()) { stats.simulateMs = 0; return false; }
+        if (live.isEmpty()) {
+            stats.simulateMs = 0;
+            stats.allocatedBytes = Math.max(0, allocated() - alloc0);
+            return false;
+        }
         // Unseen live instances left the scene without an end message (level reload, scene drop): same end policy.
         for (Iterator<Instance> it = live.values().iterator(); it.hasNext(); ) {
             Instance inst = it.next();

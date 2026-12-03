@@ -142,6 +142,9 @@ public final class StageScene {
     /** Resident instances, read-only (0.11.0: dust bursts of terrain edits). */
     public java.util.Collection<StageEvent> events() { return java.util.Collections.unmodifiableCollection(active.values()); }
 
+    /** 0.16.8: true when no instance is active (lets idle lanes skip without allocating an iterator). */
+    public boolean noEvents() { return active.isEmpty(); }
+
     /** True while the instance with this order is resident (0.11.0, terrain state pruning). */
     public boolean has(long order) { return active.containsKey(order); }
 

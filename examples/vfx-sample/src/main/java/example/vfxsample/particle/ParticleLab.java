@@ -117,25 +117,25 @@ public final class ParticleLab {
     private static void emitters() {
         Effects.register(id("emitters"), definition(400, 18, CYAN));
         Effects.timeline(id("emitters"), Timeline.builder(400).phase("on", 0, 400, 10, 30).build());
-        Beam beam = Beam.builder(at(10.5, .5, 0), at(10.5, 6, 0)).width(.08f, .4f).color(WHITE, VIOLET).weightPhase("on")
+        Beam beam = Beam.builder(at(-10.5, .5, 0), at(-10.5, 6, 0)).width(.08f, .4f).color(WHITE, VIOLET).weightPhase("on")
             .path(BeamPath.straight().helix(.6f, 3, .5f).build()).build();
         Effects.beams(id("emitters"), beam);
         float rate = 70;
         Effects.particles(id("emitters"),
-            ParticleEmitter.at(at(-10.5, 2, 0)).sphere(1).rate(rate).radial(.6f).lifetime(30, 40).size(.05f, .07f)
+            ParticleEmitter.at(at(10.5, 2, 0)).sphere(1).rate(rate).radial(.6f).lifetime(30, 40).size(.05f, .07f)
                 .colors(CYAN).blend(Trail.Blend.ADDITIVE).intensity(1.5f).emitPhase("on").build(),
-            ParticleEmitter.at(at(-7.5, .2, 0)).hemisphere(1.2f).surfaceOnly().rate(rate).radial(.8f).lifetime(30, 40)
+            ParticleEmitter.at(at(7.5, .2, 0)).hemisphere(1.2f).surfaceOnly().rate(rate).radial(.8f).lifetime(30, 40)
                 .size(.05f, .07f).colors(AZURE).blend(Trail.Blend.ADDITIVE).intensity(1.5f).emitPhase("on").build(),
-            ParticleEmitter.at(at(-4.5, .2, 0)).disc(1.2f).rate(rate).speed(.8f, 1.6f).spread(0).lifetime(30, 40)
+            ParticleEmitter.at(at(4.5, .2, 0)).disc(1.2f).rate(rate).speed(.8f, 1.6f).spread(0).lifetime(30, 40)
                 .size(.05f, .07f).colors(JADE).blend(Trail.Blend.ADDITIVE).intensity(1.5f).emitPhase("on").build(),
-            ParticleEmitter.at(at(-1.5, .2, 0)).ring(1.2f, .15f).rate(rate).speed(1, 1.6f).spread(0).lifetime(30, 40)
+            ParticleEmitter.at(at(1.5, .2, 0)).ring(1.2f, .15f).rate(rate).speed(1, 1.6f).spread(0).lifetime(30, 40)
                 .size(.05f, .07f).colors(GOLD).blend(Trail.Blend.ADDITIVE).intensity(1.5f).emitPhase("on").build(),
-            ParticleEmitter.at(at(1.5, 1.2, 0)).box(.9f, .9f, .9f).surfaceOnly().rate(rate).lifetime(30, 40).size(.05f, .07f)
+            ParticleEmitter.at(at(-1.5, 1.2, 0)).box(.9f, .9f, .9f).surfaceOnly().rate(rate).lifetime(30, 40).size(.05f, .07f)
                 .colors(WHITE).emitPhase("on").build(),
-            ParticleEmitter.at(at(4.5, .2, 0)).cone(18, .2f).rate(rate).speed(3, 4).drag(1).gravity(1).lifetime(30, 40)
+            ParticleEmitter.at(at(-4.5, .2, 0)).cone(18, .2f).rate(rate).speed(3, 4).drag(1).gravity(1).lifetime(30, 40)
                 .size(.05f, .07f).colors(MAGENTA).blend(Trail.Blend.ADDITIVE).intensity(1.5f).facing(Facing.VELOCITY)
                 .stretch(.04f).emitPhase("on").build(),
-            ParticleEmitter.between(at(6.5, .3, -1.5), at(8.5, 3.5, 1.5)).rate(rate).speed(.2f, .5f).lifetime(30, 40)
+            ParticleEmitter.between(at(-6.5, .3, -1.5), at(-8.5, 3.5, 1.5)).rate(rate).speed(.2f, .5f).lifetime(30, 40)
                 .size(.05f, .07f).colors(ICE).blend(Trail.Blend.ADDITIVE).intensity(1.5f).emitPhase("on").build(),
             ParticleEmitter.along(beam).rate(rate * 1.5f).radial(.5f).lifetime(20, 30).size(.04f, .06f).colors(VIOLET, MAGENTA)
                 .blend(Trail.Blend.ADDITIVE).intensity(2).emitPhase("on").build());
@@ -248,7 +248,7 @@ public final class ParticleLab {
                 .alphaOverLife(Trail.Curve.smoothPoints(0, 1, 1, 0)).colors(CYAN, AZURE).blend(Trail.Blend.ADDITIVE).intensity(2)
                 .look(plasma).track(ParticleEmitter.Param.INTENSITY, "throb").emitPhase("on").build(),
             ParticleEmitter.at(at(0, 1.5, 0)).sphere(.6f).rate(80).radial(1).attract(Point.caster(0, 1.1, 0), 14).drag(.8f)
-                .lifetime(60, 100).size(.06f, .1f).colors(VIOLET, MAGENTA).blend(Trail.Blend.ADDITIVE).intensity(2.5f)
+                .lifetime(60, 100).size(.03f, .05f).colors(VIOLET, MAGENTA).blend(Trail.Blend.ADDITIVE).intensity(2.5f)
                 .look(electric).emitPhase("on").build(),
             ParticleEmitter.at(at(0, 1.5, 0)).sphere(.3f).rate(40).radial(.3f).lifetime(20, 30).size(.03f, .05f)
                 .colors(WHITE, CYAN).blend(Trail.Blend.ADDITIVE).intensity(3).emitPhase("on").build());

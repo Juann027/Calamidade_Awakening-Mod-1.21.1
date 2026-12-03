@@ -98,6 +98,8 @@ public final class CalamidadeTeste {
         if (FMLEnvironment.dist == Dist.CLIENT && "material".equals(System.getProperty("calamidade.teste"))) MaterialScript.register();
         // 0.16.7: Decal & Surface FX in game with the Surface FX Laboratory of the vfx-sample (xvfb-run -a ./gradlew testSurfaceGame).
         if (FMLEnvironment.dist == Dist.CLIENT && "surface".equals(System.getProperty("calamidade.teste"))) SurfaceScript.register();
+        // 0.16.8: Particle Engine in game with the Particle Laboratory of the vfx-sample (xvfb-run -a ./gradlew testParticlesGame).
+        if (FMLEnvironment.dist == Dist.CLIENT && "particles".equals(System.getProperty("calamidade.teste"))) ParticleScript.register();
         // 0.16.5: Advanced Beam & Trail (Advanced Beam & Trail Laboratory of the vfx-sample).
         if (FMLEnvironment.dist == Dist.CLIENT && "beams".equals(System.getProperty("calamidade.teste"))) BeamScript.register();
     }
@@ -348,7 +350,7 @@ public final class CalamidadeTeste {
     private static void started(ServerStartedEvent event) {
         String fase = System.getProperty("calamidade.teste");
         if (fase == null || fase.isBlank() || fase.equals("cliente") || fase.equals("medicao") || fase.equals("atlas")
-            || fase.equals("ceu") || fase.equals("chefe") || fase.equals("orfaos") || fase.equals("luz") || fase.equals("trails") || fase.equals("celestial") || fase.equals("impact") || fase.equals("material") || fase.equals("surface") || fase.equals("beams") || fase.equals("backdrop") || fase.equals("estrelas") || fase.equals("imagens")) return;
+            || fase.equals("ceu") || fase.equals("chefe") || fase.equals("orfaos") || fase.equals("luz") || fase.equals("trails") || fase.equals("celestial") || fase.equals("impact") || fase.equals("material") || fase.equals("surface") || fase.equals("particles") || fase.equals("beams") || fase.equals("backdrop") || fase.equals("estrelas") || fase.equals("imagens")) return;
         Thread thread = new Thread(new Roteiro(event.getServer(), fase), "Calamidade teste em jogo");
         thread.setDaemon(true);
         thread.start();

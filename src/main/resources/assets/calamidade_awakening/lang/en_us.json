@@ -292,5 +292,6 @@
   "calamidade_awakening.configuration.trailDetail.tooltip": "Percent of the quality profile's trail and segment caps (25 to 200). Lower values simplify trails sooner; shapes and reach stay.",
   "perf.calamidade_awakening.trails.emission": "  emissive %s · blooming %s · glow draw calls %s · bloom composites %s · glow buffer %s KiB",
   "perf.calamidade_awakening.trails.primitives": "  primitives %s resolved · %s drawn · %s culled · %s over the cap · %s quads",
-  "perf.calamidade_awakening.native_screen": "Distortion: %s regions / impact: %s grades"
+  "perf.calamidade_awakening.native_screen": "Distortion: %s regions / impact: %s grades",
+  "perf.calamidade_awakening.particles.cleared": "Cleared %s particles"
 }
