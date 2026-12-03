@@ -260,12 +260,14 @@ public final class TerrainEdit {
     private final String heatTrack;
     private final float smoke, cracks;
     private final StandIn standIn;
+    private final TerrainProgression progression;
 
     private TerrainEdit(Builder b) {
         shape = b.shape; marker = b.marker; palette = b.palette; thickness = b.thickness; fill = b.fill;
         structure = b.structure; structureX = b.structureX; structureY = b.structureY; structureZ = b.structureZ;
         blocksPerTick = b.blocksPerTick; blockEntities = b.blockEntities; heat = b.heat; cooling = b.cooling;
         glow = b.glow; heatTrack = b.heatTrack; smoke = b.smoke; cracks = b.cracks; standIn = b.standIn;
+        progression = b.progression;
     }
 
     /** New edit that carves {@code shape}; call {@link Builder#commitAt} before {@link Builder#build}. */
@@ -307,6 +309,8 @@ public final class TerrainEdit {
     public float cracks() { return cracks; }
     /** Falling stand-in, or null. */
     public StandIn standIn() { return standIn; }
+    /** (0.16.6) Progressive execution of the commit (a destruction front), or null for the classic commit. */
+    public TerrainProgression progression() { return progression; }
 
     /**
      * Heat 0..1 at a local age, {@code sinceCommit} ticks after the commit (negative before it): 0 before the commit;
@@ -338,6 +342,8 @@ public final class TerrainEdit {
             if (standIn.kind() == StandIn.Kind.STRUCTURE && structure == null)
                 throw new IllegalArgumentException("A structure stand-in needs Builder.structure(...)");
         }
+        if (progression != null && progression.track() != null && !timeline.hasTrack(progression.track()))
+            throw new IllegalArgumentException("Unknown progression track: " + progression.track());
     }
 
     /** Readable form with the shape, the marker and the structure. */
@@ -361,6 +367,7 @@ public final class TerrainEdit {
         private String heatTrack;
         private float smoke = .5f, cracks = .8f;
         private StandIn standIn;
+        private TerrainProgression progression;
 
         private Builder(TerrainShape shape) { this.shape = shape; }
 
@@ -446,6 +453,17 @@ public final class TerrainEdit {
 
         /** Falling stand-in drawn by the client before the commit (see {@link StandIn}). */
         public Builder standIn(StandIn standIn) { this.standIn = Objects.requireNonNull(standIn, "standIn"); return this; }
+
+        /**
+         * (0.16.6) Progressive commit: from the marker the edit advances as a destruction front (radial, directional,
+         * descending...) on a deterministic schedule instead of writing everything at once (see
+         * {@link TerrainProgression}). The heat follows the front on the client; progress is queryable on the server
+         * ({@code TerrainJobs.progress}) and followable by visuals ({@code Point.terrainFront}).
+         */
+        public Builder progressive(TerrainProgression progression) {
+            this.progression = Objects.requireNonNull(progression, "progression");
+            return this;
+        }
 
         /** The edit; throws when the commit marker is missing. */
         public TerrainEdit build() {

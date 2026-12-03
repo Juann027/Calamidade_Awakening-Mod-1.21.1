@@ -37,8 +37,11 @@ public final class TerrainPlan {
      * @param index  packed local positions {@code y << 8 | z << 4 | x}, ascending
      * @param action action per entry
      * @param value  palette entry (bands) or structure palette index (structure); 0 otherwise
+     * @param wave   (0.16.6) wave of a progressive plan (a section may then appear once per wave, as slices); 0 otherwise
      */
-    public record Section(int x, int y, int z, short[] index, byte[] action, short[] value) {
+    public record Section(int x, int y, int z, short[] index, byte[] action, short[] value, int wave) {
+        /** A section of a classic (not progressive) plan: wave 0. */
+        public Section(int x, int y, int z, short[] index, byte[] action, short[] value) { this(x, y, z, index, action, value, 0); }
         /** Entries in this section. */
         public int size() { return index.length; }
         /** World block x of entry {@code i}. */
@@ -51,13 +54,35 @@ public final class TerrainPlan {
         public long key() { return sectionKey(x, y, z); }
     }
 
+    /**
+     * (0.16.6) Planning diagnostics.
+     *
+     * @param scanned  cells whose shape distance was evaluated one by one
+     * @param sections sections of the bounding box
+     * @param full     sections proven fully carved by the analytic bounds (not scanned)
+     * @param empty    sections proven untouched by the analytic bounds (not scanned)
+     * @param partial  sections scanned cell by cell
+     * @param nanos    planning time on the worker thread, nanoseconds (scheduling included)
+     */
+    public record Stats(long scanned, int sections, int full, int empty, int partial, long nanos) {
+        Stats withNanos(long value) { return new Stats(scanned, sections, full, empty, partial, value); }
+    }
+
     private final List<Section> sections;
     private final int total;
+    private final Stats stats;
+    private final int[] waveStart;
     private final int[] counts;
     private final int minX, minY, minZ, maxX, maxY, maxZ;
     private final int rotation, structureX, structureY, structureZ;
 
-    TerrainPlan(List<Section> sections, int[] counts, int[] bounds, int rotation, int[] structure) {
+    TerrainPlan(List<Section> sections, int[] counts, int[] bounds, int rotation, int[] structure, Stats stats) {
+        this(sections, counts, bounds, rotation, structure, stats, null);
+    }
+
+    TerrainPlan(List<Section> sections, int[] counts, int[] bounds, int rotation, int[] structure, Stats stats, int[] waveStart) {
+        this.stats = stats;
+        this.waveStart = waveStart;
         this.sections = List.copyOf(sections);
         int sum = 0;
         for (int c : counts) sum += c;
@@ -91,6 +116,29 @@ public final class TerrainPlan {
     public int maxY() { return maxY; }
     /** Largest block z of an entry (inclusive). */
     public int maxZ() { return maxZ; }
+    /** (0.16.6) Planning diagnostics. */
+    public Stats stats() { return stats; }
+
+    TerrainPlan withNanos(long nanos) {
+        return new TerrainPlan(sections, counts, new int[] {minX, minY, minZ, maxX, maxY, maxZ}, rotation,
+            new int[] {structureX, structureY, structureZ}, stats.withNanos(nanos), waveStart);
+    }
+
+    /** (0.16.6) True for a plan ordered in waves by {@link TerrainSchedule} (a progressive edit). */
+    public boolean progressive() { return waveStart != null; }
+
+    /** (0.16.6) Number of waves of a progressive plan (0 for a classic plan). */
+    public int waves() { return waveStart == null ? 0 : waveStart.length - 1; }
+
+    /**
+     * (0.16.6) Index in {@link #sections()} of the first slice of wave {@code w}, 0..{@link #waves()} ({@code waves()}
+     * gives the slice count). A classic plan answers 0 for 0 and the section count otherwise.
+     */
+    public int waveStart(int w) {
+        if (waveStart == null) return w <= 0 ? 0 : sections.size();
+        return waveStart[Math.clamp(w, 0, waveStart.length - 1)];
+    }
+
     /** Structure rotation in 90° clockwise steps, 0..3 (0 without a structure). */
     public int rotation() { return rotation; }
     /** World x of the structure's lowest corner (0 without a structure). */

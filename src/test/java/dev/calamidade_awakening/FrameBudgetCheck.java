@@ -66,6 +66,7 @@ public final class FrameBudgetCheck {
         SourceCheck.run();
         TriggerCheck.run();
         TerrainCheck.run();
+        AdvancedTerrainCheck.run();
         BossCheck.run();
         LimitsCheck.run();
         AutoQualityCheck.run();

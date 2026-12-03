@@ -324,6 +324,17 @@ tasks.register('testBeams', JavaExec) {
     mainClass = 'dev.calamidade_awakening.AdvancedBeamCheck'
 }
 
+// 0.16.6: Advanced Terrain pure tests (fast planner = dense reference planner entry by entry, determinism, wave schedule
+// of progressive edits, progression clock, API validation) and the planning measurements against the reference.
+// Also part of checkBudget (without printing the measurements).
+tasks.register('testTerrain', JavaExec) {
+    group = 'verification'
+    description = 'Advanced Terrain planner equivalence, schedule and measurement tests (pure, no game launch).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.calamidade_awakening.AdvancedTerrainCheck'
+}
+
 // 0.16.4: WebGL preview data of primitives and materials (real PrimitiveMesher geometry and EmissionRows packing),
 // printed as JSON for scripts/material_preview.cjs: ./gradlew -q materialPreviewData > build/material-preview.json
 tasks.register('materialPreviewData', JavaExec) {

@@ -108,6 +108,39 @@ public final class TerrainPalette {
         .add(Band.RIM, "minecraft:blackstone", 1)
         .build();
 
+    /**
+     * (0.16.6) Molten palette, vanilla blocks only: rock that melted and is still cooling. Floor of magma block,
+     * obsidian, crying obsidian and blackstone; walls of basalt, smooth basalt, blackstone and a little magma block; a
+     * rim of blackstone, basalt and coarse dirt. Pair it with a long {@link TerrainEdit.Builder#cooling cooling} so the
+     * client heat fades over the persistent blocks.
+     */
+    public static TerrainPalette molten() { return MOLTEN; }
+
+    /**
+     * (0.16.6) Vitrified palette, vanilla blocks only: ground fused into glass by an energy weapon. Floor of tinted glass,
+     * obsidian and black stained glass; walls of smooth basalt, tinted glass and calcite; a rim of calcite, smooth basalt
+     * and white concrete powder (ash).
+     */
+    public static TerrainPalette vitrified() { return VITRIFIED; }
+
+    private static final TerrainPalette MOLTEN = builder()
+        .add(Band.FLOOR, "minecraft:magma_block", 5).add(Band.FLOOR, "minecraft:obsidian", 3)
+        .add(Band.FLOOR, "minecraft:crying_obsidian", 1).add(Band.FLOOR, "minecraft:blackstone", 2)
+        .add(Band.WALL, "minecraft:basalt", 4).add(Band.WALL, "minecraft:smooth_basalt", 3)
+        .add(Band.WALL, "minecraft:blackstone", 3).add(Band.WALL, "minecraft:magma_block", 1)
+        .add(Band.RIM, "minecraft:blackstone", 3).add(Band.RIM, "minecraft:basalt", 2)
+        .add(Band.RIM, "minecraft:coarse_dirt", 2)
+        .build();
+
+    private static final TerrainPalette VITRIFIED = builder()
+        .add(Band.FLOOR, "minecraft:tinted_glass", 4).add(Band.FLOOR, "minecraft:obsidian", 2)
+        .add(Band.FLOOR, "minecraft:black_stained_glass", 2)
+        .add(Band.WALL, "minecraft:smooth_basalt", 4).add(Band.WALL, "minecraft:tinted_glass", 2)
+        .add(Band.WALL, "minecraft:calcite", 2)
+        .add(Band.RIM, "minecraft:calcite", 3).add(Band.RIM, "minecraft:smooth_basalt", 2)
+        .add(Band.RIM, "minecraft:white_concrete_powder", 1)
+        .build();
+
     /** Entries of a band (the {@link Band#WALL} entries when the band was left empty), immutable. */
     public List<Entry> entries(Band band) { return bands.get(Objects.requireNonNull(band, "band")); }
 

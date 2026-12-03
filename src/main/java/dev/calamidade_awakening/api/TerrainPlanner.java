@@ -113,8 +113,35 @@ public final class TerrainPlanner {
         return new int[] {(int) Math.floor(ax) - rx / 2, (int) Math.floor(ay), (int) Math.floor(az) - rz / 2};
     }
 
-    /** Plans the edit; throws {@link IllegalArgumentException} when the shape would scan more than {@link #MAX_CELLS}. */
+    /**
+     * Plans the edit with the 0.16.6 section-classified fast path ({@link TerrainFastPlanner}): sections that the
+     * analytic bounds prove fully carved or untouched are never scanned cell by cell, entries come out already in
+     * index order and the memory is proportional to the partial sections, not the bounding box. The result is identical
+     * entry by entry to {@link #planReference} (checked by {@code AdvancedTerrainCheck}). Throws
+     * {@link IllegalArgumentException} when more than {@link #MAX_CELLS} cells would have to be evaluated one by one.
+     * A progressive edit ({@link TerrainEdit#progression()}) is then ordered in waves by {@link TerrainSchedule}.
+     */
     public static TerrainPlan plan(Request request) {
+        long t0 = System.nanoTime();
+        TerrainPlan plan = TerrainFastPlanner.plan(request);
+        if (request.edit().progression() != null)
+            plan = TerrainSchedule.schedule(plan, request.edit(), request.ox(), request.oy(), request.oz(),
+                Basis.of(request.yaw(), request.pitch()));
+        return plan.withNanos(System.nanoTime() - t0);
+    }
+
+    /**
+     * The 0.11.0 to 0.16.5 dense planner, kept unchanged as the reference of the fast path and as the baseline of the
+     * planning measurements: it scans every cell of the bounding box and refuses boxes above {@link #MAX_CELLS}. Never
+     * orders progressive edits (the classic plan order).
+     */
+    public static TerrainPlan planReference(Request request) {
+        long t0 = System.nanoTime();
+        TerrainPlan plan = planDense(request);
+        return plan.withNanos(System.nanoTime() - t0);
+    }
+
+    private static TerrainPlan planDense(Request request) {
         TerrainEdit edit = request.edit();
         TerrainShape shape = edit.shape();
         TerrainPalette palette = edit.palette();
@@ -225,10 +252,12 @@ public final class TerrainPlanner {
             }).thenComparingInt(TerrainPlan.Section::y).thenComparingInt(TerrainPlan.Section::x)
             .thenComparingInt(TerrainPlan.Section::z));
         if (bounds[0] == Integer.MAX_VALUE) Arrays.fill(bounds, 0);
-        return new TerrainPlan(sections, counts, bounds, rotation, corner);
+        int nsx = (x1 >> 4) - (x0 >> 4) + 1, nsy = ny == 0 ? 0 : (y1 >> 4) - (y0 >> 4) + 1, nsz = (z1 >> 4) - (z0 >> 4) + 1;
+        return new TerrainPlan(sections, counts, bounds, rotation, corner,
+            new TerrainPlan.Stats(cells, nsx * nsy * nsz, 0, 0, nsx * nsy * nsz, 0));
     }
 
-    private static double localUp(Basis basis, int x, int y, int z, double ox, double oy, double oz) {
+    static double localUp(Basis basis, int x, int y, int z, double ox, double oy, double oz) {
         return basis.localY(x + .5 - ox, y + .5 - oy, z + .5 - oz);
     }
 
@@ -241,7 +270,7 @@ public final class TerrainPlanner {
         return false;
     }
 
-    private static void add(Map<Long, Collector> bySection, int[] counts, int[] bounds, int x, int y, int z, int action, int value) {
+    static void add(Map<Long, Collector> bySection, int[] counts, int[] bounds, int x, int y, int z, int action, int value) {
         long key = TerrainPlan.sectionKey(x >> 4, y >> 4, z >> 4);
         bySection.computeIfAbsent(key, k -> new Collector(x >> 4, y >> 4, z >> 4))
             .add((short) (((y & 15) << 8) | ((z & 15) << 4) | (x & 15)), (byte) action, (short) value);
@@ -259,7 +288,7 @@ public final class TerrainPlanner {
     static int unpackY(long key) { return (int) ((key >> 26) & 0xFFF) << 20 >> 20; }
     static int unpackZ(long key) { return (int) (key & 0x3FFFFFF) << 6 >> 6; }
 
-    private static final class Collector {
+    static final class Collector {
         final int x, y, z;
         short[] index = new short[64];
         byte[] action = new byte[64];
