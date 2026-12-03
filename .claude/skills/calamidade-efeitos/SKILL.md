@@ -36,7 +36,10 @@ calendar), `selfLit()` (stars), `proximity(1)` for a star beside its planets. Su
 with `colors(...)`; layers `clouds`, `glow(CITIES|LAVA|FISSURES|ENERGY)`, `atmosphere`, `rings`, `flares`, `pulse`;
 coronas through the host's `emission(...)`. `priority` decides who keeps detail; caps per profile (LOW: level 1, 6
 detailed; ULTRA: level 3, 32). Moons that pass behind a body need a lower `order`. Lab:
-`/vfxsample cosmos phases|pixel|planet|gasgiant|star|rings|eclipse|system|hero|stress <n>|stop`. Tests:
+`/vfxsample celestial analytic phases|pixel|planet|gasgiant|star|rings|system|hero`, `celestial eclipse solid`,
+`celestial stress <n>`, `celestial list|stop|reset` (one consolidated laboratory with categories overrides, textured,
+motion, analytic, eclipse, examples, models; old flat paths and `/vfxsample cosmos` are aliases; add new sky demos to
+the catalog with `CelestialLab.add`, never a second lab). Tests:
 `./gradlew testSolids`, `scripts/solid_preview.cjs`, `xvfb-run -a ./gradlew testCosmosGame`.
 
 ## Native particles (0.16.8)

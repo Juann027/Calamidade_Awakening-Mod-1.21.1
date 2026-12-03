@@ -1,3 +1,14 @@
+# VFX Sample 1.16.7 - Celestial Laboratory consolidation
+
+Sample-only change on engine **0.16.9** (no engine, API or network change). `/vfxsample celestial` is the one canonical
+tree for every sky-body demo, organized by functionality: `overrides`, `textured`, `motion`, `analytic`, `eclipse`,
+`examples`, `models` (reserved for model-backed sky objects), plus `stress <n>`, `list [category]`, `stop`, `reset`.
+One catalog and one lifecycle (`CelestialLab.add`, shared start/release/stop/reset); `CosmosLab` now only defines the
+analytic effects. No demo removed (texture-sheet and analytic phases, and the two eclipses, cover different
+capabilities). Compatibility aliases: the flat 1.15.x paths (`celestial hide_sun`, `celestial orbits fast`, `celestial
+example boss`, ...) and the 1.16.6 `/vfxsample cosmos ...` tree. Tests: `testCosmosGame` uses the canonical paths and
+checks that 72 canonical, legacy and cosmos paths parse; `testCelestial` still drives the flat paths.
+
 # 0.16.9 - Advanced Celestial Rendering (experimental)
 
 Engine **0.16.9**, VFX Sample **1.16.6**, on top of `31fa567` (0.16.8). **No network channel added or changed** (run

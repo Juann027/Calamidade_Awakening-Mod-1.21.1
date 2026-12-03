@@ -1,5 +1,15 @@
 # Validação, medições e limites
 
+## VFX Sample 1.16.7 Celestial Laboratory consolidation (English)
+
+Session of 2026-12-03, same container, engine 0.16.9 unchanged. **Executed in this session**: `./gradlew build dist` and
+`./gradlew -p examples/vfx-sample build` green (`checkModVersion`: sample 1.16.7 requires [0.16.9,0.17.0));
+`xvfb-run -a ./gradlew testCosmosGame` **63/63** (analytic demos through the canonical `celestial analytic|eclipse`
+paths, 72 canonical, legacy flat and `cosmos` paths parse, the `cosmos` alias starts and releases the same entry);
+`xvfb-run -a ./gradlew testCelestial` (drives the flat 1.15.x paths, i.e. the aliases) **60/60** on the second run;
+the first run had 59/60, failing only the timing-sensitive control "the probe sees the stars twinkle on open sky"
+(6/255 against its threshold; 12/255 on the rerun), unrelated to command routing.
+
 ## 0.16.9 Advanced Celestial Rendering (English)
 
 Session of 2026-12-03, Calamidade Cloud container (Java 21, Gradle 9.2.1, RimuLib 1.3.0, glslang, 4 shared vCPUs,

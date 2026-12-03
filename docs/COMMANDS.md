@@ -1,8 +1,20 @@
-# Command reference (0.16.9 Experimental, VFX Sample 1.16.6)
+# Command reference (0.16.9 Experimental, VFX Sample 1.16.7)
 
-## Cosmos Laboratory (VFX Sample 1.16.6)
+## Celestial Laboratory (VFX Sample 1.16.7: one tree for every sky-body demo)
 
-/vfxsample cosmos phases|pixel|planet|gasgiant|star|rings|eclipse|system|hero (analytic celestial bodies; starting one releases the previous); /vfxsample cosmos stress <1..96> (mixed bodies, rounded up to a multiple of 8); /vfxsample cosmos list; /vfxsample cosmos stop. Night demos look best at `/time set 18000`; `star` replaces the sun (daytime); `eclipse` fixes it high in the south. See [CELESTIAL-0.16.9.md](CELESTIAL-0.16.9.md#6-cosmos-laboratory-vfx-sample-1166). F7 sky page shows the "Solids" line.
+| Category | Demos (`/vfxsample celestial <category> <demo>`) | Legacy alias (still works) |
+|---|---|---|
+| `overrides` | `vanilla`, `hide_sun`, `hide_moon`, `hide_both`, `replace_sun`, `replace_moon`, `big`, `dramatic`, `backdrop`, `transition` | `/vfxsample celestial <demo>` |
+| `textured` | `phases` (texture phase sheet), `animated`, `emissive`, `garden`, `luminosity` | `/vfxsample celestial <demo>` |
+| `motion` | `orbit` (custom replacement orbit), `orbits`, `orbits_fast`, `orbits_faster` (SkyMotion at 1×/20×/200×) | `celestial orbit`, `celestial orbits [normal\|fast\|faster]` |
+| `analytic` | `phases` (phases from geometry), `pixel`, `planet`, `gasgiant`, `star`, `rings`, `system`, `hero` | `/vfxsample cosmos <demo>` |
+| `eclipse` | `eclipse` (Sky eclipse disk over a replaced sun), `solid` (analytic dark body over an analytic star) | `celestial eclipse`, `cosmos eclipse` |
+| `examples` | `sun`, `boss` | `celestial example sun\|boss` |
+| `models` | reserved for model-backed sky objects (none yet) | — |
+
+Shared: `/vfxsample celestial stress <1..96>` (analytic bodies, rounded up to 8; alias `cosmos stress`), `list
+[category]`, `stop` (release: fade back), `reset` (end at once). One lifecycle for every demo: starting one releases the
+previous one, whichever path started it. Night demos look best at `/time set 18000`; `analytic star` replaces the sun (daytime). See [CELESTIAL-0.16.9.md](CELESTIAL-0.16.9.md#6-celestial-laboratory-vfx-sample-1167). F7 sky page shows the "Solids" line.
 
 ## Particle Laboratory (VFX Sample 1.16.5)
 
@@ -107,7 +119,7 @@ Keys: **F7** diagnostics pages (since 0.16.0 a fourth page: trails), **F8** cycl
 | `/vfxsample emission beam \| cookie \| combined` | Emissive beams; neon light cookies (×4 legacy / ×4 / ×8); trail, beam and environmental light together. |
 | `/vfxsample emission example trail \| beam \| cookie` | The compiled examples of `docs/EMISSION-0.16.1.md`. |
 | `/vfxsample emission stress <4..192>` · `list` · `stop` | Emissive trails with bloom (4 per instance); list the demos; stop. |
-| `/vfxsample celestial vanilla \| hide_sun \| hide_moon \| hide_both` | (1.15.2) Celestial Laboratory: restore the vanilla bodies over everything (priority 100); hide the sun, the moon or both at their own draw. |
+| (legacy alias, see the Celestial Laboratory section) `/vfxsample celestial vanilla \| hide_sun \| hide_moon \| hide_both` | (1.15.2) Celestial Laboratory: restore the vanilla bodies over everything (priority 100); hide the sun, the moon or both at their own draw. |
 | `/vfxsample celestial replace_sun \| replace_moon \| big \| phases` | Subtle vanilla-style replacements; enlarged bodies; a crystal moon with custom phases. |
 | `/vfxsample celestial animated \| orbit \| emissive \| dramatic` | Animated sheet with spin; fast inclined custom orbit; Emission core and halo; fixed crimson sun and an opaque void moon. |
 | `/vfxsample celestial transition \| eclipse \| backdrop` | Vanilla ↔ replacement crossfade loop; an eclipse over a replaced sun; an opaque background redrawing a replaced sun. |

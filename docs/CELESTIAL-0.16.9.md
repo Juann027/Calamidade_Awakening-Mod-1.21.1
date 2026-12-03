@@ -126,13 +126,33 @@ detailed coverage would exceed the profile's share drops to level 1. The image c
 (8 / 24 / 48 / 96 images). Pixel-art bodies shade one sample per grid cell. LOW keeps silhouettes, motion, light and
 phases. F7 sky page: `Solids: bodies (L0/L1/L2/L3), sun/moon, coverage, cost, demoted`.
 
-## 6. Cosmos Laboratory (VFX Sample 1.16.6)
+## 6. Celestial Laboratory (VFX Sample 1.16.7)
 
-`/vfxsample cosmos phases|pixel|planet|gasgiant|star|rings|eclipse|system|hero|stress <n>|list|stop`. Every body is
-analytic (no texture shipped). `phases`: a lamp and seven moons whose phases come from geometry, plus a calendar moon;
-`pixel`: pixelated (top row) and smooth (bottom row) versions of the same bodies; `system`: one star shared by three
-planets (`proximity(1)`); `eclipse`: a dark body with a backlit atmosphere crossing a replaced star; `stress <n>`: n
-mixed bodies (rounded up to a multiple of 8, ≤ 96).
+Since VFX Sample 1.16.7 every sky-body demo (the 0.16.1 overrides, the 0.16.2 garden, luminosity and orbits, and the
+0.16.9 analytic bodies first shipped as the separate Cosmos Laboratory in 1.16.6) lives in one catalog with one
+lifecycle (`example.vfxsample.celestial.CelestialLab`), organized by functionality:
+
+| Category | Demos (`/vfxsample celestial <category> <demo>`) | Legacy alias (still works) |
+|---|---|---|
+| `overrides` | `vanilla`, `hide_sun`, `hide_moon`, `hide_both`, `replace_sun`, `replace_moon`, `big`, `dramatic`, `backdrop`, `transition` | `/vfxsample celestial <demo>` |
+| `textured` | `phases` (texture phase sheet), `animated`, `emissive`, `garden`, `luminosity` | `/vfxsample celestial <demo>` |
+| `motion` | `orbit` (custom replacement orbit), `orbits`, `orbits_fast`, `orbits_faster` (SkyMotion at 1×/20×/200×) | `celestial orbit`, `celestial orbits [normal\|fast\|faster]` |
+| `analytic` | `phases` (phases from geometry), `pixel`, `planet`, `gasgiant`, `star`, `rings`, `system`, `hero` | `/vfxsample cosmos <demo>` |
+| `eclipse` | `eclipse` (Sky eclipse disk over a replaced sun), `solid` (analytic dark body over an analytic star) | `celestial eclipse`, `cosmos eclipse` |
+| `examples` | `sun`, `boss` | `celestial example sun\|boss` |
+| `models` | reserved for model-backed sky objects (none yet) | — |
+
+Shared: `/vfxsample celestial stress <1..96>` (analytic bodies, rounded up to 8; alias `cosmos stress`), `list
+[category]`, `stop` (release: fade back), `reset` (end at once). One lifecycle for every demo: starting one releases the
+previous one, whichever path started it.
+
+Every analytic body is shader-made (no texture shipped). Highlights: `analytic phases` (a lamp and seven moons whose
+phases come from geometry, plus a calendar moon), `analytic pixel` (pixelated top row, smooth bottom row of the same
+bodies), `analytic system` (one star shared by three planets, `proximity(1)`), `eclipse solid` (a dark body with a
+backlit atmosphere crossing a replaced star). No demo was removed: the texture-sheet and analytic `phases`, and the two
+eclipses, show different capabilities and both stay. Model-backed sky objects (impostors, future mesh bodies) join the
+`models` category through `CelestialLab.add(Category.MODELS, name, summary, ids...)` and get the same lifecycle,
+listing and F7 inspection.
 
 ## 7. Tests
 
@@ -142,8 +162,9 @@ mixed bodies (rounded up to a multiple of 8, ≤ 96).
 - `node scripts/solid_preview.cjs build/solid-preview.json` after `./gradlew -q solidPreviewData > build/solid-preview.json`:
   compiles and links `sky_sprite` and `celestial` as GLSL ES, compares the GLSL silhouette with the Java mirror on 108
   probes, shades the scenes with the real `casShade` into a contact sheet ([celestial-previews/sheet.png](celestial-previews/sheet.png)).
-- `xvfb-run -a ./gradlew testCosmosGame` (needs `testGame` and the vfx-sample built): inactive cost, every lab demo,
-  both hosts, the four profiles under `stress 96`. Report in `run/test-cosmos/calamidade-cosmos.txt`.
+- `xvfb-run -a ./gradlew testCosmosGame` (needs `testGame` and the vfx-sample built): inactive cost, every analytic demo
+  through the canonical paths, both hosts, the four profiles under `stress 96`, and (1.16.7) that every canonical,
+  legacy flat and `cosmos` path parses and that the `cosmos` alias starts and stops the same entry. Report in `run/test-cosmos/calamidade-cosmos.txt`.
 
 ## 8. Measured results (software rendering)
 
@@ -155,7 +176,7 @@ needs the maintainer's manual test.
 | Scene | Bodies on screen (levels) | Frame median / p95 |
 |---|---|---|
 | Idle, before the lab (after warm-up) | 0 | 19.5 / 25.3 ms |
-| `phases` | 3 images (L1 1, L2 2) + calendar moon | 20.1 / 26.7 ms |
+| `analytic phases` | 3 images (L1 1, L2 2) + calendar moon | 20.1 / 26.7 ms |
 | `pixel` | 6 (L2 2, L3 4) | 16.5 / 21.3 ms |
 | `planet` (34°) | 1 (L3) | 24.7 / 31.9 ms |
 | `gasgiant` | 3 (L1 2, L3 1) | 28.4 / 37.9 ms |

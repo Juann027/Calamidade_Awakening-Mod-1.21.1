@@ -235,6 +235,11 @@ the sky pass is no longer queued just to subtract a body.
 
 ## 8. Laboratory (VFX Sample 1.15.2)
 
+> Since VFX Sample 1.16.7 these demos live in the consolidated Celestial Laboratory under functional categories
+> (`/vfxsample celestial overrides|textured|motion|eclipse|examples <demo>`, see
+> [CELESTIAL-0.16.9.md, section 6](CELESTIAL-0.16.9.md#6-celestial-laboratory-vfx-sample-1167)); the flat paths below
+> stay as aliases.
+
 `/vfxsample celestial <demo>` starts one sustained effect on the player (range 1024). Starting a demo releases the
 previous one (they crossfade). `stop` releases every demo (fade back to vanilla), `reset` ends them at once.
 
