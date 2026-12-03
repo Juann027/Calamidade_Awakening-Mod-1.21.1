@@ -147,6 +147,7 @@ public final class Sample {
         example.vfxsample.beam.BeamLab.register();
         example.vfxsample.terrain.TerrainLab.register();
         example.vfxsample.surface.SurfaceLab.register();
+        example.vfxsample.particle.ParticleLab.register();
         NeoForge.EVENT_BUS.addListener(example.vfxsample.trails.TrailLab::tick);
 
         NeoForge.EVENT_BUS.addListener(this::commands);
@@ -186,6 +187,7 @@ public final class Sample {
         root.then(example.vfxsample.beam.BeamLab.command());
         root.then(example.vfxsample.terrain.TerrainLab.command());
         root.then(example.vfxsample.surface.SurfaceLab.command());
+        root.then(example.vfxsample.particle.ParticleLab.command());
         // 1.10.0 — Boss API demo boss.
         Cmd.then(root, example.vfxsample.receitas.SentinelaEclipse.comando(), "chefe");
         event.getDispatcher().register(root);
@@ -256,6 +258,7 @@ public final class Sample {
             example.vfxsample.beam.BeamLab.stop(player);
             example.vfxsample.terrain.TerrainLab.stop(player);
             example.vfxsample.surface.SurfaceLab.stop(player);
+            example.vfxsample.particle.ParticleLab.stop(player);
             stop(player.getUUID());
             beaconStopFor(player.getUUID());
             example.vfxsample.receitas.Receitas.parar(player.getUUID());
@@ -270,6 +273,7 @@ public final class Sample {
         example.vfxsample.beam.BeamLab.clear();
         example.vfxsample.terrain.TerrainLab.clear();
         example.vfxsample.surface.SurfaceLab.clear();
+        example.vfxsample.particle.ParticleLab.clear();
         last.clear();
         beacons.clear();
         example.vfxsample.receitas.Receitas.limpar();

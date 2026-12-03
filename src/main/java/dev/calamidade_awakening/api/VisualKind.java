@@ -241,7 +241,11 @@ public final class VisualKind {
         if (list.isEmpty() || list.size() > dev.calamidade_awakening.api.v1.ParticleEmitter.MAX_PER_EFFECT)
             throw new IllegalArgumentException("Expected 1.." + dev.calamidade_awakening.api.v1.ParticleEmitter.MAX_PER_EFFECT
                 + " particle emitters per effect: " + id);
-        for (var emitter : list) emitter.validate(kind.clock());
+        for (var emitter : list) {
+            emitter.validate(kind.clock());
+            if (emitter.beam() != null && kind.beams.stream().noneMatch(b -> b == emitter.beam()))
+                throw new IllegalArgumentException("ParticleEmitter.along needs a beam registered on the same effect (Effects.beams first): " + id);
+        }
         kind.particles = list;
     }
 

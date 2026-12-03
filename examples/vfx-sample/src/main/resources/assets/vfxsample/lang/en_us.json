@@ -161,5 +161,18 @@
   "vfxsample.surface.about.shockwave": "Expanding ground rings on the same track as a light ring and a screen shockwave, over a scorch that stays.",
   "vfxsample.surface.about.aftermath": "Natural destruction plus residue: a small crater carved without heat or palette (natural walls); the scorch and glowing cracks are decals that stay a minute and spread onto the crater walls the carve exposes (acquireExposed). Undo the crater with /calamidade terrain undo.",
   "vfxsample.surface.about.hero": "HERO attack: ritual circle, helix lance, impact frame, shockwave ring, energy cracks, scorch and three scars that stay a minute after the instance.",
-  "vfxsample.surface.about.stress": "Stress: n cells of eight overlapping decals 6 blocks apart; compare /calamidade_client decals list and F7 (Surface line) against the profile caps."
+  "vfxsample.surface.about.stress": "Stress: n cells of eight overlapping decals 6 blocks apart; compare /calamidade_client decals list and F7 (Surface line) against the profile caps.",
+  "vfxsample.particle.started": "Particle Laboratory: %s (%s instances)",
+  "vfxsample.particle.compare": "Particle comparison: %s engine, %s live particles. Read F7 (Trails page, Particles lines) and the frame time; /vfxsample particle stop ends it.",
+  "vfxsample.particle.vanilla_local": "The vanilla comparison runs on this client only: use it in singleplayer.",
+  "vfxsample.particle.about.basic": "Basic: a fountain of soft dots and periodic bursts on the analytic path (nothing simulated per frame).",
+  "vfxsample.particle.about.emitters": "Emitters, left to right: sphere, hemisphere, disc, ring, box surface, cone, segment and along a helix beam.",
+  "vfxsample.particle.about.sparks": "Sparks: velocity-aligned bursts that bounce on each hit, and three real arrows shedding sparks (moving anchors).",
+  "vfxsample.particle.about.smoke": "Smoke: lit, straight alpha, an 8-frame sheet that swells and frays, slow turbulence.",
+  "vfxsample.particle.about.embers": "Embers: pixelated sprites cooling from yellow to deep red over a cooling scorch; the rate follows the heat track.",
+  "vfxsample.particle.about.energy": "Energy: an orbiting ring and a stream drawn into you, each particle shaded by an Emission with an EnergyMaterial (one row per emitter).",
+  "vfxsample.particle.about.collision": "Collision: stone chips BOUNCE off the terrain and gravel SETTLEs (bounded block checks, off by default).",
+  "vfxsample.particle.about.terrain": "Terrain: dust and hot debris born on the front of a progressive trench (undo with /calamidade terrain undo).",
+  "vfxsample.particle.about.hero": "HERO: charge particles converge, particles stream along a helix lance, then a shock ring, bouncing sparks, embers, light, scorch and impact frame.",
+  "vfxsample.particle.about.stress": "Stress: n cells of about 2 000 live particles 6 blocks apart; watch F7 (Particles: budget, thinned, refused) against the profile caps."
 }
