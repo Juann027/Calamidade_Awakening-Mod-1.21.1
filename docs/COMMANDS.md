@@ -1,4 +1,8 @@
-# Command reference (0.16.7 Experimental, VFX Sample 1.16.4)
+# Command reference (0.16.8 Experimental, VFX Sample 1.16.5)
+
+## Particle Laboratory (VFX Sample 1.16.5)
+
+/vfxsample particle basic|emitters|sparks|smoke|embers|energy|collision|terrain|hero; /vfxsample particle compare native|vanilla 250|1000|5000|10000 (matched live populations; `vanilla` spawns Minecraft particles on this client, singleplayer only); /vfxsample particle stress <1..32> (about 2 000 live particles per cell); /vfxsample particle stop (each emitter applies its end policy: DRAIN by default). `terrain` carves a trench (undo with `/calamidade terrain undo`). See [PARTICLES-0.16.8.md](PARTICLES-0.16.8.md#7-particle-laboratory-vfx-sample-1165). F7 page 4 (Trails) shows the "Particles" lines.
 
 ## Surface FX Laboratory (VFX Sample 1.16.4)
 
@@ -56,6 +60,7 @@ existing scripts and tests do not break. New documentation, examples and scripts
 | `/calamidade_client debug lighttiles on \| off` | Tiled lighting on or off (comparison). |
 | `/calamidade_client quality defaults low \| balanced \| high \| ultra \| all` | Restores the caps of a profile to the current defaults (other settings kept). |
 | `/calamidade_client decals list \| clear` | (0.16.7) Prints the surface decal counters (live, aftermath, drawn, caps, culled, over cap, textured, cancelled, expired, evicted, unloaded) or removes every decal on this client. |
+| `/calamidade_client particles list \| clear` | (0.16.8) Prints the native particle counters of the last frame (instances, emitters, alive, drawn, culled, rejected, refused, thinned, collisions, runs, rows, draining, lane CPU and allocation, caps) or drops every particle on this client. |
 | `/calamidade_client coverage on \| off` | Coverage first on or off (light lane, density admission). |
 | `/calamidade_client record <seconds>` | Records frame times for a benchmark (1..300 s). |
 
@@ -197,6 +202,8 @@ English task names are canonical; the Portuguese names stay operational.
 | `testCelestial` | — | (0.16.1) Celestial overrides in game (`xvfb-run -a`): hide, replace, phases, sunrise/sunset, rain, orbits, emission, transitions, eclipse, backdrop, blindness, missing texture, precedence, world event, reload, Nether, profile and engine-owned sky, relog. Run `testGame` and build the vfx-sample first. |
 | `testImpactShaders` | — | (0.16.3) Impact & Distortion shader probes in a hidden OpenGL context (`xvfb-run -a` without a display): fallback copy, compositor intervals, history, depth occlusion, overlapping palettes and distortions. |
 | `testDecals` | — | (0.16.7) Decal & Surface FX pure checks: API validation, decal frame, projection weights and their GLSL mirror, life envelope and cooling, admission and HERO. Also in `checkBudget`. |
+| `testParticles` | — | (0.16.8) Particle Engine pure checks: API limits, determinism, shapes, ballistic motion, exact emission schedule, budgets, registration and wiring, analytic cost. Also in `checkBudget`. |
+| `testParticlesGame` | — | (0.16.8) Client (xvfb-run), Particle Laboratory in game: inactive cost, every demo, DRAIN/CLEAR, natural end, explicit clear, caps per profile under stress, vanilla vs native comparison. Report `run/test-particles/calamidade-particles.txt`. Requires `testGame` and the vfx-sample built. |
 | `testSurfaceGame` | — | (0.16.7) Client (xvfb-run), Surface FX Laboratory in game: inactive frame, every demo, aftermath and removal, HERO end, chunk unload, caps per profile under stress. Requires `testGame` and the vfx-sample built. |
 | `testTerrain` | — | (0.16.6) Advanced Terrain pure checks: fast planner = dense reference (232 cases), large sparse shapes, schedule determinism and wave order, progression math and validation, planner measurements. Also in `checkBudget`. |
 | `testBeams` | — | (0.16.5) Advanced Beam & Trail pure tests: API compatibility of the additions, path mathematics and dynamic control points, curvature and adaptive tessellation, strands and branches, admission under shared pressure (HERO first), the GLSL packing mirror, trail strands, cross-sections and caps, CPU cost. Also in `checkBudget`. |

@@ -1,5 +1,28 @@
 # Validação, medições e limites
 
+## 0.16.8 Particle Engine (English)
+
+Session of 2026-12-03, Calamidade Cloud container (Java 21, Gradle 9.2.1, RimuLib 1.3.0, glslang, 4 shared vCPUs,
+Mesa llvmpipe under Xvfb). Base `196fd0b` (0.16.7 with the decal receiver fix). Everything below was **executed in this
+session**. Chapter: [PARTICLES-0.16.8.md](PARTICLES-0.16.8.md).
+
+* **Gradle**: `./gradlew apiDocs`, then `./gradlew build dist` and `./gradlew -p examples/vfx-sample build` green
+  (`checkBudget` with `ParticleCheck`, `checkShaders` (trail shader with the particle row flag), `checkApiDocs`,
+  `checkApiCompat`, `checkModVersion`: engine 0.16.8, sample 1.16.5 requires [0.16.8,0.17.0)).
+* **Pure** (`./gradlew testParticles`): **38 149 checks** (API validation and limits, determinism, shapes, ballistic
+  motion against fine integration, exact emission schedule, budgets, registration and wiring); analytic motion of
+  10 000 particles 0.29 ms (best of 30, JIT warm).
+* **In game** (`xvfb-run -a ./gradlew testParticlesGame`, after `./gradlew testeJogo` to create the world): **79 checks,
+  0 failed** in the final run (three earlier runs found a stale idle allocation counter, a too-coarse image metric for
+  thin sparks and a hero camera angle; fixed). Measured numbers and their limits: [PARTICLES-0.16.8.md, section
+  9](PARTICLES-0.16.8.md#9-measured-results-software-rendering).
+* **javap** (rule 4), new uses: `net.neoforged.neoforge.client.event.RenderFrameEvent$Pre` (test only),
+  `ParticleEngine.createParticle(ParticleOptions, double×6)` returning `Particle`, `Particle.setLifetime(int)`,
+  `ParticleEngine.countParticles()` returning `String`, `LevelRenderer.getLightColor(BlockAndTintGetter, BlockPos)`,
+  `LightTexture.block/sky(int)`, `ClientLevel.getSkyDarken(float)`.
+* **Not tested here**: a physical GPU, two real players (late join is covered by the pure reconstruction checks only),
+  shaderpacks and alternative renderers, visual and artistic approval.
+
 ## 0.16.7 Decal & Surface FX (English)
 
 Session of 2026-12-03, Calamidade Cloud container (Java 21, Gradle 9.2.1 cache, RimuLib 1.3.0, glslang, 4 shared

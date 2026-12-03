@@ -2,14 +2,15 @@
 
 ## Current experimental priority
 
-**0.16.7 Decal & Surface FX / VFX Sample 1.16.4.** Temporary surface effects projected onto the world (`Decal`,
-`Effects.decals`): scorch, glowing cracks, runes and ritual circles, frost, slash marks, contamination, shock rings and
-addon textures on ground, walls, ceilings and uneven terrain; procedural patterns and textures, alpha/multiply/additive,
-emission and energy materials on the glow, reveal and propagation, cooling, persistence after the instance with a
-bounded client aftermath; composed in the existing terrain surface pass with frustum, distance and coverage limits and
-HERO admission. Decals never change blocks or create lights: destruction (`carve`), explicit transformation
-(`TerrainPalette`) and surface FX stay independent. See [DECALS-0.16.7.md](DECALS-0.16.7.md). Physical-GPU and
-artistic validation are pending the maintainer's manual test.
+**0.16.8 Particle Engine / VFX Sample 1.16.5.** Native, opt-in particles (`ParticleEmitter`, `Effects.particles`):
+point, sphere, hemisphere, disc, ring, box, cone, segment and beam-path emitters on any `Point` (entities, projectiles,
+rig sockets, terrain fronts); continuous and burst emission driven by the timeline; deterministic per-particle
+variation; an analytic ballistic path for cheap particles and a bounded integrated path (turbulence, attraction, orbit,
+bounce/settle collision); curves, sprite sheets, lit particles, advanced looks through `Primitive` + `Emission` +
+`EnergyMaterial`; own per-profile budgets; explicit DRAIN/CLEAR end policy. Pooled storage, batched in the existing
+trail lane: no new pass, shader, packet or per-particle object. Vanilla's `ParticleEngine` is untouched. See
+[PARTICLES-0.16.8.md](PARTICLES-0.16.8.md). Physical-GPU and artistic validation are pending the maintainer's manual
+test.
 
 **Completed in this line:**
 
@@ -20,9 +21,10 @@ artistic validation are pending the maintainer's manual test.
 - **0.16.5 Advanced Beam & Trail** — implemented, awaiting manual approval. Deferred refinements recorded for later:
   **image-textured beams** and **selective bloom on beams** (see [BEAM-0.16.5.md](BEAM-0.16.5.md#8-limitations)).
 - **0.16.6 Advanced Terrain** — implemented, awaiting manual approval. See [TERRAIN-0.16.6.md](TERRAIN-0.16.6.md).
-- **0.16.7 Decal & Surface FX** — implemented (this version), awaiting manual approval.
+- **0.16.7 Decal & Surface FX** — implemented, awaiting manual approval. See [DECALS-0.16.7.md](DECALS-0.16.7.md).
+- **0.16.8 Particle Engine** — implemented (this version), awaiting manual approval.
 
-**Next, in Shooting Star-oriented order (not started):** Particle Engine, Sky Objects & Cinematics (advanced sky, synthetic cinematics). Each reuses the shared infrastructure (trail lane batches and rows, materials,
+**Next, in Shooting Star-oriented order (not started):** Sky Objects & Cinematics (advanced sky, synthetic cinematics). Each reuses the shared infrastructure (trail lane batches and rows, materials,
 primitives, beam paths, budgets with HERO priority) instead of parallel systems, with selective quality scaling and
 backwards compatibility. The longer-term rendering recommendations of the Shooting Star investigation are kept below in
 [Shooting Star capability objective](#shooting-star-capability-objective-future-rendering-work).
@@ -32,7 +34,7 @@ backwards compatibility. The longer-term rendering recommendations of the Shooti
 The objective stays: let addon developers reach Shooting Star Demo-class sophistication (Quasar, Hyperion, Solar Flare,
 SA Series) through coherent layering, animation, scale, lighting and composition, with native, budgeted, opt-in APIs
 and without imposing an artistic style. The recommendations below come from the original Shooting Star technical
-investigation and are **future work: none of them is implemented in 0.16.7**. They complement, and do not replace, the
+investigation and are **future work: none of them is implemented in 0.16.8**. They complement, and do not replace, the
 priorities above and the deferred items further down.
 
 ### Advanced celestial rendering
@@ -59,6 +61,24 @@ priorities above and the deferred items further down.
 - Controlled cache updates and bounded memory usage.
 - Compatible textured geometry fallbacks when custom shader paths conflict with Iris or other renderers.
 - Validate actual compatibility instead of assuming it.
+
+### Deferred improvements (recorded, not implemented)
+
+Kept from earlier phases and the 0.16.8 review; none is scheduled yet and none is part of 0.16.8:
+
+- **Image-textured beams** (a texture sampler on beams; materials cover most needs today) and **selective bloom on
+  beams** ([BEAM-0.16.5.md](BEAM-0.16.5.md#8-limitations)).
+- **Remaining Terrain optimization** beyond the 0.16.6 fast path (planner and writer cost of the largest edits).
+- **Decal receiver precision for partial blocks** (slabs, stairs, paths, snow layers: receivers are block cells today).
+- **Decal mask revalidation after chunk reload** (masks of a decal whose chunk unloads and reloads are not rebuilt).
+- **SURFACE_LOCKED decals must not silently revert to PROJECTED** when the receiver-mask budget is exhausted: today a
+  locked decal over budget falls back to projected behaviour. Prefer bounded degradation (fewer or coarser masks) or
+  rejection of the decal, reported in F7.
+- **Explicit natural-end vs cancellation semantics** for every system at once (an end reason carried with the instance
+  end). Decals approximate it from timing (an end near the natural end counts as natural); particles deliberately do
+  not (one explicit policy for every end). A real end reason would let both behave exactly.
+- Particle follow-ups considered for later: reconstruction of integrated and pre-arrival burst particles for late
+  joiners, GPU-side simulation (not required by the design), per-emitter sorting for translucent particles.
 
 ## Published versions
 
@@ -276,7 +296,10 @@ template. Each phase reuses the previous ones' infrastructure instead of adding 
    **0.16.4 Material & Emission** (not a numbered phase): procedural energy materials, emission rim/heat/detail,
    world-space primitives in the trail lane, light source radius and highlights, oscillator tracks
    ([MATERIAL-0.16.4.md](MATERIAL-0.16.4.md)). It also delivers the "material hook" deferred from phase 1.
-4. **Particle Engine** — planned, not started.
+4. **Particle Engine — 0.16.8 experimental, implemented** (awaiting manual approval): native pooled particles with
+   analytic and bounded integrated paths, emitters on points, shapes, beams and terrain fronts, timeline emission,
+   advanced looks through primitives and materials, per-profile budgets, explicit end policy, batched in the trail lane
+   ([PARTICLES-0.16.8.md](PARTICLES-0.16.8.md)).
 5. **Advanced Beam API — 0.16.5 Advanced Beam & Trail, implemented** (experimental, awaiting manual approval):
    segmented, spline and bowed beam paths through dynamic points and rig sockets, helix, oscillation, jitter, taper,
    strands, branches, endpoint flares and caps, retraction, lights along curved paths, trail strands, cross-sections

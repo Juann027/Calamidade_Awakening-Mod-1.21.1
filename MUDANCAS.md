@@ -1,3 +1,39 @@
+# 0.16.8 - Particle Engine (experimental)
+
+Engine **0.16.8**, VFX Sample **1.16.5**, on top of `196fd0b` (0.16.7 with the decal receiver fix). **No network
+channel added or changed** (run the same engine version on the server and every client; effect definitions must match).
+Public API: additive only. Chapter: [docs/PARTICLES-0.16.8.md](docs/PARTICLES-0.16.8.md).
+
+- **`ParticleEmitter`** + `Effects.particles(id, ...)` (up to 8 per effect): native, opt-in particles for effects.
+  Origins `at(Point)`, `between(a, b)`, `along(beam)` (beam registered on the same effect; validated); shapes point,
+  sphere, hemisphere, disc, ring, box, cone, segment, beam, `surfaceOnly()`. Continuous `rate`, bursts on ticks and
+  markers, `window`, `startAt`, `stopAt`, `emitPhase`, `Param` tracks (RATE, SPEED, SIZE, ALPHA, INTENSITY, WEIGHT),
+  per-emitter `maxParticles`, `seed`.
+- **Motion**: speed, direction, spread, radial, inherited anchor velocity, gravity, drag, acceleration in closed form
+  (analytic path: nothing integrated per frame, exact at any frame rate); turbulence, attraction/repulsion, orbit and
+  bounded BOUNCE/SETTLE collision on the integrated path (≤ 5 sub-steps per frame, collision checks capped per
+  profile); WORLD or EMITTER space.
+- **Look**: size, color (1..8 stops) and opacity over life, rotation and spin, camera/velocity/flat/oriented facing with
+  velocity stretch, textures and sprite sheets (LIFETIME, LOOP, RANDOM), pixelated, lit by world light, alpha/additive/
+  premultiplied; advanced looks through a radial `Primitive` with `Emission` and `EnergyMaterial` (one emission row per
+  emitter; new row flag `FLAG_PARTICLE`).
+- **Determinism**: per-particle variation from a counter hash of (instance seed, emitter, seed, index); exact
+  constant-rate schedule; late joiners reconstruct the analytic population.
+- **Life cycle**: emission is timeline-driven; stopping emission never removes particles; every instance end applies
+  the emitter's explicit `Cancel` policy (`DRAIN` default with `aftermath` ≤ 200 ticks, or `CLEAR`), never guessed
+  from timing; level change, disconnect, resource reload and the trails option clear everything.
+- **Rendering and budgets**: pooled structure-of-arrays per emitter, meshed into the trail lane's vertex buffer after
+  trails and primitives (same shader, textures, bloom), runs merged by state. Own caps per profile (`ParticleBudget`:
+  drawn 2 000/6 000/12 000/20 000, resident 4 000/12 000/24 000/40 000, runs 4/6/8/12, coverage, emitters, collisions,
+  looks); priority and HERO first, distance density, uniform decimation. No existing budget raised. F7 Trails page
+  "Particles" lines. Vanilla's `ParticleEngine` is not touched.
+- **VFX Sample 1.16.5**: Particle Laboratory, `/vfxsample particle basic|emitters|sparks|smoke|embers|energy|collision|
+  terrain|hero|compare native|vanilla <250|1000|5000|10000>|stress <n>|stop`, original textures
+  (`scripts/make_particle_lab_textures.py`).
+- **Tests**: `testParticles` (pure, in `build`), `xvfb-run -a ./gradlew testParticlesGame` (in game, including the
+  vanilla-versus-native comparison).
+- **Process**: permanent overlap-audit rule (AGENTS.md rule 13 and the project skill).
+
 # 0.16.7 - Decal & Surface FX (experimental)
 
 Engine **0.16.7**, VFX Sample **1.16.4**, on top of `0b1cfcf` (0.16.6). **No network channel added or changed** (run the

@@ -1,4 +1,4 @@
-# Manual geral do Calamidade_Awakening 0.16.7
+# Manual geral do Calamidade_Awakening 0.16.8
 
 Minecraft Java 1.21.1 · NeoForge 21.1.267 · Java 21 · RimuLib 1.3.0
 
@@ -43,13 +43,14 @@ Minecraft Java 1.21.1 · NeoForge 21.1.267 · Java 21 · RimuLib 1.3.0
 20. [Terrain API: destruição, crateras e objetos que viram blocos reais](#cap20)
 21. [Advanced Terrain (0.16.6, experimental)](#cap21)
 22. [Decal & Surface FX (0.16.7, experimental)](#cap22)
-23. [Céu fantástico, eventos globais e céu por dimensão](#cap23)
-24. [Chefes: Boss API, BossBar e Rig Anchors](#cap24)
-25. [Arquitetura do motor](#cap25)
-26. [Criar habilidades dentro do motor](#cap26)
-27. [Testes em GPU real e multiplayer](#cap27)
-28. [Validação, medições e limites](#cap28)
-29. [Histórico e evolução prevista](#cap29)
+23. [Particle Engine (0.16.8, experimental)](#cap23)
+24. [Céu fantástico, eventos globais e céu por dimensão](#cap24)
+25. [Chefes: Boss API, BossBar e Rig Anchors](#cap25)
+26. [Arquitetura do motor](#cap26)
+27. [Criar habilidades dentro do motor](#cap27)
+28. [Testes em GPU real e multiplayer](#cap28)
+29. [Validação, medições e limites](#cap29)
+30. [Histórico e evolução prevista](#cap30)
 
 Leitura complementar, fora do manual: [estudo técnico da integração da SA Series](ESTUDO-SA-SERIES.md).
 
@@ -5050,6 +5051,39 @@ its normal from neighbouring depths, and every decal tests the pixel against its
 occlude the decal naturally. **No z-fighting**: there is no decal geometry. **No stretching**: the normal filter
 rejects surfaces at grazing angles to the projection axis.
 
+#### Receivers: surface-locked (default) or projected
+
+A decal is a **mark on the surfaces it was placed on**, not a projector into whatever later enters its box.
+
+| Builder | Receives | Use |
+|---|---|---|
+| default (`receivers(Decal.Receivers.SURFACE_LOCKED)`) | the block surfaces that existed when the decal activated | scorch, cracks, runes, frost, scars, residue |
+| `.acquireExposed()` (surface-locked only) | also original blocks whose faces a destruction front exposes while the instance lives | a scorch over a crater that is still opening |
+| `receivers(Decal.Receivers.PROJECTED)` | every visible surface in the box, entities included (dynamic) | a light-like projection, a holographic sigil |
+| `receivers(PROJECTED).receiveEntities(false)` | every block in the box, current ones included; never entities | a projection that should skip mobs |
+
+Surface-locked semantics:
+
+* Mobs, players, item frames and other entities crossing the decal **occlude it without receiving it**.
+* A block placed after the decal activated is not decorated (it hides the mark under it); breaking it again reveals the
+  mark.
+* Breaking or replacing an original receiving block **invalidates** it for good (a replacement block is not
+  decorated); a property change of the same block (grass turning snowy, a slab becoming waterlogged) is not a
+  replacement. The hole's walls and floor are not decorated, unless the decal acquires.
+* Uneven terrain, walls and ceilings keep working: any original receiving surface inside the box can show the decal.
+
+How (no second world render, no continuous scan): when a decal that needs one activates, the client captures a
+**receiver mask** over the world-aligned cells of its box plus one cell, once (cells probed per frame are budgeted:
+262 144; a larger capture waits for the next frame, and the decal is not drawn until it has its mask). A cell
+receives when it holds a block with an outline that collides (or a snow layer) and at least one face toward a
+non-opaque cell; non-opaque cells are recorded as open. In the surface pass, a pixel shows the decal only when the cell
+behind its surface receives and the cell it faces was open, so an entity or a later block (both in cells that were
+open air) never passes, and the faces of a hole (facing cells that were solid) never pass. Block changes reach the
+masks through `LevelRenderer.blockChanged` (server updates and local predictions, a read-only mixin), so a mask only
+changes where blocks change. Masks are packed in one shared RGBA32F texture (64 cells per texel, two masks for a
+surface-locked decal), uploaded only for rows that changed; a live decal that grows or moves past its mask regrows it
+(the old mask's history wins where they overlap). Projected decals that paint entities need no mask at all.
+
 ### 4. Look: patterns, textures, color and composition
 
 * `pattern(Pattern)`: `SOLID`, `SCORCH`, `CRACKS`, `RUNES`, `FROST`, `SLASH`, `RING`, `CONTAMINATION` (procedural,
@@ -5112,23 +5146,37 @@ Each decal has its own clock, started by `startAt(marker)` or `startAt(tick)` (d
   decal, terrain zone and front). When no terrain zone is drawn but decals are, that same pass is paid from the
   ENGINE pool (like the coverage lights); with nothing to draw, no pass runs and the inactive frame is unchanged (the
   shader branch is skipped by a uniform count of 0).
-* **Shared resources**: one RGBA32F data texture (16 texels per decal), the shared cookie atlas for textures, the
-  shared material and noise GLSL.
+* **Shared resources**: one RGBA32F data texture (18 texels per decal), the shared cookie atlas for textures, the
+  shared material and noise GLSL, and one shared RGBA32F receiver-mask texture (1024 texels wide; allocated only when
+  a drawn decal has a mask).
+* **Receiver masks**: at most 2^20 cells per decal (see Limitations for larger boxes) and 262 144 mask texels (16 M cells, 4 MiB) in all; capture probes
+  at most 262 144 cells per frame; updates are event-driven. A radius-16 ground decal probes about 96 000 cells once.
+  In the pass, a masked decal adds at most four texel fetches per covered pixel.
 * **Culling**: exact view-frustum test of each decal's bounding sphere, distance fade and the fog end; decals not yet
   started or already played out are skipped before upload.
 * **Caps per profile** (LOW / BALANCED / HIGH / ULTRA): decals per frame 16 / 32 / 48 / 64; overlapping decals
   composed per pixel 3 / 4 / 6 / 8; noise octaves 2 / 3 / 4 / 4. Admission: tier first (CRITICAL > IMPORTANT >
   NORMAL > DECORATIVE, a **HERO** effect lifts NORMAL to IMPORTANT), then the nearest.
 * No existing budget was raised. F7 page 3 shows a "Surface" line (live, aftermath, drawn, cap, overlap, culled, over
-  cap, textured, loading, cancelled, expired, evicted, unloaded); `/calamidade_client decals list` prints it.
+  cap, textured, loading, receivers pending, cancelled, expired, evicted, unloaded) and a "Receivers" line (grids, mask
+  texels, captures with last and max time, waiting, invalidated, acquired, overflow); `/calamidade_client decals list`
+  prints both.
 
 ### 8. Limitations
 
 * **Translucent blocks and fluids**: the pass reconstructs positions from the depth it reads, so a decal behind
   water, glass or stained glass is decorated where that depth is, not on the translucent surface; decals are not
   designed for water surfaces. Not validated in this phase.
-* **Entities**: anything that writes the same depth (mobs, players, block entities) inside the decal box and facing
-  the decal can be tinted. Keep `depth` small for decals that coexist with creatures; there is no per-object mask.
+* **Receivers are whole cells**: an entity standing inside a cell that itself receives (a slab, a snow layer, a dirt
+  path, a carpet: anything lower than a full block) can be tinted where its surface lies inside that cell; a surface
+  within about 2 cm (plus 0.15 % of the distance) of a receiving surface counts as that surface. Vegetation (grass,
+  flowers, crops) does not receive at all, so mobs walking through it stay clean.
+* **Oversized boxes**: a decal whose box needs more than 2^20 cells (a spinning radius-64 ground decal with depth 24
+  needs about 1.6 M) gets no mask and is drawn as an unmasked projection (the pre-fix behaviour), counted in
+  "overflow"; so is a masked decal that finds the mask pool (4 MiB) full. Keep huge marks shallow, or split them.
+* **Acquisition** only happens while the instance lives (an aftermath does not grow) and only adopts original blocks;
+  a chunk reloaded on the client does not notify block changes, so a mask keeps its last state there.
+* `PROJECTED` decals keep the earlier projector behaviour by design (entities and later blocks receive).
 * **Shaderpacks** (Iris/Oculus): not validated; a pack that replaces the vanilla pipeline may skip or change the
   terrain surface pass, and the decals with it. No compatibility is claimed.
 * **Normals** come from depth differences: on block edges and at long distance the filter is approximate (edges are
@@ -5148,6 +5196,12 @@ stay a minute.
 The **Terrain Laboratory** `crater`, `trench` and `shockwave` now carry their scorch, cracks and cooling as decals
 (the terrain heat became short and crack-free so the two do not double); `meteor` and `hero` are unchanged.
 
+Receivers in the labs: every decal is surface-locked except the `projection` wall sigil (`PROJECTED`, a deliberate
+projector that paints whoever stands in front of the wall). The decals laid over terrain that is carved while they
+live (Surface Lab `aftermath`; Terrain Lab `crater`, `trench`, `shockwave` scorch and cracks) use `acquireExposed()`,
+so the crater floor and walls join the mark as the carve or the progressive front opens them; blocks placed into the
+crater afterwards and mobs walking through it stay clean.
+
 ### 10. Validation
 
 Executed in this session (details in [VALIDACAO.md](VALIDACAO.md#0167-decal--surface-fx-english)):
@@ -5155,9 +5209,26 @@ Executed in this session (details in [VALIDACAO.md](VALIDACAO.md#0167-decal--sur
 | Command | Result |
 |---|---|
 | `./gradlew apiDocs`, `./gradlew build dist`, `./gradlew -p examples/vfx-sample build` | green (`checkApiCompat`, `checkApiDocs`, `checkShaders`, `checkModVersion`) |
-| `./gradlew testDecals` (also in `checkBudget`) | 261 checks |
+| `./gradlew testDecals` (also in `checkBudget`) | 313 checks (receiver fix: +47 receiver checks, +5 shader wiring) |
 | `./gradlew testeJogo -PtesteMods=<folder with vfx-sample-1.16.4.jar>` | 106/106 (lab definitions register; Terrain Lab demos with decals finish) |
 | `xvfb-run -a ./gradlew testSurfaceGame` (llvmpipe) | 48/48: inactive frame without pass, every demo, stop, aftermath and removal, HERO end, chunk unload, caps per profile under stress 16 |
+| `./gradlew testeJogo -PtesteMods=...`, after the receiver fix | 106/106 (rebuilt sample definitions register and run) |
+| `testSurfaceGame`, after the receiver fix | 61/61: the above plus the five receiver scenarios below and "no receiver mask resident" when inactive |
+
+**Receiver fix, in game** (flat stone platform, magenta `SOLID` decal of radius 3.5, depth 3, normal filter 0 so the
+box reaches every face; entity shadows and smooth lighting off so only the object changes pixels; measure = magenta
+share of the pixels the object or the digging changed, ignoring the shimmering one-pixel decal edge):
+
+| Scenario | Surface-locked | Projected |
+|---|---|---|
+| 1. A NoAI cow standing in the decal | 0.0007 (not painted) | 1.0000 with entities; 0.0009 with `receiveEntities(false)` |
+| 2. A stone block placed on the decal | 0.0000 (not painted); removed: 99.9 % of the magenta back, mean image diff 0.0001 | painted (magenta kept 100 % vs 94.9 % locked) |
+| 3. A 2×2 hole dug through original receivers | 0.0000; 4 cells invalidated | — |
+| 4. A 3×3 pit dug progressively, two layers | 0.4242 with `acquireExposed()` (walls and floor join; 21 cells acquired); 0.0000 without | — |
+
+Mask captures in that run: 280 (the lab demos included), at most 9.7 ms for one capture (llvmpipe container, wall
+time including world access); a radius-3.5 test decal 0.1–0.3 ms. Pure capture of a radius-16 ground decal: 15 059
+probes. Inactive frame before and after the receiver cases: no grid, no mask texel.
 
 Stress comparison on llvmpipe (trend only): inactive 24.5 ms, 128 decals at LOW 66.7 ms, at HIGH 116.7 ms per frame.
 No physical-GPU performance or artistic approval is claimed. `testSurfaceGame` requires `./gradlew testeJogo` first
@@ -5165,7 +5236,247 @@ No physical-GPU performance or artistic approval is claimed. `testSurfaceGame` r
 
 <a id="cap23"></a>
 
-## 23. Céu fantástico, eventos globais e céu por dimensão
+## 23. Particle Engine (0.16.8, experimental)
+
+Engine 0.16.8 adds a native, opt-in particle system for effects: `ParticleEmitter` (`Effects.particles`, up to 8
+emitters per effect). It is built for large populations of simple particles (sparks, dust, embers, smoke, energy motes)
+that must stay cheap, deterministic and synchronized with the rest of an effect's timeline. It does **not** replace or
+patch Minecraft's `ParticleEngine`: vanilla particles keep working exactly as before, and the two can be used side by
+side.
+
+VFX Sample 1.16.5 shows every feature in the Particle Laboratory (`/vfxsample particle <demo>`).
+
+### 1. Functional overlap audit
+
+This audit was done before writing code (the permanent rule in AGENTS.md, "Overlap audit"). For each need: does it
+already exist, can it be composed, extended, or does it need new infrastructure?
+
+| Need | Existing system | Decision |
+|---|---|---|
+| Batched camera-facing quads, textures, alpha/additive blend, bloom | Trail lane (`TrailFrame`: one vertex buffer, `trail` core shader, `TrailTextures`, `EmissionGlow`) | **Reused.** Particles are a sub-lane appended to the same batch, with their own caps. No new shader, no new pass. |
+| Emissive / energy look on a quad | `Primitive` billboard/disc + `Emission` + `EnergyMaterial` rows | **Reused.** An advanced look is a radial `Primitive` template; one emission row per emitter (never per particle). New row flag `FLAG_PARTICLE` (64) so the shader reads each particle's own age and color. |
+| One big glowing shape, a single flare | `Primitive` | Not a particle. Use `Primitive`. |
+| Continuous ribbons, weapon trails | `Trail` | Not a particle. Use `Trail`. |
+| Marks on surfaces | `Decal` | Not a particle. Particles never create decals. |
+| Light on the world | `Light` | Not a particle. Particles never create lights; pair an explicit `Light` on the same track. |
+| Positions: entity anchors, rig sockets, caster, terrain front | `Point` | **Reused** for emitter origins and attractors. |
+| Birth along a beam | `Beam` / `BeamPath` (`BeamPathMath`) | **Reused** (`ParticleEmitter.along(beam)`), the same sampling as `Light.along`. |
+| Curves over life, blend modes, priorities | `Trail.Curve`, `Trail.Blend`, `Light.Priority` | **Reused.** |
+| Timeline control | `Timeline` phases, markers, tracks | **Reused** (window, markers, phase weight, `Param` tracks). |
+| Mass simulation, emission scheduling, particle lifecycle, particle budgets | none | **New** (`ParticleEmitter`, `api/ParticleMath`, `api/ParticleBudget`, `client/ParticleFrame`). |
+
+Nothing was duplicated: there is no second texture cache, shader, bloom, curve type or point resolver.
+
+### 2. API
+
+```java
+Effects.register(ID, definition);
+Effects.timeline(ID, Timeline.builder(200).marker("hit", 10).phase("on", 0, 200, 10, 40).build());
+Effects.particles(ID,
+    // sparks: a burst on a marker, velocity aligned, bounce (bounded collision)
+    ParticleEmitter.at(Point.center(0, 1, 0)).cone(70, .1f).direction(0, .6f, 1).burstAt("hit", 160)
+        .speed(6, 14).gravity(18).drag(1.2f).lifetime(10, 24).size(.03f, .05f)
+        .colors(0xffffffff, 0xffffb43c, 0xffff6a1c).blend(Trail.Blend.ADDITIVE).intensity(3)
+        .facing(ParticleEmitter.Facing.VELOCITY).stretch(.025f).collide(ParticleEmitter.Collision.BOUNCE, .35f, 2).build(),
+    // smoke: continuous, lit, sprite sheet over life
+    ParticleEmitter.at(Point.center(0, .3, 0)).disc(.8f).rate(28).emitPhase("on").acceleration(0, .9f, 0)
+        .turbulence(.8f, .35f).lifetime(80, 120).size(.35f, .55f).sizeOverLife(Trail.Curve.smooth(.5f, 2.2f))
+        .texture("mymod:textures/particle/smoke.png").sheet(4, 2, 8, ParticleEmitter.Animation.LIFETIME, 0).lit().build());
+```
+
+Register after `Effects.register` and `Effects.timeline` (and after `Effects.beams` when an emitter uses
+`along(beam)`: the beam must be registered on the same effect).
+
+**Origins.** `ParticleEmitter.at(Point)` (center, world, anchor, caster, socket, `Point.terrainFront`),
+`between(Point, Point)` (a segment), `along(Beam)` (a beam path, curved or straight).
+
+**Shapes.** point (default), `sphere(r)`, `hemisphere(r)`, `disc(r)`, `ring(r, width)`, `box(hx, hy, hz)`,
+`cone(halfAngle, r)`, segment, beam; `surfaceOnly()` for shells.
+
+**Emission.** `rate(perSecond)` (continuous, ≤ 4000/s), `burst(n)`, `burstAtTick(tick, n)`, `burstAt(marker, n)` (≤ 8
+bursts, ≤ 4096 each), `window(start, end)`, `startAt(marker)`, `stopAt(marker)`, `emitPhase(phase)`,
+`maxParticles(n)` (live cap per emitter, ≤ 4096, default 512), `seed(n)`.
+
+**Motion.** `speed(min, max)`, `direction(x, y, z)`, `spread(deg)`, `radial(speed)`, `inherit(fraction)` (anchor
+velocity), `gravity`, `drag`, `acceleration`; integrated path only: `turbulence(strength, frequency)`,
+`attract(Point, strength)` (negative repels; particles reaching the target die), `orbit(deg/s)`,
+`collide(NONE|BOUNCE|SETTLE, restitution, maxBounces)`. `space(WORLD|EMITTER)`: in EMITTER space particles move with
+the emitter.
+
+**Look.** `size(min, max)` (half-size, blocks), `sizeOverLife`, `alphaOverLife`, `colors(...)` (1..8 stops over life),
+`rotation`, `spin`, `intensity`, `facing(CAMERA|VELOCITY|FLAT|ORIENTED)`, `stretch(seconds)`, `texture`,
+`sheet(columns, rows, frames, LIFETIME|LOOP|RANDOM, fps)`, `pixelated()`, `lit()` (world light), `overlay()`,
+`blend(ALPHA|ADDITIVE|PREMULTIPLIED)` (default ALPHA), `priority(Light.Priority)`, `look(Primitive)` (advanced:
+radial billboard or disc with Emission / EnergyMaterial).
+
+**Tracks.** `track(Param, track)`: `RATE` (0 pauses, positive resumes), `SPEED`, `SIZE`, `ALPHA`, `INTENSITY`,
+`WEIGHT`.
+
+**End.** `cancel(DRAIN|CLEAR)`, `aftermath(ticks)` (≤ 200, default 60).
+
+Exact signatures: [docs/ai/API-REFERENCIA.md](ai/API-REFERENCIA.md).
+
+### 3. Architecture
+
+- **Server:** nothing new. Emitters are registered on both sides like beams and lights; the client derives every
+  particle from the instance clock. **No packet, no per-particle networking**, no new channel.
+- **Client:** `client/ParticleFrame`, owned by the trail lane (`TrailFrame`). Per instance, per emitter, one pooled
+  structure-of-arrays (`float`/`int` arrays: birth, life, position, velocity, flags), grown in place and reused; no
+  per-particle Java object, effect or `Primitive`.
+- **Two paths.**
+  - *Analytic* (default): an emitter without turbulence, attraction, orbit or collision. Each particle keeps only its
+    spawn data; the position at any age is closed-form ballistic motion with linear drag
+    (`f1 = (1 − e^(−kt))/k`, `f2 = (t − f1)/k`, `p = v0·f1 + a·f2`). Nothing is integrated per frame; the result is
+    exact at any frame rate.
+  - *Integrated*: sub-steps of at most 0.05 s, at most 5 per frame. Collision tests are capped per profile per frame.
+- **Determinism.** Every particle has an index; all its random properties come from a SplitMix64 hash of
+  (instance seed, emitter index, emitter seed, particle index, channel). Constant-rate emission spawns at exact times
+  (a carry accumulator); bursts use a separate index space. Two clients see the same particles.
+- **Rendering.** After trails and primitives, particles are meshed into the same vertex buffer and drawn in runs that
+  merge identical state (texture, blend, depth mode, pixelation). Consecutive emitters with the same state share one
+  draw. Runs are capped per profile (`ParticleBudget.Limits.draws`).
+
+### 4. Life cycle
+
+| Event | What happens |
+|---|---|
+| Emission window / marker / phase / `RATE` track | Starts, pauses (rate 0) or resumes emission. **Stopping emission never removes particles**: they live out their lifetime. |
+| Instance end (natural expiry, `Handle.stop`, range exit, anchor removal) | The emitter's `Cancel` policy, the **same for every end**: `DRAIN` (default) stops emission and lets particles decay for at most `aftermath` ticks; `CLEAR` removes them at once. |
+| Level change, disconnect, resource reload, trails option off | Every particle and instance is removed at once. |
+| Out of range | The emitter stops spawning (dormant) and is not drawn; it resumes when the camera comes back in range. |
+
+The end policy is **explicit and never guessed from timing**. This is deliberately different from the decal
+aftermath, where an end close to the natural end is approximated as natural. A future engine version may add
+reason-aware ends (natural end vs. cancellation) for every system at once; see the roadmap.
+
+**Multiplayer and late join.** Every client simulates locally from the instance clock: no particle is sent. A player who
+arrives late reconstructs the analytic population alive at that moment (the emission schedule is exact), so the scene
+matches. Integrated particles (turbulence, attraction, orbit, collision) and burst particles emitted before arrival are
+not reconstructed: the late joiner sees them from the next emission on. Particles are visual only: no gameplay, no
+damage, no block interaction beyond bounded collision reads on the client.
+
+### 5. Budgets and performance rules
+
+Particles have their own caps per profile; no existing lane budget was raised.
+
+| Profile | Drawn | Resident | Emitters drawn | Draw runs | Collision checks | Coverage (screens) | Advanced looks |
+|---|---|---|---|---|---|---|---|
+| LOW | 2 000 | 4 000 | 32 | 4 | 512 | 3 | 8 |
+| BALANCED | 6 000 | 12 000 | 64 | 6 | 1 024 | 6 | 16 |
+| HIGH | 12 000 | 24 000 | 128 | 8 | 2 048 | 10 | 32 |
+| ULTRA | 20 000 | 40 000 | 192 | 12 | 4 096 | 16 | 48 |
+
+- **Admission:** priority first (HERO effects promote NORMAL emitters to IMPORTANT), then nearest; each emitter takes
+  what is left of the drawn cap, the coverage (overdraw) cap and the emitter cap. An emitter over its share is
+  decimated uniformly (every k-th particle), so its shape survives.
+- **Density:** IMPORTANT/CRITICAL/HERO always 1. DECORATIVE and NORMAL thin out on LOW (0.5; DECORATIVE 0.35) and
+  BALANCED (0.75), and with distance (×0.6 beyond 48 blocks, ×0.3 beyond 96), deterministically per index, before
+  anything important is thinned.
+- **Spawning:** important emitters spawn first; the resident cap refuses the rest (counted as *refused*).
+- **Culling:** emitter bounds against the frustum and the effect range; culled emitters are not meshed or drawn (their
+  analytic particles need no work to stay correct). An emitter beyond the effect's range stops spawning (*dormant*).
+- **Advanced looks** over the cap fall back to the cheap path (counted as *look fallbacks*).
+- **Idle:** with no particle instance, the lane does no work and allocates nothing (checked in game).
+- **Never per particle:** no draw call, pass, packet, light, trail, decal or distortion.
+
+F7 (Trails page) shows the particle lines: instances, emitters, alive/drawn/culled/rejected/thinned/refused,
+integrated, collisions, runs, rows, draining, the lane's CPU (simulate + mesh) and allocation per frame, and the
+profile caps.
+
+### 6. Composition with other systems
+
+- **Beam / BeamPath:** `ParticleEmitter.along(beam)` (beam registered on the same effect) — particles born along the
+  curve, following reveal and weight.
+- **Trail / RigAnchors:** `ParticleEmitter.at(Point.socket(...))` or `Point.anchor(...)` with `inherit(...)` for
+  sparks shed by a weapon or projectile.
+- **Primitive / Emission / EnergyMaterial:** `look(Primitive)` gives each particle the primitive's emissive or energy
+  shading (one row per emitter).
+- **Light:** an explicit `Light` on the same track (`heat`, a phase); particles never light the world themselves.
+  `lit()` makes particles *receive* world light.
+- **ImpactFrame / Distortion:** markers shared with the impact (`burstAt("strike", ...)`).
+- **TerrainProgression / TerrainJobs:** `Point.terrainFront(edit, up)` emits on the moving front.
+- **Decal:** a scorch decal and an ember emitter on the same `heat` track (the Particle Laboratory's `embers`).
+- **Timeline / Boss / cinematics:** phases, markers and tracks drive everything; boss phases start effects that carry
+  emitters like any other effect.
+
+### 7. Particle Laboratory (VFX Sample 1.16.5)
+
+`/vfxsample particle basic|emitters|sparks|smoke|embers|energy|collision|terrain|hero`,
+`/vfxsample particle compare native|vanilla 250|1000|5000|10000`, `/vfxsample particle stress <1..32>`,
+`/vfxsample particle stop`. Public API only; original textures from `scripts/make_particle_lab_textures.py`.
+
+`compare vanilla` spawns Minecraft particles (`END_ROD`, lifetime forced to 40 ticks) on the local client in
+singleplayer, matched to `compare native` (same lifetime, speed range, drag, spread, live count). It is a measurement
+tool, not a networked feature.
+
+### 8. Performance comparison: method
+
+`testParticlesGame` runs both sides in the same client, scene and camera (HIGH profile, superflat daylight, 1280×720,
+the population 10 blocks ahead): `compare native <n>` and `compare vanilla <n>` hold *n* particles alive with the same
+40-tick lifetime, speed range, drag and spread, soft translucent camera-facing sprites. After 60 ticks of warm-up it
+records 100 ticks of per-frame data (`RenderFrameEvent.Pre` intervals) and reports the frame median and p95, the render
+thread's allocation per frame (`ThreadMXBean.getCurrentThreadAllocatedBytes`), GC count and time over the window, and
+for the native side the lane's own CPU (simulate + mesh) and allocation per frame, draw runs, alive and drawn counts.
+
+### 9. Measured results (software rendering)
+
+Session of 2026-12-03, Calamidade Cloud container: 4 shared vCPUs, **software rendering (Mesa llvmpipe under Xvfb)**,
+Java 21. Final run (79 checks, 0 failed):
+
+| Live particles | Native frame median / p95 (ms) | Vanilla frame median / p95 (ms) | Native lane CPU | Native lane alloc | Render-thread alloc per frame, native vs vanilla | Draw runs (native) |
+|---|---|---|---|---|---|---|
+| 0 (baseline) | 19.69 / 25.26 | — | 0 µs | 0 B | 113 KB | 0 |
+| 250 | 18.52 / 24.97 | 20.54 / 26.85 | 50 µs | 944 B | 118 KB vs 137 KB | 1 |
+| 1 000 | 19.52 / 25.66 | 19.97 / 27.13 | 154 µs | 944 B | 118 KB vs 177 KB | 1 |
+| 5 000 | 24.89 / 31.68 | 26.05 / 32.33 | 709 µs | 1 688 B | 125 KB vs 478 KB | 1 |
+| 10 000 | 30.51 / 40.63 | 30.72 / 38.33 | 1 546 µs | 2 456 B | 133 KB vs 911 KB | 1 |
+
+Native/vanilla frame-median ratio over the four runs of this session (same build of the comparison):
+250: 0.92, 1.04, 1.05, 0.90 · 1 000: 0.92, 0.88, 0.99, 0.98 · 5 000: 0.95, 0.87, 0.91, 0.96 ·
+10 000: 1.00, 1.07, 0.82, 0.99.
+
+What this shows, and what it does not:
+
+- **Allocation is the clear, repeatable difference.** Vanilla allocates about 0.08 KB per live particle per frame on
+  the render thread (one Java object per particle, plus its per-frame work); the native lane allocates 1–2.5 KB per
+  frame regardless of the population (counters and run bookkeeping; no per-particle object). At 10 000 particles that
+  is ~911 KB vs ~133 KB per frame for the whole render thread (the rest of the frame allocates ~113 KB at baseline).
+- **Frame time is at parity on this machine**, within run-to-run noise: the native median was between 0.82× and 1.07×
+  vanilla's, better or equal in 13 of 16 pairs. The software rasterizer dominates both (the population's quads are
+  filled by the CPU), so this measures CPU + llvmpipe fill, **not** GPU performance. A physical GPU is needed to
+  compare GPU cost; we do not claim the native engine beats vanilla on a GPU.
+- **Draw calls are equal for this simple case**: vanilla draws one batch per particle render type, the native lane
+  one run per state (1 here). Uploads are of the same order (4 vertices of 32 bytes per native particle per frame,
+  appended to the trail lane's existing buffer).
+- **The native lane's CPU is about 0.15 µs per particle per frame** (simulation of the analytic path is nearly free;
+  most of it is meshing), measured inside the frame, on 4 shared vCPUs.
+- **Idle cost is zero**: with no instance, the lane does no work and allocates 0 bytes (checked before and after the
+  lab).
+
+Stress under each profile (12 stress cells, about 24 000 particles requested): every cap held.
+
+| Profile | Alive (resident cap) | Drawn (drawn cap) | Rejected | Thinned | Runs | Lane CPU | Frame median / p95 |
+|---|---|---|---|---|---|---|---|
+| ULTRA | 25 518 (40 000) | 20 000 (20 000) | 5 513 | 0 | 2 | 4.2 ms | 33.4 / 46.2 ms |
+| HIGH | 23 987 (24 000) | 12 000 (12 000) | 11 987 | 0 | 2 | 1.5 ms | 26.1 / 35.9 ms |
+| BALANCED | 11 999 (12 000) | 6 000 (6 000) | 6 000 | 103 | 2 | 1.2 ms | 26.0 / 35.2 ms |
+| LOW | 4 000 (4 000) | 2 000 (2 000) | 2 000 | 360 | 2 | 0.6 ms | 23.4 / 33.2 ms |
+
+Lifecycle checks in the same run: stop ends emission at once and drained particles disappear within the aftermath in
+every demo; DRAIN keeps particles to decay on stop and on a natural end; CLEAR removes them at once; an explicit clear
+removes every particle and instance. Captures: `run/test-particles/screenshots/particles-*.png`. No visual or artistic
+approval is implied: that, and physical-GPU numbers, are the maintainer's manual test.
+
+### 10. Tests
+
+| Command | What it checks |
+|---|---|
+| `./gradlew testParticles` | Pure: API validation and limits, determinism, shapes, ballistic motion against integration, the exact emission schedule, budgets (priority, coverage, decimation, density), registration and wiring, analytic cost for 10 000 particles. Part of `checkBudget`/`build`. |
+| `xvfb-run -a ./gradlew testParticlesGame` | In game, one client launch: inactive cost, every lab demo (alive, drawn, image changed, stop drains), DRAIN vs CLEAR on stop, natural end, explicit clear, caps per profile under stress, vanilla vs native comparison. Report in `run/test-particles/calamidade-particles.txt`. Requires `./gradlew testGame` and the vfx-sample built. |
+
+<a id="cap24"></a>
+
+## 24. Céu fantástico, eventos globais e céu por dimensão
 
 Até a 0.11, o céu de um efeito era o gradiente da Atmosphere: cor, névoa, estrelas. Um buraco negro, um portal ou um eclipse exigiam um shader próprio de tela inteira, que gastava uma vaga do orçamento de addons, só valia para quem estava no alcance da instância e não sabia esconder o sol do jogo. A 0.12 traz três peças:
 
@@ -5311,9 +5622,9 @@ Sem o passo 3, `vanillaSun(false)` e `vanillaMoon(false)` funcionam em qualquer 
 - No Nether, o teto esconde o céu: um eclipse global aparece acima dele e, debaixo, só o escurecimento.
 - Coberto por `SkyCheck`, `WorldEventCheck`, `WorldEventSyncCheck` e `SkyProfileCheck` no `checkBudget`, 34 casos no `testar_glsl.cjs`, a prévia (`node scripts/previa_passes.cjs ceu`) e os testes em jogo `testeJogo` (eventos e perfis no servidor dedicado, com reinício) e `testeCeu` (cliente). Roteiro manual: TESTE-REAL.md, parte 10.
 
-<a id="cap24"></a>
+<a id="cap25"></a>
 
-## 24. Chefes: Boss API, BossBar e Rig Anchors
+## 25. Chefes: Boss API, BossBar e Rig Anchors
 
 > **0.15 (experimental):** instâncias sustentadas com fonte `EffectSource.boss` pertencem ao controlador e são soltas quando ele acaba, mesmo sem handle; diagnóstico com `/calamidade fx list`. Veja [LUZ-0.15.md, Ciclo de vida](LUZ-0.15.md#ciclo-de-vida-fonte-âncora-e-dono-015).
 
@@ -5698,9 +6009,9 @@ providers (`api.v1.client`, nunca carregadas no servidor dedicado). Servidor e c
 | Chefe que troca de dimensão (portal, `tp` entre dimensões) | revisão estática (NeoForge 21.1.267): o estado vai com a entidade (`restoreFrom` copia o attachment); a cópia antiga sai com `CHANGED_DIMENSION`; ao entrar a nova, o controlador antigo é encerrado (sustain, evento de fase e sequência soltos, barra removida para quem via) e um novo é retomado na nova dimensão, só para jogadores dela. Sequência em andamento termina na chegada. Handle antigo deixa de valer. **Sem teste automatizado** (roteiro manual: TESTE-REAL.md, caso 109) |
 | Jogador que troca de dimensão ou renasce | a barra é revista a cada 10 ticks: no outro mundo ela pode continuar visível (e receber atualização de progresso) por até 0,5 s antes de sumir; ao renascer perto, pode faltar por até 0,5 s. Limitação conhecida, não bloqueante |
 
-<a id="cap25"></a>
+<a id="cap26"></a>
 
-## 25. Arquitetura do motor
+## 26. Arquitetura do motor
 
 ```mermaid
 flowchart TD
@@ -5800,9 +6111,9 @@ O Atlas interpola coordenadas locais na abertura e usa a mesma função de posi�
 
 PerfOverlay (tecla F7) mostra o renderizador OpenGL, FPS, mediana e percentil 95 dos últimos 240 quadros, perfil de qualidade, sequências residentes, efeitos e volumes desenhados, vértices emitidos e passes de pós-processamento. Os renderizadores escrevem os contadores durante o quadro e o painel publica os valores no início do quadro seguinte, então ele sempre mostra o último quadro completo. `/calamidade_client record <segundos>` grava os mesmos dados por quadro em `calamidade_bench/frames-*.csv` na pasta do jogo. No servidor, `/calamidade bench <n> [efeito]` cria uma carga reproduzível e `/calamidade status` informa as instâncias ativas. O roteiro de uso está em [TESTE-REAL.md](TESTE-REAL.md).
 
-<a id="cap26"></a>
+<a id="cap27"></a>
 
-## 26. Criar habilidades dentro do motor
+## 27. Criar habilidades dentro do motor
 
 Para publicar uma habilidade em um JAR separado, use o [tutorial de criação de addons 0.4](ADDONS-0.4.md).
 
@@ -5881,9 +6192,9 @@ Para consumidores da 0.3.x, comece pelo [guia da API pública](API-0.3.md) e pel
 
 Ao documentar uma nova camada, inclua o registro completo, o evento que a inicia, as unidades e os limites dos parâmetros, o comportamento para observadores e um comando para reproduzir o resultado. Para eventos luminosos, descreva também o resultado com a redução de clarões ligada. Faça o exemplo compilar contra o JAR que será distribuído.
 
-<a id="cap27"></a>
+<a id="cap28"></a>
 
-## 27. Testes em GPU real e multiplayer
+## 28. Testes em GPU real e multiplayer
 
 Até a 0.4.0, toda a validação gráfica usou Mesa llvmpipe (renderização por software) com servidor integrado. Este roteiro cobre o que faltava: desempenho em placa de vídeo física e sincronização entre dois clientes. Ele usa as ferramentas da 0.5.0 e leva cerca de 40 minutos.
 
@@ -6292,9 +6603,32 @@ Native trails (Combat VFX phase 1). Full chapter and the reasoning behind each s
 6. Record per run: p50/p95 frame time, F7 trail CPU ms, segments, draw calls, simplified/rejected, and whether any
    trail flickered, popped or changed reach between profiles (expected: LOW simpler, never empty; no oscillation).
 
-<a id="cap28"></a>
+<a id="cap29"></a>
 
-## 28. Validação, medições e limites
+## 29. Validação, medições e limites
+
+### 0.16.8 Particle Engine (English)
+
+Session of 2026-12-03, Calamidade Cloud container (Java 21, Gradle 9.2.1, RimuLib 1.3.0, glslang, 4 shared vCPUs,
+Mesa llvmpipe under Xvfb). Base `196fd0b` (0.16.7 with the decal receiver fix). Everything below was **executed in this
+session**. Chapter: [PARTICLES-0.16.8.md](PARTICLES-0.16.8.md).
+
+* **Gradle**: `./gradlew apiDocs`, then `./gradlew build dist` and `./gradlew -p examples/vfx-sample build` green
+  (`checkBudget` with `ParticleCheck`, `checkShaders` (trail shader with the particle row flag), `checkApiDocs`,
+  `checkApiCompat`, `checkModVersion`: engine 0.16.8, sample 1.16.5 requires [0.16.8,0.17.0)).
+* **Pure** (`./gradlew testParticles`): **38 149 checks** (API validation and limits, determinism, shapes, ballistic
+  motion against fine integration, exact emission schedule, budgets, registration and wiring); analytic motion of
+  10 000 particles 0.29 ms (best of 30, JIT warm).
+* **In game** (`xvfb-run -a ./gradlew testParticlesGame`, after `./gradlew testeJogo` to create the world): **79 checks,
+  0 failed** in the final run (three earlier runs found a stale idle allocation counter, a too-coarse image metric for
+  thin sparks and a hero camera angle; fixed). Measured numbers and their limits: [PARTICLES-0.16.8.md, section
+  9](PARTICLES-0.16.8.md#9-measured-results-software-rendering).
+* **javap** (rule 4), new uses: `net.neoforged.neoforge.client.event.RenderFrameEvent$Pre` (test only),
+  `ParticleEngine.createParticle(ParticleOptions, double×6)` returning `Particle`, `Particle.setLifetime(int)`,
+  `ParticleEngine.countParticles()` returning `String`, `LevelRenderer.getLightColor(BlockAndTintGetter, BlockPos)`,
+  `LightTexture.block/sky(int)`, `ClientLevel.getSkyDarken(float)`.
+* **Not tested here**: a physical GPU, two real players (late join is covered by the pure reconstruction checks only),
+  shaderpacks and alternative renderers, visual and artistic approval.
 
 ### 0.16.7 Decal & Surface FX (English)
 
@@ -6331,6 +6665,31 @@ vCPUs). Base `0b1cfcf` (0.16.6). Everything below was **executed in this session
   instance reach its natural end first (one INFO line on the final run: `slash`, stopped at age 55 of 80).
 * **Not run in this phase**: physical GPU, shaderpacks, translucent and fluid surfaces, two-client sync, Terrain Lab
   client captures; unchanged Beam, Sky, Material and Impact suites. No artistic approval is implied.
+
+#### 0.16.7 receiver fix: surface-locked decals (English)
+
+Same session, after the maintainer reported that mobs and later blocks received decals. Executed:
+
+* `./gradlew apiDocs`, `./gradlew build dist` (checkApiCompat, checkApiDocs, checkShaders with the mask lookup),
+  `./gradlew -p examples/vfx-sample build`: green.
+* `./gradlew testDecals`: **313 checks** (new `decal.receivers`, 47: API defaults and refusals, capture bounds and
+  probe count, a mob's surfaces in open cells, a block placed and removed, a property change kept, destroyed and
+  replaced receivers invalidated, clean hole walls, progressive acquisition and its limits, projected-without-entities
+  mode, pack/bit mirror of the GLSL lookup, growth keeping history, MAX_CELLS bounds; plus shader wiring checks).
+* `xvfb-run -a ./gradlew testSurfaceGame`: **61/61** on the final run, including the five scenarios (mob 0.0007 vs
+  projected 1.0000; placed block 0.0000, removal restores 99.9 %; hole 0.0000 with 4 cells invalidated; progressive pit
+  0.4242 with acquisition, 0.0000 without; projected without entities 0.0009 on the mob). Figures and method in
+  [DECALS-0.16.7.md](DECALS-0.16.7.md#10-validation). Captures `surface-receivers-*.png` in
+  `run/test-surface/screenshots/`.
+* `./gradlew testeJogo -PtesteMods=<folder with vfx-sample-1.16.4.jar>` (rebuilt sample, acquiring Terrain Lab decals):
+  **106/106**.
+* Earlier runs of this phase failed for test reasons, fixed before the final run: the camera had fallen onto the
+  platform (now on a barrier block), the magenta test missed face-shaded walls, the decal's one-pixel edge shimmered
+  into the "changed" set, a painted projected block is indistinguishable from the painted ground (now judged by the
+  magenta kept), and one full run was slowed 3–4× by two stray game clients left from earlier runs (killed; that
+  run's three timing failures did not recur).
+* Not run: physical GPU, multiplayer with a second client (block updates arrive the same way, untested), chunk reload
+  under a live decal, shaderpacks. No artistic approval is implied.
 
 ### 0.16.6 Advanced Terrain (English)
 
@@ -8279,20 +8638,21 @@ As outras quatro habilidades foram acionadas pelas teclas padrão U, I, V e Y. F
 
 O cliente usou Mesa llvmpipe com OpenGL 4.5. O teste cobriu um jogador em servidor integrado. Continuam pendentes multiplayer com dois clientes e medições de desempenho em GPU física.
 
-<a id="cap29"></a>
+<a id="cap30"></a>
 
-## 29. Histórico e evolução prevista
+## 30. Histórico e evolução prevista
 
 ### Current experimental priority
 
-**0.16.7 Decal & Surface FX / VFX Sample 1.16.4.** Temporary surface effects projected onto the world (`Decal`,
-`Effects.decals`): scorch, glowing cracks, runes and ritual circles, frost, slash marks, contamination, shock rings and
-addon textures on ground, walls, ceilings and uneven terrain; procedural patterns and textures, alpha/multiply/additive,
-emission and energy materials on the glow, reveal and propagation, cooling, persistence after the instance with a
-bounded client aftermath; composed in the existing terrain surface pass with frustum, distance and coverage limits and
-HERO admission. Decals never change blocks or create lights: destruction (`carve`), explicit transformation
-(`TerrainPalette`) and surface FX stay independent. See [DECALS-0.16.7.md](DECALS-0.16.7.md). Physical-GPU and
-artistic validation are pending the maintainer's manual test.
+**0.16.8 Particle Engine / VFX Sample 1.16.5.** Native, opt-in particles (`ParticleEmitter`, `Effects.particles`):
+point, sphere, hemisphere, disc, ring, box, cone, segment and beam-path emitters on any `Point` (entities, projectiles,
+rig sockets, terrain fronts); continuous and burst emission driven by the timeline; deterministic per-particle
+variation; an analytic ballistic path for cheap particles and a bounded integrated path (turbulence, attraction, orbit,
+bounce/settle collision); curves, sprite sheets, lit particles, advanced looks through `Primitive` + `Emission` +
+`EnergyMaterial`; own per-profile budgets; explicit DRAIN/CLEAR end policy. Pooled storage, batched in the existing
+trail lane: no new pass, shader, packet or per-particle object. Vanilla's `ParticleEngine` is untouched. See
+[PARTICLES-0.16.8.md](PARTICLES-0.16.8.md). Physical-GPU and artistic validation are pending the maintainer's manual
+test.
 
 **Completed in this line:**
 
@@ -8303,9 +8663,10 @@ artistic validation are pending the maintainer's manual test.
 - **0.16.5 Advanced Beam & Trail** — implemented, awaiting manual approval. Deferred refinements recorded for later:
   **image-textured beams** and **selective bloom on beams** (see [BEAM-0.16.5.md](BEAM-0.16.5.md#8-limitations)).
 - **0.16.6 Advanced Terrain** — implemented, awaiting manual approval. See [TERRAIN-0.16.6.md](TERRAIN-0.16.6.md).
-- **0.16.7 Decal & Surface FX** — implemented (this version), awaiting manual approval.
+- **0.16.7 Decal & Surface FX** — implemented, awaiting manual approval. See [DECALS-0.16.7.md](DECALS-0.16.7.md).
+- **0.16.8 Particle Engine** — implemented (this version), awaiting manual approval.
 
-**Next, in Shooting Star-oriented order (not started):** Particle Engine, Sky Objects & Cinematics (advanced sky, synthetic cinematics). Each reuses the shared infrastructure (trail lane batches and rows, materials,
+**Next, in Shooting Star-oriented order (not started):** Sky Objects & Cinematics (advanced sky, synthetic cinematics). Each reuses the shared infrastructure (trail lane batches and rows, materials,
 primitives, beam paths, budgets with HERO priority) instead of parallel systems, with selective quality scaling and
 backwards compatibility. The longer-term rendering recommendations of the Shooting Star investigation are kept below in
 [Shooting Star capability objective](#shooting-star-capability-objective-future-rendering-work).
@@ -8315,7 +8676,7 @@ backwards compatibility. The longer-term rendering recommendations of the Shooti
 The objective stays: let addon developers reach Shooting Star Demo-class sophistication (Quasar, Hyperion, Solar Flare,
 SA Series) through coherent layering, animation, scale, lighting and composition, with native, budgeted, opt-in APIs
 and without imposing an artistic style. The recommendations below come from the original Shooting Star technical
-investigation and are **future work: none of them is implemented in 0.16.7**. They complement, and do not replace, the
+investigation and are **future work: none of them is implemented in 0.16.8**. They complement, and do not replace, the
 priorities above and the deferred items further down.
 
 #### Advanced celestial rendering
@@ -8342,6 +8703,24 @@ priorities above and the deferred items further down.
 - Controlled cache updates and bounded memory usage.
 - Compatible textured geometry fallbacks when custom shader paths conflict with Iris or other renderers.
 - Validate actual compatibility instead of assuming it.
+
+#### Deferred improvements (recorded, not implemented)
+
+Kept from earlier phases and the 0.16.8 review; none is scheduled yet and none is part of 0.16.8:
+
+- **Image-textured beams** (a texture sampler on beams; materials cover most needs today) and **selective bloom on
+  beams** ([BEAM-0.16.5.md](BEAM-0.16.5.md#8-limitations)).
+- **Remaining Terrain optimization** beyond the 0.16.6 fast path (planner and writer cost of the largest edits).
+- **Decal receiver precision for partial blocks** (slabs, stairs, paths, snow layers: receivers are block cells today).
+- **Decal mask revalidation after chunk reload** (masks of a decal whose chunk unloads and reloads are not rebuilt).
+- **SURFACE_LOCKED decals must not silently revert to PROJECTED** when the receiver-mask budget is exhausted: today a
+  locked decal over budget falls back to projected behaviour. Prefer bounded degradation (fewer or coarser masks) or
+  rejection of the decal, reported in F7.
+- **Explicit natural-end vs cancellation semantics** for every system at once (an end reason carried with the instance
+  end). Decals approximate it from timing (an end near the natural end counts as natural); particles deliberately do
+  not (one explicit policy for every end). A real end reason would let both behave exactly.
+- Particle follow-ups considered for later: reconstruction of integrated and pre-arrival burst particles for late
+  joiners, GPU-side simulation (not required by the design), per-emitter sorting for translucent particles.
 
 ### Published versions
 
@@ -8559,7 +8938,10 @@ template. Each phase reuses the previous ones' infrastructure instead of adding 
    **0.16.4 Material & Emission** (not a numbered phase): procedural energy materials, emission rim/heat/detail,
    world-space primitives in the trail lane, light source radius and highlights, oscillator tracks
    ([MATERIAL-0.16.4.md](MATERIAL-0.16.4.md)). It also delivers the "material hook" deferred from phase 1.
-4. **Particle Engine** — planned, not started.
+4. **Particle Engine — 0.16.8 experimental, implemented** (awaiting manual approval): native pooled particles with
+   analytic and bounded integrated paths, emitters on points, shapes, beams and terrain fronts, timeline emission,
+   advanced looks through primitives and materials, per-profile budgets, explicit end policy, batched in the trail lane
+   ([PARTICLES-0.16.8.md](PARTICLES-0.16.8.md)).
 5. **Advanced Beam API — 0.16.5 Advanced Beam & Trail, implemented** (experimental, awaiting manual approval):
    segmented, spline and bowed beam paths through dynamic points and rig sockets, helix, oscillation, jitter, taper,
    strands, branches, endpoint flares and caps, retraction, lights along curved paths, trail strands, cross-sections

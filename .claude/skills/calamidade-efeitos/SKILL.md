@@ -1,6 +1,6 @@
 ---
 name: calamidade-efeitos
-description: Creates or changes visual effects of Calamidade_Awakening (a VFX engine for Minecraft 1.21.1, NeoForge, RimuLib) and its addons — definition, HERO priority, Timeline, Atmosphere (sky, fog, exposure), Beam, Light (light on the world, cookies, spotlights, projectors), Trails and ribbons (0.16: projectile, sword and weapon trails, swept arcs, procedural ribbons), Emission (0.16.1: neon, plasma, glow, halo, bloom, luminous gradients on trails, beams and lights; 0.16.4: rim, heat, texture detail), EnergyMaterial (0.16.4: procedural plasma, electric filaments, coronas, cells, runes, streaks), Advanced beams (0.16.5: curved, spline and segmented beam paths, helix strands, branching lightning, whips, flares, caps, retraction, lights along curves, ribbon strands and cross-sections), Primitive (0.16.4: billboards, flares, discs, rings, planes, energy columns), Terrain API (craters, trenches, burnt edge, a meteor that becomes a block, a falling structure; 0.16.6: large craters and progressive fronts that open outward, travel along a trench or descend, synchronized with beams and lights), Decal & Surface FX (0.16.7: scorch marks, glowing cracks, runes and ritual circles, frost, slash marks, contamination, shock rings and addon textures projected on ground, walls, ceilings and uneven terrain, with reveal, cooling and aftermath), Sky API, bosses, post-processing passes with GLSL shaders, world meshes, camera, server gameplay cues and tests with F7 and bench. Use it when asked for an effect, ability, attack, shader, beam, trail, ribbon, slash, sword trail, ring, bubble, impact frame, scorch mark, decal, rune circle, frost, cracks, sky, fog, crater or terrain destruction for Calamidade, or for an addon that uses the dev.calamidade_awakening.api.v1 API.
+description: Creates or changes visual effects of Calamidade_Awakening (a VFX engine for Minecraft 1.21.1, NeoForge, RimuLib) and its addons — definition, HERO priority, Timeline, Atmosphere (sky, fog, exposure), Beam, Light (light on the world, cookies, spotlights, projectors), Trails and ribbons (0.16: projectile, sword and weapon trails, swept arcs, procedural ribbons), Emission (0.16.1: neon, plasma, glow, halo, bloom, luminous gradients on trails, beams and lights; 0.16.4: rim, heat, texture detail), EnergyMaterial (0.16.4: procedural plasma, electric filaments, coronas, cells, runes, streaks), Advanced beams (0.16.5: curved, spline and segmented beam paths, helix strands, branching lightning, whips, flares, caps, retraction, lights along curves, ribbon strands and cross-sections), Primitive (0.16.4: billboards, flares, discs, rings, planes, energy columns), Terrain API (craters, trenches, burnt edge, a meteor that becomes a block, a falling structure; 0.16.6: large craters and progressive fronts that open outward, travel along a trench or descend, synchronized with beams and lights), Decal & Surface FX (0.16.7: scorch marks, glowing cracks, runes and ritual circles, frost, slash marks, contamination, shock rings and addon textures projected on ground, walls, ceilings and uneven terrain, with reveal, cooling and aftermath), Particle Engine (0.16.8: sparks, dust, embers, smoke, energy motes, bursts, emitters on points, shapes, beams, sockets and terrain fronts, deterministic and batched), Sky API, bosses, post-processing passes with GLSL shaders, world meshes, camera, server gameplay cues and tests with F7 and bench. Use it when asked for an effect, ability, attack, shader, beam, trail, ribbon, slash, sword trail, ring, bubble, impact frame, particles, sparks, embers, smoke, scorch mark, decal, rune circle, frost, cracks, sky, fog, crater or terrain destruction for Calamidade, or for an addon that uses the dev.calamidade_awakening.api.v1 API.
 ---
 
 # Creating effects in Calamidade_Awakening
@@ -16,6 +16,28 @@ First of all, read `AGENTS.md` (non-negotiable rules: public API, network, licen
 - Using Calamidade from another mod (RespectCraft, for example): dependency without Maven and integration with animated rigs.
 
 Do not use it to change the engine itself (internal rendering, network, registry): for that, follow `docs/ARQUITETURA.md` and `docs/HABILIDADES.md`.
+
+## Overlap audit first (permanent rule, since 0.16.8)
+
+Before writing any new feature, system, public type or engine change for an effect, make the table of AGENTS.md rule 13:
+for each need, does it (a) already exist, (b) compose from existing systems, (c) need an extension, or (d) need new
+infrastructure? Prefer (a)–(c). In an addon this usually means: a single glowing shape is a `Primitive`, a ribbon a
+`Trail`, a mark a `Decal`, world light a `Light`, many small elements `ParticleEmitter` — never one system imitating
+another (no per-particle Primitive, no light per spark, no decal per ember). Do not repeat the Decal/Light duplication.
+
+## Native particles (0.16.8)
+
+Chapter: `docs/PARTICLES-0.16.8.md`. `Effects.particles(id, ParticleEmitter...)` (up to 8) after `register`, `timeline`
+and, for `ParticleEmitter.along(beam)`, after `Effects.beams` with that beam. Origins: `at(Point)` (center, anchor,
+caster, socket, `Point.terrainFront`), `between(a, b)`, `along(beam)`; shapes `sphere`, `hemisphere`, `disc`, `ring`,
+`box`, `cone`, `surfaceOnly()`. Emission: `rate`, `burstAt(marker, n)`, `burstAtTick`, `window`/`startAt`/`stopAt`,
+`emitPhase`, `track(Param.RATE, ...)`; set `maxParticles` (default 512) for dense emitters. Keep simple emitters
+analytic (gravity, drag, acceleration only); `turbulence`, `attract`, `orbit`, `collide` switch to the bounded
+integrated path. Looks: `colors`, curves, `texture` + `sheet`, `pixelated`, `lit`, `facing(VELOCITY).stretch(...)`,
+`blend(ADDITIVE)`, `look(Primitive.billboard(...).emission(...))` for energy (one row per emitter). End: `cancel(DRAIN)`
+(default, `aftermath` ticks) or `CLEAR`. Pair an explicit `Light`/`Decal` on the same track when the scene needs them.
+Lab: `/vfxsample particle basic|emitters|sparks|smoke|embers|energy|collision|terrain|hero|compare|stress|stop`.
+Tests: `./gradlew testParticles`, `xvfb-run -a ./gradlew testParticlesGame`.
 
 ## Native impact and distortion (0.16.3)
 
