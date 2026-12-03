@@ -148,9 +148,16 @@ Start from the skeleton: `python3 scripts/novo_efeito.py <namespace> <name> --pr
   `descent()`/`ascent()`, `axis(right, up, forward)`. `.track("name")` drives the front with a timeline track (use the
   same track, scaled to the front radius `extent + shell + 1`, for a `Light.ring`, `Primitive.ring` or a `SHOCKWAVE`
   distortion: one clock). `.interrupt(HALT)` stops when the instance ends (default FINISH writes the rest).
+- **Natural by default (0.16.6 rule).** Three independent layers: excavation (`carve`, writes air), temporary
+  aftermath (heat, glow, cracks, smoke, front band, lights: client only, writes nothing) and permanent transformation
+  (`.burn(palette)`). Lasers, beam trenches, shockwaves, drills and repeated attacks: `carve` + heat only, so ice,
+  snow, sand and grass stay natural (a frozen lake must not become obsidian, basalt, calcite or glass). Use
+  `burnt()`/`molten()`/`vitrified()` only when the request says the ground must stay changed (meteor, transmutation,
+  an attack whose intent is to melt or glass the ground). Never biome-dependent replacement. The Decal & Surface FX API
+  is not available yet: temporary marks are the terrain heat/cracks plus lights and ground primitives.
 - **Visuals on the front**: `Point.terrainFront(editIndex, up)` follows the authoritative front (beam end, light,
-  primitive). The terrain pass draws the band ahead and delayed cooling behind; `TerrainPalette.molten()` and
-  `vitrified()` give melted or glassed walls that stay.
+  primitive). The terrain pass draws the band ahead and delayed cooling behind (temporary); `TerrainPalette.molten()`
+  and `vitrified()` give melted or glassed walls that **stay** (opt-in only).
 - **Server control**: `TerrainJobs.progress/pause/resume/cancel(handle, editIndex)`; `Progress.fraction()` is the
   authoritative fraction for gameplay. Cancel during a commit keeps what was written (undoable).
 - **Cost**: a front spreads writes over its duration but costs more total server time and section packets than a

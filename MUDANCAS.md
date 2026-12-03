@@ -20,6 +20,10 @@ server and every client (a 0.16.5 client draws the front on the uncorrected sche
   tickets, memory estimate, queue depth).
 - **Client**: per-pixel front mask, leading glow band and delayed cooling in the terrain pass, front lights,
   `Point.terrainFront(edit, up)`; `TerrainPalette.molten()` and `vitrified()`.
+- **Natural destruction**: the Terrain Laboratory's ordinary strikes (crater, trench, shockwave, excavate, colossal,
+  stress, hero lance) no longer call `.burn(...)`, so surrounding ice, snow, sand or grass stay natural; temporary heat,
+  cracks and glow remain. `meteor` (`burnt`) and the hero impact (`molten`) keep their palettes as explicit
+  transformations. `TerrainPalette` is unchanged. Guide: docs/TERRAIN-0.16.6.md section 4.1.
 - **VFX Sample 1.16.3**: Terrain Laboratory, `/vfxsample terrain crater|trench|shockwave|meteor|excavate|hero|colossal|
   stress <n>|pause|resume|cancel|progress|stop|undo|stats`.
 - **Tests**: `testTerrain` (`AdvancedTerrainCheck`, also in `checkBudget`); `testeJogo` gains progressive terrain

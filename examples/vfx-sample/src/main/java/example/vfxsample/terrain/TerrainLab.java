@@ -25,6 +25,12 @@ import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
  * here is built from the public API; terrain goes through the engine's planner, protections, budgets and undo, never
  * through vanilla explosions.
  *
+ * <p><b>Natural by default.</b> Excavation ({@code carve}), temporary aftermath (client heat, cracks, front glow,
+ * smoke, lights: nothing written to the world) and permanent material transformation ({@code burn} with a
+ * {@link TerrainPalette}) are independent. Ordinary strikes here only carve, so ice, snow, sand or grass around the cut
+ * stay what they were; the glow is temporary. Only the meteor (scorched rim, {@code burnt}) and the hero impact
+ * (molten walls, {@code molten}) opt into permanent transformation, on purpose.
+ *
  * <p>Commands: {@code /vfxsample terrain crater|trench|shockwave|meteor|excavate|hero|colossal|stress <n>}, then
  * {@code pause|resume|cancel|progress|stop|undo|stats}. Effects land 24 blocks ahead of the player (48 for the hero,
  * 90 for the colossal crater, 6 for the trench, which runs away from the player), oriented to the player's view. Default sizes fit the default server config
@@ -66,14 +72,14 @@ public final class TerrainLab {
     // ------------------------------------------------------------------------------------------------ crater
 
     /**
-     * A crater that opens from the center outward over 1.5 s (eased): molten floor and walls, a hot band leading the
-     * front, each ring cooling from the moment it was carved. Radius 14, depth 7: about 11 500 planned blocks (measured).
+     * A crater that opens from the center outward over 1.5 s (eased): natural walls (carve only), a hot band leading the
+     * front and temporary heat cooling ring by ring from the moment it was carved. Radius 14, depth 7: about 11 500 planned blocks (measured).
      */
     private static void crater() {
         Effects.register(id("crater"), impact(300, 24, EMBER, 10, .5f));
         Effects.timeline(id("crater"), Timeline.builder(300).marker("impact", 10).phase("glow", 10, 300, 2, 60).build());
         Effects.terrain(id("crater"), TerrainEdit.carve(TerrainShape.crater(14, 7).profile(2.2f).rough(1.2f, 3))
-            .commitAt("impact").burn(TerrainPalette.molten(), 2).glow(EMBER).cracks(.8f).smoke(.5f).cooling(400)
+            .commitAt("impact").glow(EMBER).cracks(.8f).smoke(.5f).cooling(400)
             .progressive(TerrainProgression.radial().over(30, Timeline.Easing.EASE_OUT).front(3, GOLD, 1.4f).build())
             .build());
         Effects.lights(id("crater"), Light.point(at(0, 3, 0)).color(EMBER).intensity(3).radius(18).weightPhase("glow").build());
@@ -83,14 +89,14 @@ public final class TerrainLab {
 
     /**
      * A beam drags a trench 96 blocks forward: the cut advances with the beam (the beam end rides
-     * {@code Point.terrainFront}), vitrified walls glow cyan behind it. About 5 200 planned blocks (measured).
+     * {@code Point.terrainFront}); the walls stay natural and glow cyan only while they cool. About 5 200 planned blocks (measured).
      */
     private static void trench() {
         Effects.register(id("trench"), definition(240, 60, CYAN));
         Effects.timeline(id("trench"), Timeline.builder(240).marker("cut", 10).phase("beam", 0, 90, 6, 10)
             .phase("after", 70, 240, 10, 80).build());
         TerrainShape cut = TerrainShape.trench(96, 3).offset(0, -1, 52).rough(.8f, 4);
-        Effects.terrain(id("trench"), TerrainEdit.carve(cut).commitAt("cut").burn(TerrainPalette.vitrified(), 1)
+        Effects.terrain(id("trench"), TerrainEdit.carve(cut).commitAt("cut")
             .glow(CYAN).cracks(.5f).smoke(.2f).cooling(300)
             .progressive(TerrainProgression.forward().over(60).front(4, ICE, 1.6f).interrupt(TerrainProgression.Interrupt.FINISH).build())
             .build());
@@ -121,7 +127,7 @@ public final class TerrainLab {
             .track("front", keyframe(8, 0), keyframe(58, 1, Timeline.Easing.EASE_OUT))
             .track("radius", keyframe(8, .5f), keyframe(58, reach, Timeline.Easing.EASE_OUT)).build());
         Effects.terrain(id("shockwave"), TerrainEdit.carve(TerrainShape.crater(30, 3).profile(4).rough(.8f, 5))
-            .commitAt("impact").burn(TerrainPalette.burnt(), 1).glow(GOLD).smoke(.3f).cooling(200)
+            .commitAt("impact").glow(GOLD).smoke(.3f).cooling(200)
             .progressive(TerrainProgression.radial().track("front").front(2.5f, GOLD, 1.2f).build()).build());
         Point ground = at(0, .2, 0);
         Effects.lights(id("shockwave"), Light.ring(ground, 1, 3).color(GOLD).intensity(2.5f).track(Light.Param.RADIUS, "radius")
@@ -162,7 +168,7 @@ public final class TerrainLab {
         Effects.register(id("excavate"), definition(260, 48, VIOLET));
         Effects.timeline(id("excavate"), Timeline.builder(260).marker("drill", 10).phase("drill", 0, 140, 6, 20).build());
         Effects.terrain(id("excavate"), TerrainEdit.carve(TerrainShape.cylinder(4.5f, 40).offset(0, -19, 0).rough(.6f, 3))
-            .commitAt("drill").burn(TerrainPalette.vitrified(), 1).glow(VIOLET).cracks(.6f).cooling(240)
+            .commitAt("drill").glow(VIOLET).cracks(.6f).cooling(240)
             .progressive(TerrainProgression.descent().over(100).front(2, 0xffd0a0ff, 1.5f).build()).build());
         Point bottom = Point.terrainFront(0, 0);
         Beam drill = Beam.builder(at(0, 14, 0), bottom).width(.5f, 2.2f).color(WHITE, VIOLET).weightPhase("drill")
@@ -192,7 +198,7 @@ public final class TerrainLab {
             .track("radius", keyframe(impactTick, .5f), keyframe(impactTick + 70, reach, Timeline.Easing.EASE_OUT)).build());
         Effects.terrain(id("hero"),
             TerrainEdit.carve(TerrainShape.trench(34, 3.5f).offset(0, -1, -22).rough(1, 4)).commitAt("sweep")
-                .burn(TerrainPalette.vitrified(), 1).glow(CYAN).cracks(.6f).cooling(260)
+                .glow(CYAN).cracks(.6f).cooling(260)
                 .progressive(TerrainProgression.forward().over(40, Timeline.Easing.SMOOTH).front(4, ICE, 1.5f).build()).build(),
             TerrainEdit.carve(TerrainShape.crater(34, 14).profile(2.4f).rough(2, 5)).commitAt("impact")
                 .burn(TerrainPalette.molten(), 2).glow(EMBER).cracks(1).smoke(.9f).cooling(600)
@@ -232,7 +238,7 @@ public final class TerrainLab {
         Effects.register(id("colossal"), impact(600, 96, EMBER, 10, 1));
         Effects.timeline(id("colossal"), Timeline.builder(600).marker("impact", 10).phase("glow", 10, 600, 2, 120).build());
         Effects.terrain(id("colossal"), TerrainEdit.carve(TerrainShape.crater(64, 24).profile(2.2f).rough(3, 8))
-            .commitAt("impact").burn(TerrainPalette.molten(), 2).glow(EMBER).cracks(.8f).smoke(.6f).cooling(900)
+            .commitAt("impact").glow(EMBER).cracks(.8f).smoke(.6f).cooling(900)
             .progressive(TerrainProgression.radial().over(200, Timeline.Easing.EASE_OUT).front(5, GOLD, 1.4f).build()).build());
         Effects.lights(id("colossal"), Light.point(at(0, 8, 0)).color(EMBER).intensity(3).radius(48).weightPhase("glow").build());
     }
@@ -244,7 +250,7 @@ public final class TerrainLab {
         Effects.register(id("stress"), definition(200, 16, EMBER));
         Effects.timeline(id("stress"), Timeline.builder(200).marker("impact", 4).build());
         Effects.terrain(id("stress"), TerrainEdit.carve(TerrainShape.crater(10, 5).rough(1, 3)).commitAt("impact")
-            .burn(TerrainPalette.burnt(), 1).cooling(160)
+            .cooling(160)
             .progressive(TerrainProgression.radial().over(40).build()).build());
     }
 

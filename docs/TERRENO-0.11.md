@@ -51,6 +51,12 @@ Nenhum shader, nenhuma camada de cliente: o motor desenha o dublê, o rastro, o 
 
 ## Escolher a operação
 
+> **0.16.6 (English): natural by default.** Excavation (`carve`), temporary aftermath (client heat, cracks, glow, smoke)
+> and permanent transformation (`burn` with a `TerrainPalette`) are independent. Ordinary energy strikes only carve, so
+> surrounding ice, snow, sand and grass stay natural; palettes (`burnt`, `molten`, `vitrified`) are opt-in for meteors,
+> transmutation and attacks meant to leave the ground changed. No biome-dependent replacement. See
+> [TERRAIN-0.16.6.md, section 4.1](TERRAIN-0.16.6.md#41-natural-destruction-three-independent-layers).
+
 **Princípio:** use a operação mais adequada ao resultado pedido, não a mais completa por padrão. Um pedido de "destruição" autoriza escavar; sozinho, ele não autoriza transformar a casca, preencher nem construir. Cada peça a mais troca blocos **reais** no servidor (salvos com o mundo, vistos por todos os jogadores, desfeitos só com `/calamidade terrain undo` dentro do prazo) e soma trabalho ao commit. Isto é um guia de escolha, não uma proibição: crateras enormes, cascas transformadas, preenchimentos e estruturas continuam à disposição de quem quer esse resultado.
 
 Regra prática para agentes: leia o pedido, liste o que precisa **ficar** no mundo depois do efeito e use só as peças que produzem isso. O que só precisa **aparecer** durante a cena é trabalho do cliente (calor, dublê, feixes, luz, atmosfera, impact frame).

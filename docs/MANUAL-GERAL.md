@@ -4114,6 +4114,12 @@ Nenhum shader, nenhuma camada de cliente: o motor desenha o dublê, o rastro, o 
 
 ### Escolher a operação
 
+> **0.16.6 (English): natural by default.** Excavation (`carve`), temporary aftermath (client heat, cracks, glow, smoke)
+> and permanent transformation (`burn` with a `TerrainPalette`) are independent. Ordinary energy strikes only carve, so
+> surrounding ice, snow, sand and grass stay natural; palettes (`burnt`, `molten`, `vitrified`) are opt-in for meteors,
+> transmutation and attacks meant to leave the ground changed. No biome-dependent replacement. See
+> [TERRAIN-0.16.6.md, section 4.1](TERRAIN-0.16.6.md#41-natural-destruction-three-independent-layers).
+
 **Princípio:** use a operação mais adequada ao resultado pedido, não a mais completa por padrão. Um pedido de "destruição" autoriza escavar; sozinho, ele não autoriza transformar a casca, preencher nem construir. Cada peça a mais troca blocos **reais** no servidor (salvos com o mundo, vistos por todos os jogadores, desfeitos só com `/calamidade terrain undo` dentro do prazo) e soma trabalho ao commit. Isto é um guia de escolha, não uma proibição: crateras enormes, cascas transformadas, preenchimentos e estruturas continuam à disposição de quem quer esse resultado.
 
 Regra prática para agentes: leia o pedido, liste o que precisa **ficar** no mundo depois do efeito e use só as peças que produzem isso. O que só precisa **aparecer** durante a cena é trabalho do cliente (calor, dublê, feixes, luz, atmosfera, impact frame).
@@ -4773,7 +4779,7 @@ server tick.
 
 ```java
 TerrainEdit.carve(TerrainShape.crater(34, 14).rough(2, 5)).commitAt("impact")
-    .burn(TerrainPalette.molten(), 2)
+    .burn(TerrainPalette.molten(), 2)                  // opt-in: only because this impact is meant to melt the walls
     .progressive(TerrainProgression.radial()          // or inward(), forward(), backward(), descent(), ascent(), axis(r, u, f)
         .over(70, Timeline.Easing.EASE_OUT)            // job-clock ticks (or .track("front") from the effect timeline)
         .delay(0)
@@ -4848,6 +4854,30 @@ overlap waits and revalidations.
 
 The general Decal API and the Particle Engine are **not** started (next items on the roadmap).
 
+#### 4.1 Natural destruction: three independent layers
+
+Feedback on the first 0.16.6 laboratory: energy strikes on a frozen lake turned the ice into obsidian, basalt,
+calcite and glass. That came from the demos calling `.burn(...)` on ordinary attacks, not from a missing engine
+capability. The rule, for the samples and for addons:
+
+| Layer | API | Writes blocks? | Use for |
+| --- | --- | --- | --- |
+| **Excavation** | `TerrainEdit.carve(shape)` (+ `fill`, `structure` when an object must stay) | yes, removes (air) | every destructive hit: lasers, trenches, shockwaves, drills |
+| **Temporary aftermath** | heat (`cooling`, `heatTrack`), `glow`, `cracks`, `smoke`, the progressive front band, lights, stand-ins | **no**, client only, fades | "looks scorched / molten right after" |
+| **Permanent transformation** | `.burn(TerrainPalette.burnt() \| molten() \| vitrified() \| builder()...)` | yes, replaces the shell | meteors, transmutation, attacks whose *intent* is to leave the ground changed |
+
+- **Natural by default:** without `burn`, the blocks around the cut (ice, snow, sand, grass, stone) stay what they
+  were; the engine only seals fluids and clears plants that touch the cut, as since 0.11.
+- The palettes are unchanged and fully available; they are simply **opt-in**. There is no automatic biome-dependent
+  replacement, and none is planned in this phase.
+- **Decals:** the Decal & Surface FX API does not exist yet (next roadmap item, not started in this phase). Until it
+  lands, temporary scorch marks, cracks, heat and discoloration are the terrain pass (heat, cracks, front band) plus
+  lights and primitives (for example a `Primitive.disc`/`ring` on the ground with `Emission`). When decals arrive they
+  are the intended home for temporary surface marks, still without writing blocks.
+- In the VFX Sample 1.16.3 Terrain Laboratory, `crater`, `trench`, `shockwave`, `excavate`, `colossal`, `stress` and the
+  hero's lance trench only carve. `meteor` (scorched rim, `burnt`) and the hero impact crater (`molten`) keep `burn` as
+  explicit, documented transformations.
+
 ### 5. `TerrainJobs` (server API)
 
 ```java
@@ -4903,7 +4933,7 @@ Reading:
 
 | Demo | What it shows | Measured planned blocks |
 | --- | --- | ---: |
-| `crater` | radial r14 crater, molten shell, gold front band, ring-by-ring cooling | 11 481 |
+| `crater` | radial r14 crater, natural walls (carve only), gold front band, ring-by-ring temporary cooling | 11 481 |
 | `trench` | a beam drags a 96-block trench; beam end, light and ring ride `Point.terrainFront` | 5 155 |
 | `shockwave` | wide shallow crater driven by a timeline track that also drives a light ring, ground ring and screen shockwave | 20 925 |
 | `meteor` | stand-in meteor, radial crater in 20 ticks, magma core as real blocks | 21 541 |
