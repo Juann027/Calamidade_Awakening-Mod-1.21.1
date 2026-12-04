@@ -9,7 +9,7 @@
 | Usa | `TerrainShape.trench`, `TerrainEdit` com `burn` e calor, `Placement.at(posição, yaw, 0)`, `Beam` com `TO_Z` por trilha, `Effects.Impact` no marcador |
 | Custo | servidor: ~1 700 blocos planejados num tick; cliente: 1 feixe, 1 zona quente e 1 luz (passes `beams`, `terrain` e `lights`) |
 
-> **Caso de uso.** A borda queimada faz parte deste efeito, não de toda trincheira: sem `burn(...)`, o rasgo abre igual (veja Variações). Quando usar cada peça: [Escolher a operação](../../TERRENO-0.11.md#escolher-a-operação).
+> **Caso de uso.** A borda queimada faz parte deste efeito, não de toda trincheira: sem `burn(...)`, o rasgo abre igual (veja Variações). Quando usar cada peça: [Escolher a operação](../../systems/TERRAIN.md#escolher-a-operação).
 
 ## Como a forma gira
 

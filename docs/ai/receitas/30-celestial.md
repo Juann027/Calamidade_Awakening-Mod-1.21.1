@@ -2,7 +2,7 @@
 
 **Goal.** Hide or replace the vanilla sun and moon independently, at the stage where the game draws them, for an
 effect, a boss phase, a global event or a whole dimension, and bring them back smoothly. Chapter:
-[CELESTIAL-0.16.1.md](../../CELESTIAL-0.16.1.md).
+[CELESTIAL-0.16.1.md](../../systems/CELESTIAL.md#part-1--celestial-0161--independent-sun-and-moon-overrides-experimental).
 
 | | |
 |---|---|

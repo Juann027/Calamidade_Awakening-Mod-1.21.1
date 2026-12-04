@@ -96,7 +96,7 @@ public final class ZumbiFeixe {
 
 ## Mobs animados (GeckoLib ou outro rig)
 
-Os keyframes de animação rodam no cliente; o efeito começa no servidor. Dispare o gatilho no servidor no mesmo tick em que a animação de ataque começa (com GeckoLib, onde o mod chama `triggerAnim`) e escreva a Timeline do efeito com os tempos da animação: um marcador no keyframe do golpe para o cue de dano e fases para preparação e recuperação. O passo a passo, com código, está em [docs/INTEGRACAO-0.10.md](../../INTEGRACAO-0.10.md).
+Os keyframes de animação rodam no cliente; o efeito começa no servidor. Dispare o gatilho no servidor no mesmo tick em que a animação de ataque começa (com GeckoLib, onde o mod chama `triggerAnim`) e escreva a Timeline do efeito com os tempos da animação: um marcador no keyframe do golpe para o cue de dano e fases para preparação e recuperação. O passo a passo, com código, está em [docs/INTEGRACAO-0.10.md](../../systems/INTEGRATION.md#part-5--integração-com-outros-mods-orientação-fontes-limites-e-gatilhos-0100).
 
 ## O que conferir no jogo
 

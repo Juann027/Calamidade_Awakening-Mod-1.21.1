@@ -9,7 +9,7 @@
 | Usa | `TerrainShape.crater` + `sphere` (união) com borda irregular, `TerrainEdit.Fill.solid`, `TerrainEdit.StandIn.sphere`, `Effects.Impact` com clarão tingido |
 | Custo | servidor: ~1 900 blocos planejados num tick; cliente: 1 dublê e 1 zona quente no passe `terrain`, 2 luzes |
 
-> **Caso de uso.** O preenchimento é a intenção deste efeito (o meteoro vira bloco real); uma cratera não precisa de `fill` nem de `burn`. Quando usar cada peça: [Escolher a operação](../../TERRENO-0.11.md#escolher-a-operação).
+> **Caso de uso.** O preenchimento é a intenção deste efeito (o meteoro vira bloco real); uma cratera não precisa de `fill` nem de `burn`. Quando usar cada peça: [Escolher a operação](../../systems/TERRAIN.md#escolher-a-operação).
 
 ## A queda
 

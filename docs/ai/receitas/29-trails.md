@@ -2,7 +2,7 @@
 
 **Goal.** Native trails without writing a renderer: a projectile trail, a weapon trail from two rig sockets, a
 procedural ribbon, a trail driven by the Timeline, the client capture that feeds real rig poses (the same thing a
-GeckoLib renderer does) and a boss attack combining trails and lights. Chapter: [TRAILS-0.16.md](../../TRAILS-0.16.md).
+GeckoLib renderer does) and a boss attack combining trails and lights. Chapter: [TRAILS-0.16.md](../../systems/TRAILS.md#part-1--trails--ribbons--engine-0160-combat-vfx-phase-1).
 
 | | |
 |---|---|

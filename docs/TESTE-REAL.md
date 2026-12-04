@@ -61,7 +61,7 @@ Anote qualquer diferença entre A e B: posição, fase, som, momento do impacto 
 
 ## Parte 3 — atmosfera e receitas (0.8.0)
 
-Mesma preparação da parte 2 (pode ser um cliente só nos casos sem B). Mundo no Overworld, de dia, com terreno variado e água à vista. Deixe o F7 aberto: a linha **"Atmosfera: N ativas · passe sim/não"** é a referência. Capítulo: [ATMOSFERA-0.8.md](ATMOSFERA-0.8.md); receitas: [ai/receitas/](ai/receitas/README.md).
+Mesma preparação da parte 2 (pode ser um cliente só nos casos sem B). Mundo no Overworld, de dia, com terreno variado e água à vista. Deixe o F7 aberto: a linha **"Atmosfera: N ativas · passe sim/não"** é a referência. Capítulo: [ATMOSFERA-0.8.md](systems/SKY_ATMOSPHERE.md#part-1--atmosphere-céu-névoa-exposição-e-tinta-08); receitas: [ai/receitas/](ai/receitas/README.md).
 
 | # | Ação | Resultado esperado |
 |---|---|---|
@@ -86,7 +86,7 @@ Registre para cada caso o que viu e, nos casos 22, 24 e 25, uma captura de tela.
 
 ## Parte 4 — feixes, luzes e protagonista (0.9.0)
 
-Mesma preparação. O que só uma GPU de verdade mostra vem primeiro: a **aparência** dos feixes e da luz (cor, brilho, bordas, cintilação) e o **custo sob carga**. Deixe o F7 aberto: linhas "Protagonistas (HERO)", "Feixes" e "Luzes". Capítulos: [FEIXES-0.9.md](FEIXES-0.9.md), [LUZ-0.9.md](LUZ-0.9.md), [PRIORIDADE-0.9.md](PRIORIDADE-0.9.md).
+Mesma preparação. O que só uma GPU de verdade mostra vem primeiro: a **aparência** dos feixes e da luz (cor, brilho, bordas, cintilação) e o **custo sob carga**. Deixe o F7 aberto: linhas "Protagonistas (HERO)", "Feixes" e "Luzes". Capítulos: [FEIXES-0.9.md](systems/BEAMS.md#part-1--beam-feixes-de-luz-09), [LUZ-0.9.md](systems/LIGHTING.md#part-1--light-luz-visual-sobre-o-mundo-09), [PRIORIDADE-0.9.md](systems/TIMELINE.md#part-2--prioridade-protagonista-hero-e-orçamento-por-quadro-09).
 
 | # | Ação | Resultado esperado |
 |---|---|---|
@@ -110,7 +110,7 @@ Registre para cada caso o que viu e, nos casos 37, 40, 42, 45 e 50, uma captura 
 
 ## Parte 5 — orientação, fontes, limites e gatilhos (0.10.0)
 
-Mesma preparação (servidor dedicado, dois clientes A e B). Deixe o F7 aberto: linha nova "Fontes: N jogadores · N mobs · N blocos · N scripts". Capítulo: [INTEGRACAO-0.10.md](INTEGRACAO-0.10.md); receitas 14 a 17.
+Mesma preparação (servidor dedicado, dois clientes A e B). Deixe o F7 aberto: linha nova "Fontes: N jogadores · N mobs · N blocos · N scripts". Capítulo: [INTEGRACAO-0.10.md](systems/INTEGRATION.md#part-5--integração-com-outros-mods-orientação-fontes-limites-e-gatilhos-0100); receitas 14 a 17.
 
 | # | Ação | Resultado esperado |
 |---|---|---|
@@ -130,7 +130,7 @@ Registre para cada caso o que viu e, nos casos 52, 53, 55 e 58, uma captura.
 
 ## Parte 6 — Terrain API (0.11.0)
 
-Mesma preparação (servidor dedicado, dois clientes A e B, operador nos dois). Use um mundo de teste ou faça backup: os casos mexem no terreno. Deixe o F7 aberto: linhas novas "Terreno: N zonas quentes · N dublês · passe …" e "Malhas de dublê: N · vértices · última montagem". Capítulo: [TERRENO-0.11.md](TERRENO-0.11.md); receitas 18 a 21. Depois de cada caso, `/calamidade terrain undo` devolve o terreno.
+Mesma preparação (servidor dedicado, dois clientes A e B, operador nos dois). Use um mundo de teste ou faça backup: os casos mexem no terreno. Deixe o F7 aberto: linhas novas "Terreno: N zonas quentes · N dublês · passe …" e "Malhas de dublê: N · vértices · última montagem". Capítulo: [TERRENO-0.11.md](systems/TERRAIN.md#part-1--terrain-api-destruição-crateras-e-objetos-que-viram-blocos-reais-011); receitas 18 a 21. Depois de cada caso, `/calamidade terrain undo` devolve o terreno.
 
 | # | Ação | Resultado esperado |
 |---|---|---|
@@ -151,7 +151,7 @@ Registre para cada caso o que viu e, nos casos 63, 65, 66 e 72, uma captura e (7
 
 ## Parte 7 — compatibilidade da Terrain API (0.11.1)
 
-Antes, rode os testes automáticos (`./gradlew testeJogo` e, numa máquina com tela, `./gradlew testeCliente`); com `-PtesteMods=<pasta com JARs>` eles rodam com outros mods instalados. Os casos abaixo são o que eles não cobrem: mods reais de proteção, jogadores de verdade, GPU física. Mesma preparação da parte 6 (servidor dedicado, A e B, mundo de teste). Capítulo: [TERRENO-0.11.md](TERRENO-0.11.md#compatibilidade-0111).
+Antes, rode os testes automáticos (`./gradlew testeJogo` e, numa máquina com tela, `./gradlew testeCliente`); com `-PtesteMods=<pasta com JARs>` eles rodam com outros mods instalados. Os casos abaixo são o que eles não cobrem: mods reais de proteção, jogadores de verdade, GPU física. Mesma preparação da parte 6 (servidor dedicado, A e B, mundo de teste). Capítulo: [TERRENO-0.11.md](systems/TERRAIN.md#compatibilidade-0111).
 
 | # | Ação | Resultado esperado |
 |---|---|---|
@@ -190,7 +190,7 @@ Comandos avulsos, para olhar uma carga com calma: `/calamidade_client debug unli
 
 ## Parte 9 — Atlas no mundo e qualidade automática (0.11.2)
 
-Antes, os testes automáticos: `./gradlew testeJogo`, depois `xvfb-run -a ./gradlew testeAtlas` e `testeMedicao` (com o vfx-sample compilado). Os casos abaixo são o que eles não cobrem: GPU física, mouse e teclado de verdade, sobrevivência, dois jogadores. Capítulos: [ATLAS-0.11.2.md](ATLAS-0.11.2.md) e [PRIORIDADE-0.9.md](PRIORIDADE-0.9.md).
+Antes, os testes automáticos: `./gradlew testeJogo`, depois `xvfb-run -a ./gradlew testeAtlas` e `testeMedicao` (com o vfx-sample compilado). Os casos abaixo são o que eles não cobrem: GPU física, mouse e teclado de verdade, sobrevivência, dois jogadores. Capítulos: [ATLAS-0.11.2.md](systems/ATLAS.md#part-1--atlas-estelar-0112) e [PRIORIDADE-0.9.md](systems/TIMELINE.md#part-2--prioridade-protagonista-hero-e-orçamento-por-quadro-09).
 
 | # | Ação | Resultado esperado |
 |---|---|---|
@@ -341,7 +341,7 @@ na GPU; para isolar o passe, compare um cenário com e sem as luzes. Envie o arq
 ## Parte 12 — coverage first (0.15.0 fase 4, RTX 4060)
 
 O que mudou e precisa de olho humano e GPU real: no LOW e no BALANCED a cena tem de continuar a **mesma cena** (mais
-simples), não uma fração dela. Capítulo: [LUZ-0.15.md](LUZ-0.15.md#fase-4-coverage-first-integridade-visual-dos-perfis).
+simples), não uma fração dela. Capítulo: [LUZ-0.15.md](systems/LIGHTING.md#fase-4-coverage-first-integridade-visual-dos-perfis).
 
 **Preparar:** `./gradlew testeJogo dist` e `./gradlew -p examples/vfx-sample build` (gera o `vfx-sample-1.14.0.jar`).
 Se você usava a branch antes, **não apague** o `config/calamidade_awakening-client.toml`: a migração 3 tem de levar
@@ -389,7 +389,7 @@ Envie `run/teste-luz/calamidade-luz.txt` e as capturas `f3_arena_*`/`f4_arena_*`
 ## Part 13 — Trail & Ribbon API (0.16.0, RTX 4060) (English)
 
 Native trails (Combat VFX phase 1). Full chapter and the reasoning behind each step:
-[TRAILS-0.16.md](TRAILS-0.16.md#physical-gpu-procedure-rtx-4060). Software-rendering results already recorded in
+[TRAILS-0.16.md](systems/TRAILS.md#physical-gpu-procedure-rtx-4060). Software-rendering results already recorded in
 [VALIDACAO.md](VALIDACAO.md) prove correctness only; this part measures a physical GPU.
 
 1. Install `calamidade_awakening-0.16.0.jar`, `vfx-sample-1.15.0.jar` and RimuLib 1.3.0. 1920 × 1080, VSync off,

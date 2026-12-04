@@ -1,6 +1,6 @@
 # Criando habilidades no Calamidade_Awakening
 
-Para publicar uma habilidade em um JAR separado, use o [tutorial de criação de addons 0.4](ADDONS-0.4.md).
+Para publicar uma habilidade em um JAR separado, use o [tutorial de criação de addons 0.4](systems/INTEGRATION.md#part-2--criando-um-addon-de-habilidades-para-o-calamidade-04-em-diante).
 
 ## Nova definição
 
@@ -73,6 +73,6 @@ O task Gradle checkBudget valida a seleção, a estabilidade em empates, as quan
 
 ## Publicar um efeito em outro mod
 
-Para consumidores da 0.3.x, comece pelo [guia da API pública](API-0.3.md) e pelo projeto Gradle em examples/vfx-sample. As instruções anteriores desta página descrevem alterações internas do motor. Um consumidor pode manter a definição, a partícula e o som em seu próprio namespace.
+Para consumidores da 0.3.x, comece pelo [guia da API pública](systems/INTEGRATION.md#part-1--api-de-efeitos-introduzida-na-03) e pelo projeto Gradle em examples/vfx-sample. As instruções anteriores desta página descrevem alterações internas do motor. Um consumidor pode manter a definição, a partícula e o som em seu próprio namespace.
 
 Ao documentar uma nova camada, inclua o registro completo, o evento que a inicia, as unidades e os limites dos parâmetros, o comportamento para observadores e um comando para reproduzir o resultado. Para eventos luminosos, descreva também o resultado com a redução de clarões ligada. Faça o exemplo compilar contra o JAR que será distribuído.

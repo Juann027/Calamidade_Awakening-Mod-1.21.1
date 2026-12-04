@@ -16,7 +16,7 @@
 
 The same demos are under `/vfxsample celestial space <demo>` (one lifecycle with the Celestial Laboratory). Night
 (`/time set 18000`) shows the scenes best. F7 sky page: "Cinematic" line. See
-[CINEMATIC-0.17.1.md](CINEMATIC-0.17.1.md#7-synthetic-space-laboratory-vfx-sample-1171).
+[CINEMATIC-0.17.1.md](systems/CINEMATICS.md#7-synthetic-space-laboratory-vfx-sample-1171).
 
 ## Model Laboratory (VFX Sample 1.17.0: Blockbench sky models)
 
@@ -36,7 +36,7 @@ The same demos are under `/vfxsample celestial space <demo>` (one lifecycle with
 
 The same demos are under `/vfxsample celestial models <demo>` (one lifecycle with the Celestial Laboratory). Morning
 (`/time set 2500`) shows the lit sides best. F7 sky page: "Sky models" and "Model cost" lines. See
-[MODELS-0.17.0.md](MODELS-0.17.0.md#6-model-laboratory-vfx-sample-1170).
+[MODELS-0.17.0.md](systems/MODELS.md#6-model-laboratory-vfx-sample-1170).
 
 
 ## Celestial Laboratory (VFX Sample 1.16.7: one tree for every sky-body demo)
@@ -54,29 +54,29 @@ The same demos are under `/vfxsample celestial models <demo>` (one lifecycle wit
 
 Shared: `/vfxsample celestial stress <1..96>` (analytic bodies, rounded up to 8; alias `cosmos stress`), `list
 [category]`, `stop` (release: fade back), `reset` (end at once). One lifecycle for every demo: starting one releases the
-previous one, whichever path started it. Night demos look best at `/time set 18000`; `analytic star` replaces the sun (daytime). See [CELESTIAL-0.16.9.md](CELESTIAL-0.16.9.md#6-celestial-laboratory-vfx-sample-1167). F7 sky page shows the "Solids" line.
+previous one, whichever path started it. Night demos look best at `/time set 18000`; `analytic star` replaces the sun (daytime). See [CELESTIAL-0.16.9.md](systems/CELESTIAL.md#6-celestial-laboratory-vfx-sample-1167). F7 sky page shows the "Solids" line.
 
 ## Particle Laboratory (VFX Sample 1.16.5)
 
-/vfxsample particle basic|emitters|sparks|smoke|embers|energy|collision|terrain|hero; /vfxsample particle compare native|vanilla 250|1000|5000|10000 (matched live populations; `vanilla` spawns Minecraft particles on this client, singleplayer only); /vfxsample particle stress <1..32> (about 2 000 live particles per cell); /vfxsample particle stop (each emitter applies its end policy: DRAIN by default). `terrain` carves a trench (undo with `/calamidade terrain undo`). See [PARTICLES-0.16.8.md](PARTICLES-0.16.8.md#7-particle-laboratory-vfx-sample-1165). F7 page 4 (Trails) shows the "Particles" lines.
+/vfxsample particle basic|emitters|sparks|smoke|embers|energy|collision|terrain|hero; /vfxsample particle compare native|vanilla 250|1000|5000|10000 (matched live populations; `vanilla` spawns Minecraft particles on this client, singleplayer only); /vfxsample particle stress <1..32> (about 2 000 live particles per cell); /vfxsample particle stop (each emitter applies its end policy: DRAIN by default). `terrain` carves a trench (undo with `/calamidade terrain undo`). See [PARTICLES-0.16.8.md](systems/PARTICLES.md#7-particle-laboratory-vfx-sample-1165). F7 page 4 (Trails) shows the "Particles" lines.
 
 ## Surface FX Laboratory (VFX Sample 1.16.4)
 
-/vfxsample surface scorch|slash|runes|frost|cracks|projection|shockwave|aftermath|hero; /vfxsample surface stress <1..32>; /vfxsample surface stop (cancels the player's lab decals; aftermath already detached stays until it fades or is cleared). `aftermath` carves a small natural crater (undo with `/calamidade terrain undo`). See [DECALS-0.16.7.md](DECALS-0.16.7.md#9-surface-fx-laboratory-vfx-sample-1164). F7 page 3 shows a "Surface" line.
+/vfxsample surface scorch|slash|runes|frost|cracks|projection|shockwave|aftermath|hero; /vfxsample surface stress <1..32>; /vfxsample surface stop (cancels the player's lab decals; aftermath already detached stays until it fades or is cleared). `aftermath` carves a small natural crater (undo with `/calamidade terrain undo`). See [DECALS-0.16.7.md](systems/DECALS.md#9-surface-fx-laboratory-vfx-sample-1164). F7 page 3 shows a "Surface" line.
 
 ## Advanced Terrain Laboratory (VFX Sample 1.16.3)
 
-/vfxsample terrain crater|trench|shockwave|meteor|excavate|hero|colossal; /vfxsample terrain stress <1..16>; /vfxsample terrain pause|resume|cancel|progress (the player's running lab edits, through `TerrainJobs`); /vfxsample terrain stop; /vfxsample terrain undo|stats (forward to `/calamidade terrain undo` and `stats`). `colossal` needs `terrainMaxVolume` ≥ 600000 and is refused on a default server. See [TERRAIN-0.16.6.md](TERRAIN-0.16.6.md#8-terrain-laboratory-vfx-sample-1163).
+/vfxsample terrain crater|trench|shockwave|meteor|excavate|hero|colossal; /vfxsample terrain stress <1..16>; /vfxsample terrain pause|resume|cancel|progress (the player's running lab edits, through `TerrainJobs`); /vfxsample terrain stop; /vfxsample terrain undo|stats (forward to `/calamidade terrain undo` and `stats`). `colossal` needs `terrainMaxVolume` ≥ 600000 and is refused on a default server. See [TERRAIN-0.16.6.md](systems/TERRAIN.md#8-terrain-laboratory-vfx-sample-1163).
 
 ## Advanced Beam & Trail Laboratory (VFX Sample 1.16.2)
 
-/vfxsample beam laser|curve|whip|branch|slash|orbital|hero; /vfxsample beam stress <1..16>; /vfxsample beam stop (VFX Sample 1.16.2, engine 0.16.5). See [BEAM-0.16.5.md](BEAM-0.16.5.md#6-laboratory-vfx-sample-1162). F7 page 1 shows a "Beam paths" line (rows, points, strands, branches, dropped secondaries, scaled primaries) while path beams are drawn.
+/vfxsample beam laser|curve|whip|branch|slash|orbital|hero; /vfxsample beam stress <1..16>; /vfxsample beam stop (VFX Sample 1.16.2, engine 0.16.5). See [BEAM-0.16.5.md](systems/BEAMS.md#6-laboratory-vfx-sample-1162). F7 page 1 shows a "Beam paths" line (rows, points, strands, branches, dropped secondaries, scaled primaries) while path beams are drawn.
 
 ## Impact & Distortion Laboratory (VFX Sample 1.16.0)
 
- /vfxsample impact compositor|anime|neon|shockwave|heat|vortex|hero; /vfxsample impact stress <1..8>; /vfxsample impact stop. See [IMPACT-0.16.3.md](IMPACT-0.16.3.md) for practical setup and expected visuals.
+ /vfxsample impact compositor|anime|neon|shockwave|heat|vortex|hero; /vfxsample impact stress <1..8>; /vfxsample impact stop. See [IMPACT-0.16.3.md](systems/IMPACT_DISTORTION.md#part-1--impact--distortion--0163-experimental) for practical setup and expected visuals.
 
-/vfxsample material materials|plasma|electric|corona|geometry|lighting|hero; /vfxsample material stress <1..16>; /vfxsample material stop (VFX Sample 1.16.1, engine 0.16.4). See [MATERIAL-0.16.4.md](MATERIAL-0.16.4.md#8-laboratory-vfx-sample-1161).
+/vfxsample material materials|plasma|electric|corona|geometry|lighting|hero; /vfxsample material stress <1..16>; /vfxsample material stop (VFX Sample 1.16.1, engine 0.16.4). See [MATERIAL-0.16.4.md](systems/MATERIALS_EMISSION.md#8-laboratory-vfx-sample-1161).
 
 English is the canonical language of every command. All commands need permission level 2 (operator), except
 `/calamidade_client`, which runs on the client.

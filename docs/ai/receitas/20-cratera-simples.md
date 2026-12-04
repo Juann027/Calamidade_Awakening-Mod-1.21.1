@@ -9,7 +9,7 @@
 | Usa | `TerrainShape.crater(7, 4).rough(1, 3)`, `TerrainEdit.burn(TerrainPalette.burnt(), 2)`, calor padrão (200 ticks) |
 | Custo | servidor: ~1 300 blocos planejados num tick; cliente: 1 zona quente e 1 luz |
 
-> **Caso de uso, não o mínimo.** O `burn` está aqui para mostrar a casca queimada. A edição mínima é `TerrainEdit.carve(forma).commitAt("impacto").build()`, sem `burn`: a cratera abre do mesmo jeito, o motor ainda veda fluidos e queima plantas na borda, e o calor do cliente aparece igual; só os blocos da casca não são trocados. Quando usar cada peça: [Escolher a operação](../../TERRENO-0.11.md#escolher-a-operação).
+> **Caso de uso, não o mínimo.** O `burn` está aqui para mostrar a casca queimada. A edição mínima é `TerrainEdit.carve(forma).commitAt("impacto").build()`, sem `burn`: a cratera abre do mesmo jeito, o motor ainda veda fluidos e queima plantas na borda, e o calor do cliente aparece igual; só os blocos da casca não são trocados. Quando usar cada peça: [Escolher a operação](../../systems/TERRAIN.md#escolher-a-operação).
 
 ## O que acontece no servidor
 
