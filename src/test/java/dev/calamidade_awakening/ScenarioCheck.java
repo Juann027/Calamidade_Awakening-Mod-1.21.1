@@ -11,7 +11,7 @@ import java.util.List;
  * 0.15.0 phase 5, pure; run by FrameBudgetCheck. Rebuilds the geometry of the vfx-sample coverage scenes
  * ({@code /vfxsample coverage arena|combat|mixed}) in front of a camera and runs the same selection the client runs
  * (spatial spread under the cap, density admission per tile, then the cookie budget with its own admission) until it
- * settles. It explains why combat and mixed kept fewer lights on LOW than the arena (docs/LIGHT-QUALITY-0.15.5.md) and
+ * settles. It explains why combat and mixed kept fewer lights on LOW than the arena (docs/systems/LIGHTING.md, "Phase 5: final quality budgets") and
  * pins the guarantees of the phase 5 budgets: CRITICAL lights and their cookies always kept, ULTRA keeps every light
  * and every cookie of the arena (192 lights, 84 cookies) and of 192 textured lights.
  */

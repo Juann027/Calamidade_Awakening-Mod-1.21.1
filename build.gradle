@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.calamidade_awakening'
-version = '0.17.1'
+version = '0.17.2'
 base { archivesName = 'calamidade_awakening' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -605,7 +605,9 @@ def apiLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVer
 tasks.named('check') { dependsOn 'checkApiDocs' }
 
 // 0.14 (fase 1): compatibilidade binária da api.v1 contra a base do último release (scripts/api-base/, gerada do JAR
-// publicado, byte a byte igual ao do release). checkApiCompat (parte do build) roda o autoteste do verificador e falha
+// publicado, byte a byte igual ao do release). 0.17.2: every published release keeps its baseline (0.12.0, 0.13.0 and
+// 0.14.0, the last published one, regenerated from the v0.14.0 release JAR and identical to PR #6); add the baseline
+// of each new release with `java scripts/ApiCompat.java --jar <release JAR> --base scripts/api-base/api-v1-<v>.txt --write`. checkApiCompat (parte do build) roda o autoteste do verificador e falha
 // se faltar classe ou membro, se um cabeçalho mudar, se um tipo extensível ganhar método abstrato ou se um enum perder
 // ou reordenar constantes. Adições são permitidas (AGENTS.md, regra 1).
 tasks.register('checkApiCompat') {
@@ -635,6 +637,60 @@ tasks.register('checkApiCompat') {
     }
 }
 tasks.named('check') { dependsOn 'checkApiCompat' }
+
+// 0.17.2: every relative Markdown link of the repository resolves (file and heading anchor), so the system-oriented
+// documentation (docs/systems/) and the redirect pages of the old chapters stay navigable. Pure Java, no network.
+tasks.register('checkDocLinks') {
+    group = 'verification'
+    description = 'Fails if a relative Markdown link points to a missing file or heading anchor.'
+    inputs.file('scripts/DocLinks.java')
+    inputs.files(fileTree(layout.projectDirectory) {
+        include '**/*.md'
+        exclude 'build/**', 'run/**', '.gradle/**', 'examples/*/build/**', '**/node_modules/**'
+    })
+    outputs.upToDateWhen { false }
+    def launcher = apiLauncher
+    def root = layout.projectDirectory.asFile
+    doLast {
+        def java = launcher.get().executablePath.asFile.absolutePath
+        def process = [java, '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', 'scripts/DocLinks.java', root.absolutePath]
+            .execute(null, root)
+        def out = new StringBuilder(), err = new StringBuilder()
+        process.consumeProcessOutput(out, err)
+        int code = process.waitFor()
+        if (out) logger.lifecycle(out.toString().trim())
+        if (code != 0) throw new GradleException("checkDocLinks failed:\n" + err.toString().trim())
+    }
+}
+tasks.named('check') { dependsOn 'checkDocLinks' }
+
+// 0.17.2: shader libraries needed by both shader loaders have one canonical source. Core shaders import from
+// shaders/include/ (#moj_import, resolved by the game), RimuLib fx passes include from shaders/fx/ (ShaderProgram.DIR,
+// checked with javap -c), and the source-tree tools (checkShaders, previa_passes.cjs) read the fx folder, so the fx
+// copy stays in the repository: syncShaderCopies regenerates it from the canonical file and checkShaderCopies (part of
+// check) fails if the two differ.
+def shaderCopies = ['calamidade_emission.glsl']
+def shaderDir = layout.projectDirectory.dir('src/main/resources/assets/calamidade_awakening/shaders').asFile
+['syncShaderCopies': false, 'checkShaderCopies': true].each { taskName, checkOnly ->
+    tasks.register(taskName) {
+        group = checkOnly ? 'verification' : 'build'
+        description = checkOnly ? 'Fails if shaders/fx copies differ from their canonical shaders/include source.'
+            : 'Copies the canonical shaders/include libraries over their shaders/fx copies.'
+        shaderCopies.each { inputs.file(new File(shaderDir, 'include/' + it)) }
+        if (checkOnly) outputs.upToDateWhen { false }
+        doLast {
+            def stale = []
+            shaderCopies.each { name ->
+                def source = new File(shaderDir, 'include/' + name), copy = new File(shaderDir, 'fx/' + name)
+                if (copy.isFile() && copy.bytes == source.bytes) return
+                if (checkOnly) stale << name else copy.bytes = source.bytes
+            }
+            if (checkOnly && stale) throw new GradleException(
+                "Shader copies differ from shaders/include (edit the include file, then run ./gradlew syncShaderCopies): ${stale}")
+        }
+    }
+}
+tasks.named('check') { dependsOn 'checkShaderCopies' }
 
 // 0.14 (fase 1): referência visual da Sky API da 0.12.0. Roda os passes reais sky e atmosphere pela prévia (Node e
 // Playwright, ~2 min) e compara 15 cenas com src/test/resources/referencia-ceu/. Fora do check (precisa de Node);
@@ -683,7 +739,7 @@ def recipeBlocks = ~/<!-- arquivo: (\S+) -->\n```(\w+)\n((?:(?!```)[\s\S])*)```/
         def root = layout.projectDirectory.asFile
         def docs = layout.projectDirectory.dir('docs/ai/receitas').asFile
         def dependency = layout.projectDirectory.file('docs/ai/usar-como-dependencia.md').asFile
-        def trailsChapter = layout.projectDirectory.file('docs/TRAILS-0.16.md').asFile
+        def trailsChapter = layout.projectDirectory.file('docs/systems/TRAILS.md').asFile
         inputs.file(trailsChapter)
         inputs.dir(docs)
         inputs.file(dependency)
@@ -693,7 +749,7 @@ def recipeBlocks = ~/<!-- arquivo: (\S+) -->\n```(\w+)\n((?:(?!```)[\s\S])*)```/
         if (checkOnly) outputs.upToDateWhen { false }
         doLast {
             def stale = []
-            // 0.16.0: the trails chapter embeds the compiled usage examples too.
+            // 0.16.0: the trails chapter embeds the compiled usage examples too (docs/systems/TRAILS.md since 0.17.2).
             (docs.listFiles().findAll { it.name.endsWith('.md') }.sort() + [dependency, trailsChapter]).each { doc ->
                 def text = doc.getText('UTF-8')
                 def updated = text.replaceAll(recipeBlocks) { all, path, lang, body ->

@@ -1,7 +1,7 @@
 // Calamidade 0.16.1: shared emissive composition (Emission API). One source for the trail core shader
 // (#moj_import <calamidade_awakening:calamidade_emission.glsl>) and the beams and lights passes
-// (#include "calamidade_emission.glsl"); shaders/include and shaders/fx hold byte-identical copies (checked by the
-// build). Pure mirror: dev.calamidade_awakening.api.EmissionMath. Everything here works in LINEAR light.
+// (#include "calamidade_emission.glsl"). Canonical source: shaders/include; shaders/fx holds a byte-identical copy
+// (./gradlew syncShaderCopies; checkShaderCopies fails the build otherwise). Pure mirror: dev.calamidade_awakening.api.EmissionMath. Everything here works in LINEAR light.
 
 // Falloff from 1 at x = 0 to exactly 0 at x >= 1. mode = Emission.Falloff ordinal: 0 SHARP, 1 LINEAR, 2 SMOOTH,
 // 3 GAUSSIAN, 4 EXPONENTIAL, 5 INVERSE_SQUARE.
