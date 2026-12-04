@@ -1,11 +1,32 @@
+# Build and run output (Gradle, ModDevGradle runs, in-game test worlds and reports).
 .gradle/
 build/
 run/
-# JARs de terceiros nunca entram no repositório. A RimuLib é baixada do CurseForge pelo build
-# (task rimulib, conferida por SHA-256); veja libs/README.md.
-libs/*.jar
-.idea/
-dist/*.jar
 logs/
-# Dependências baixadas pelo exemplo de consumo (examples/consumidor, task baixarDependencias).
+examples/*/build/
+examples/*/.gradle/
+examples/*/run/
+
+# Third-party JARs never enter the repository. RimuLib is downloaded by the build (task rimulib, checked by SHA-256);
+# see libs/README.md.
+libs/*.jar
+# Dependencies downloaded by the consumer example (examples/consumidor, task baixarDependencias).
 examples/consumidor/libs/
+
+# Local distribution output (0.17.2): ./gradlew dist writes the engine JAR here and the vfx-sample compiles against
+# it. Generated JARs and checksums are build artifacts (CI and release workflows), never tracked files.
+/dist/
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+!examples/*/gradle/wrapper/gradle-wrapper.jar
+
+# Generated documentation that is not tracked (python3 scripts/gerar_manual.py writes to build/docs/).
+docs/MANUAL-GERAL.md
+
+# Node tooling of the preview scripts, packaged skills and editor files.
+node_modules/
+*.skill
+.idea/
+.vscode/
+*.iml
+.DS_Store
