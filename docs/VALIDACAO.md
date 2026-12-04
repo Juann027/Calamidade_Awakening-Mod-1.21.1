@@ -1,5 +1,41 @@
 # Validação, medições e limites
 
+## Engine 0.17.2 Consolidation & Repository Health (English)
+
+Infrastructure and documentation only: no engine or sample code behaviour changed (only version strings, the `BUILD`
+label, two comment lines in `calamidade_emission.glsl` and one test comment), so **no in-game suite was rerun**; the
+0.17.1 in-game results below stay valid for the same rendering, network and server code (reused, commit `c8499c4`).
+
+**Executed in this session (2026-12-04):**
+
+- `./gradlew build dist`: green. `checkApiCompat` against the three published baselines (0.12.0: 89 classes / 1038
+  members; 0.13.0: 113 / 1242; 0.14.0: 147 / 1731; JAR with 299 classes); `checkApiDocs` (reference regenerated: only
+  the version line changed); `checkRecipes`; `checkModVersion` (engine 0.17.2, sample 1.17.2, range `[0.17.2,0.18.0)`);
+  `checkShaders` (36 shaders with glslangValidator); `checkBudget`, `checkFrustum`; new `checkDocLinks` (every relative
+  Markdown link and anchor resolves) and new `checkShaderCopies` (negative control: an extra line in the `fx/` copy
+  fails the task; restored, it passes).
+- `./gradlew -p examples/vfx-sample build`: green.
+- `python3 scripts/gerar_manual.py`: `build/docs/MANUAL-GERAL.md`, 22 chapters (not tracked any more).
+- SHA-256 of the local, unpublished build artifacts (not committed): `calamidade_awakening-0.17.2.jar`
+  `ce46d625cb284f057d9f7562489bdf27e4a7367fd45018494da08299b69ab04a`, `vfx-sample-1.17.2.jar`
+  `89a00062f19f2dbb95a74ba3a749d60416bfc4ce9f6c72c838bca1d337b7d3b3`.
+
+**javap conclusion (rule 4):** RimuLib resolves `#include` from `assets/<namespace>/shaders/fx/`
+(`ShaderProgram.DIR = "shaders/fx/"`, read with `javap -c`), while core shaders use `#moj_import` from
+`shaders/include/`. Both copies of `calamidade_emission.glsl` are therefore required; `include/` is canonical, and
+`syncShaderCopies` / `checkShaderCopies` keep the `fx/` copy identical (the pure checks `EmissionCheck` and
+`MaterialCheck` already required equality).
+
+**API baseline 0.14.0:** `scripts/api-base/api-v1-0.14.0.txt` regenerated from the published v0.14.0 JAR (SHA-256
+`02851af9f70ae404783bc8eaec985b065221828f0ecad8f35bd22d287bcb0cb7`, checked before generation); identical to the file
+of PR #6 (`claude/inspiring-hopper-dn88bs`). The consumer template moved to 0.14.0 (`[0.14.0,0.15.0)`) as in that PR.
+The release attachments of v0.14.0 recorded by PR #6: `vfx-sample-1.11.0.jar`
+`3de8796ed796a03490fab74758318fae135c2d944b8c79b0d67c9c2ef932a54f`.
+
+**Not executed / pending:** in-game suites (no code change), CI workflows (`build.yml` runs on the next push;
+`release.yml` only by the maintainer), physical-GPU and compatibility validation (unchanged, see
+[LIMITATIONS.md](LIMITATIONS.md#validation-gaps)).
+
 ## Engine 0.17.1 Synthetic Space & Cinematics (English)
 
 Session of 2026-12-03, same container. **Executed in this session**:
@@ -16,7 +52,7 @@ Session of 2026-12-03, same container. **Executed in this session**:
   - The second ran to the end with 7 failures. Those led to the facing-order fix, one-shot camera sequences, a
     creature path that comes near before its exit, and waiting for a previous film to blend out.
 
-  Results and limitations are in [CINEMATIC-0.17.1.md](CINEMATIC-0.17.1.md#9-measured-results-software-rendering).
+  Results and limitations are in [CINEMATIC-0.17.1.md](systems/CINEMATICS.md#9-measured-results-software-rendering).
 
 **Software rendering only (Mesa llvmpipe).** No physical GPU, artistic or long-session validation was done; those are
 pending the maintainer's manual test. 0.17.0 was not re-validated, as the maintainer had already approved it.
@@ -35,7 +71,7 @@ the first run had 59/60, failing only the timing-sensitive control "the probe se
 
 Session of 2026-12-03, Calamidade Cloud container (Java 21, Gradle 9.2.1, RimuLib 1.3.0, glslang, 4 shared vCPUs,
 Mesa llvmpipe under Xvfb). Base `31fa567` (0.16.8). Everything below was **executed in this session**. Chapter:
-[CELESTIAL-0.16.9.md](CELESTIAL-0.16.9.md).
+[CELESTIAL-0.16.9.md](systems/CELESTIAL.md#part-2--advanced-celestial-rendering-0169-experimental).
 
 * **Gradle**: `./gradlew apiDocs`, then `./gradlew build dist` and `./gradlew -p examples/vfx-sample build` green
   (`checkBudget` with `SolidCheck`, `checkShaders` (sky_sprite and celestial with the new include), `checkApiDocs`,
@@ -48,7 +84,7 @@ Mesa llvmpipe under Xvfb). Base `31fa567` (0.16.8). Everything below was **execu
 * **In game** (`xvfb-run -a ./gradlew testCosmosGame`, after `./gradlew testeJogo` 98/98): **60 checks, 0 failed** in the
   final run (earlier runs found the test dispatcher missing the new script, stale solid counters when no sprite is
   drawn (an engine fix in `SkyObjectsFrame`), a test expectation for bodies outside the view, and the atmospheric halo
-  clipped by the quad (a shader fix)). Numbers: [CELESTIAL-0.16.9.md, section 8](CELESTIAL-0.16.9.md#8-measured-results-software-rendering).
+  clipped by the quad (a shader fix)). Numbers: [CELESTIAL-0.16.9.md, section 8](systems/CELESTIAL.md#8-measured-results-software-rendering).
 * **Regressions**: `node scripts/objetos_composicao.cjs` 43/43 (sky images through the changed `sky_sprite`),
   `xvfb-run -a ./gradlew testCelestial` 60/60 (sun and moon overrides through the changed `celestial`).
 * **javap** (rule 4), new use: `LevelTimeAccess.getMoonPhase()` returning `int` (default method, reached through
@@ -59,7 +95,7 @@ Mesa llvmpipe under Xvfb). Base `31fa567` (0.16.8). Everything below was **execu
 
 Session of 2026-12-03, Calamidade Cloud container (Java 21, Gradle 9.2.1, RimuLib 1.3.0, glslang, 4 shared vCPUs,
 Mesa llvmpipe under Xvfb). Base `196fd0b` (0.16.7 with the decal receiver fix). Everything below was **executed in this
-session**. Chapter: [PARTICLES-0.16.8.md](PARTICLES-0.16.8.md).
+session**. Chapter: [PARTICLES-0.16.8.md](systems/PARTICLES.md#part-1--particle-engine-0168-experimental).
 
 * **Gradle**: `./gradlew apiDocs`, then `./gradlew build dist` and `./gradlew -p examples/vfx-sample build` green
   (`checkBudget` with `ParticleCheck`, `checkShaders` (trail shader with the particle row flag), `checkApiDocs`,
@@ -70,7 +106,7 @@ session**. Chapter: [PARTICLES-0.16.8.md](PARTICLES-0.16.8.md).
 * **In game** (`xvfb-run -a ./gradlew testParticlesGame`, after `./gradlew testeJogo` to create the world): **79 checks,
   0 failed** in the final run (three earlier runs found a stale idle allocation counter, a too-coarse image metric for
   thin sparks and a hero camera angle; fixed). Measured numbers and their limits: [PARTICLES-0.16.8.md, section
-  9](PARTICLES-0.16.8.md#9-measured-results-software-rendering).
+  9](systems/PARTICLES.md#9-measured-results-software-rendering).
 * **javap** (rule 4), new uses: `net.neoforged.neoforge.client.event.RenderFrameEvent$Pre` (test only),
   `ParticleEngine.createParticle(ParticleOptions, double×6)` returning `Particle`, `Particle.setLifetime(int)`,
   `ParticleEngine.countParticles()` returning `String`, `LevelRenderer.getLightColor(BlockAndTintGetter, BlockPos)`,
@@ -82,7 +118,7 @@ session**. Chapter: [PARTICLES-0.16.8.md](PARTICLES-0.16.8.md).
 
 Session of 2026-12-03, Calamidade Cloud container (Java 21, Gradle 9.2.1 cache, RimuLib 1.3.0, glslang, 4 shared
 vCPUs). Base `0b1cfcf` (0.16.6). Everything below was **executed in this session**. Chapter:
-[DECALS-0.16.7.md](DECALS-0.16.7.md).
+[DECALS-0.16.7.md](systems/DECALS.md#part-1--decal--surface-fx-0167-experimental).
 
 * **Gradle**: `./gradlew apiDocs`, then `./gradlew build dist` and `./gradlew -p examples/vfx-sample build` green
   (`checkBudget` with `DecalCheck`, `checkFrustum`, `checkShaders` (32 shaders, terrain pass with the decal include),
@@ -127,7 +163,7 @@ Same session, after the maintainer reported that mobs and later blocks received 
 * `xvfb-run -a ./gradlew testSurfaceGame`: **61/61** on the final run, including the five scenarios (mob 0.0007 vs
   projected 1.0000; placed block 0.0000, removal restores 99.9 %; hole 0.0000 with 4 cells invalidated; progressive pit
   0.4242 with acquisition, 0.0000 without; projected without entities 0.0009 on the mob). Figures and method in
-  [DECALS-0.16.7.md](DECALS-0.16.7.md#10-validation). Captures `surface-receivers-*.png` in
+  [DECALS-0.16.7.md](systems/DECALS.md#10-validation). Captures `surface-receivers-*.png` in
   `run/test-surface/screenshots/`.
 * `./gradlew testeJogo -PtesteMods=<folder with vfx-sample-1.16.4.jar>` (rebuilt sample, acquiring Terrain Lab decals):
   **106/106**.
@@ -143,7 +179,7 @@ Same session, after the maintainer reported that mobs and later blocks received 
 
 Session of 2026-12-03, Calamidade Cloud container (Java 21, Gradle 9.2.1 cache, RimuLib 1.3.0, glslang, 4 shared
 vCPUs). Base `9005d25` (0.16.5). Everything below was **executed in this session**. Details and tables:
-[TERRAIN-0.16.6.md](TERRAIN-0.16.6.md#9-validation).
+[TERRAIN-0.16.6.md](systems/TERRAIN.md#9-validation).
 
 * **Gradle**: `./gradlew build dist` and `./gradlew -p examples/vfx-sample build` green (`checkBudget` with
   `AdvancedTerrainCheck`, `checkFrustum`, `checkShaders` with the new terrain pass, `checkApiDocs` after `apiDocs`,
@@ -270,7 +306,7 @@ server run, in-game tests, physical GPU measurements, shaderpacks, two clients. 
 ## 0.16.2 hotfix B — celestial motion and anchoring (English)
 
 Branch `claude/elegant-davinci-pe8a54` (from `e143887`). Environment: the Calamidade Cloud container, Java 21, Mesa
-llvmpipe under Xvfb, 1280 × 720. Chapter: [SKY-0.16.2.md](SKY-0.16.2.md), section 9.
+llvmpipe under Xvfb, 1280 × 720. Chapter: [SKY-0.16.2.md](systems/SKY_ATMOSPHERE.md#part-4--sky-engine-0162--visual-refinement-experimental), section 9.
 
 **Executed in this session (final state of the code)**
 
@@ -306,7 +342,7 @@ faint next to its lines (demo magnitudes raised).
 
 Branch `claude/elegant-davinci-pe8a54` (from `508f068`). Environment: the Calamidade Cloud container, Java 21, Mesa
 llvmpipe under Xvfb, 1280 × 720 (software rendering: correctness and appearance, never GPU performance). Chapter:
-[SKY-0.16.2.md](SKY-0.16.2.md).
+[SKY-0.16.2.md](systems/SKY_ATMOSPHERE.md#part-4--sky-engine-0162--visual-refinement-experimental).
 
 **Executed in this session (final state of the code)**
 
@@ -351,7 +387,7 @@ results are those of 0.16.1. No physical-GPU capture or shaderpack validation (R
 
 Branch `claude/elegant-davinci-pe8a54` (from `b499446`, part A). Environment: the Calamidade Cloud container, Java 21,
 Mesa llvmpipe under Xvfb, 1280 × 720 (software rendering: correctness, never GPU performance). Chapter:
-[CELESTIAL-0.16.1.md](CELESTIAL-0.16.1.md).
+[CELESTIAL-0.16.1.md](systems/CELESTIAL.md#part-1--celestial-0161--independent-sun-and-moon-overrides-experimental).
 
 **Conclusions checked with javap / sources (rule 4)**
 
@@ -926,9 +962,9 @@ Nenhuma falha; nenhuma correção foi necessária.
 - Shaders: o de núcleo `sky_sprite`; `sky_objects.glsl` recebe parâmetros; `sky.fsh` compõe a camada de frente (`CaElFront`, só com `FRONT`).
 - Ferramenta: `scripts/gerar_impostor.cjs`.
 
-A versão do build continua 0.12.0. O JAR deste branch é de desenvolvimento (SHA-256 `4039d674…`, contra `a934968a…` do release, intocado junto com a tag `v0.12.0` e a `main`). Arquitetura, ajustes em relação ao plano e guia para addons: [CEU-PERSONALIZADO.md](CEU-PERSONALIZADO.md#fase-4-imagens-flipbooks-e-impostors-implementada).
+A versão do build continua 0.12.0. O JAR deste branch é de desenvolvimento (SHA-256 `4039d674…`, contra `a934968a…` do release, intocado junto com a tag `v0.12.0` e a `main`). Arquitetura, ajustes em relação ao plano e guia para addons: [CEU-PERSONALIZADO.md](systems/SKY_ATMOSPHERE.md#fase-4-imagens-flipbooks-e-impostors-implementada).
 
-**Executado nesta sessão** (pela regra de [AGENTS.md](../AGENTS.md#quando-rodar-cada-teste-regra-permanente-desde-a-fase-3-da-014)):
+**Executado nesta sessão** (pela regra de [AGENTS.md](../AGENTS.md#when-to-run-each-test)):
 
 | Teste | Resultado | Observação |
 |---|---|---|
@@ -998,7 +1034,7 @@ Os números do `testeEstrelas` desta rodada (por exemplo, atmosfera 44,9 ms) for
 
 ## 0.14 (Custom Sky) — fase 3: estrelas, constelações e nebulosas, branch `claude/ceu-personalizado` (23/11/2026)
 
-**O motor mudou (só aditivo):** API `StarField`, `Nebula`, `SkyBlend`, `SkyDarkening`, `Effects.stars`, `Effects.nebulae`, `SkyProfile.StateBuilder.stars/nebulae`; puro `SkyObjectsMath`; cliente `SkyObjectsFrame`; shaders de núcleo `sky_stars`, `sky_nebula` e `include/sky_objects.glsl`; passes `sky` e `atmosphere` com a camada de cobertura (`CaElTex`, só com objetos). A versão do build continua 0.12.0 até o release da 0.14; o JAR deste branch **não** é o do release (SHA-256 `42e73c98…` contra `a934968a…` do release, intocado com a tag `v0.12.0` e a `main`) e agora se identifica como build de desenvolvimento no log, na descrição da lista de mods e no F7. Arquitetura, decisão de composição e limitações: [CEU-PERSONALIZADO.md](CEU-PERSONALIZADO.md#fase-3-estrelas-constelações-e-nebulosas).
+**O motor mudou (só aditivo):** API `StarField`, `Nebula`, `SkyBlend`, `SkyDarkening`, `Effects.stars`, `Effects.nebulae`, `SkyProfile.StateBuilder.stars/nebulae`; puro `SkyObjectsMath`; cliente `SkyObjectsFrame`; shaders de núcleo `sky_stars`, `sky_nebula` e `include/sky_objects.glsl`; passes `sky` e `atmosphere` com a camada de cobertura (`CaElTex`, só com objetos). A versão do build continua 0.12.0 até o release da 0.14; o JAR deste branch **não** é o do release (SHA-256 `42e73c98…` contra `a934968a…` do release, intocado com a tag `v0.12.0` e a `main`) e agora se identifica como build de desenvolvimento no log, na descrição da lista de mods e no F7. Arquitetura, decisão de composição e limitações: [CEU-PERSONALIZADO.md](systems/SKY_ATMOSPHERE.md#fase-3-estrelas-constelações-e-nebulosas).
 
 | Teste | Resultado | Observação |
 |---|---|---|
@@ -1021,7 +1057,7 @@ Os números do `testeEstrelas` desta rodada (por exemplo, atmosfera 44,9 ms) for
 
 ## 0.14 (Custom Sky) — fase 2: Backdrop, branch `claude/ceu-personalizado` (22/11/2026)
 
-**O motor mudou (só aditivo):** API `Backdrop`, `Effects.backdrop`, `SkyProfile.StateBuilder.backdrop`; cliente `BackdropFrame` e `BackdropTextures`; passes `sky` e `atmosphere` com os fundos; opção de cliente `customSkies`. A versão do build continua 0.12.0 até o release da 0.14, então `build/libs/calamidade_awakening-0.12.0.jar` deste branch **não** é mais igual ao anexo do release (SHA-256 `c1d90a41…` contra `a934968a…` do release, que não foi tocado, nem a tag `v0.12.0`, nem a `main`). Arquitetura e resultados: [CEU-PERSONALIZADO.md](CEU-PERSONALIZADO.md#fase-2-backdrop-implementado).
+**O motor mudou (só aditivo):** API `Backdrop`, `Effects.backdrop`, `SkyProfile.StateBuilder.backdrop`; cliente `BackdropFrame` e `BackdropTextures`; passes `sky` e `atmosphere` com os fundos; opção de cliente `customSkies`. A versão do build continua 0.12.0 até o release da 0.14, então `build/libs/calamidade_awakening-0.12.0.jar` deste branch **não** é mais igual ao anexo do release (SHA-256 `c1d90a41…` contra `a934968a…` do release, que não foi tocado, nem a tag `v0.12.0`, nem a `main`). Arquitetura e resultados: [CEU-PERSONALIZADO.md](systems/SKY_ATMOSPHERE.md#fase-2-backdrop-implementado).
 
 | Teste | Resultado | Observação |
 |---|---|---|
@@ -1044,7 +1080,7 @@ Os números do `testeEstrelas` desta rodada (por exemplo, atmosfera 44,9 ms) for
 
 ## Revisão documental da Terrain API — escolha da operação e custo (22/11/2026)
 
-**Só documentação; nenhum código mudou.** `build/libs/calamidade_awakening-0.12.0.jar` continua com o SHA-256 do release v0.12.0 (`a934968a…`). Novas seções em [TERRENO-0.11.md](TERRENO-0.11.md): "Escolher a operação" (modos, tabela de decisão, cinco exemplos comparáveis, papel das receitas 18 a 21) e "Custo de uma destruição"; regra 11 no `AGENTS.md`; skill `calamidade-efeitos`; notas nas receitas 18 a 21 (só texto, código intacto).
+**Só documentação; nenhum código mudou.** `build/libs/calamidade_awakening-0.12.0.jar` continua com o SHA-256 do release v0.12.0 (`a934968a…`). Novas seções em [TERRENO-0.11.md](systems/TERRAIN.md#part-1--terrain-api-destruição-crateras-e-objetos-que-viram-blocos-reais-011): "Escolher a operação" (modos, tabela de decisão, cinco exemplos comparáveis, papel das receitas 18 a 21) e "Custo de uma destruição"; regra 11 no `AGENTS.md`; skill `calamidade-efeitos`; notas nas receitas 18 a 21 (só texto, código intacto).
 
 - **Conferido no código:** sem `burn`, o planejador marca como `SEAL` só os blocos que tocam o espaço cavado por uma face (com `burn`, toda a casca até a espessura); o commit veda fluidos e queima não sólidos em `SEAL`, sem trocar sólidos; `fill` é escrito por cima de tudo, inclusive do ar; o calor do cliente usa espessura mínima 1 (`terrain.fsh`), então aparece sem `burn`; o orçamento `terrainBlocksPerTick` conta entradas percorridas (mudem ou não), é global e atende as tarefas **em ordem de chegada**, descontando a cota inteira de cada uma (o texto antigo dizia "dividido entre as edições" e foi corrigido no capítulo, no `AGENTS.md` e na receita 20); as verificações de proteção rodam num tick só, fora do orçamento; no marcador, um plano ainda não pronto é esperado (`join`) na thread do servidor.
 - **Contagens com o planejador puro** (`TerrainPlanner.plan` nas classes do build, mundo plano hipotético: sólido abaixo da origem): os números da tabela do capítulo. A mesma conta dá 73 508 planejados e 36 754 escritos para a esfera r24 com casca de 2, iguais aos registrados em jogo na 0.11.1. Os exemplos novos do capítulo foram construídos e validados (`validate`) contra essas classes.
@@ -1054,7 +1090,7 @@ Os números do `testeEstrelas` desta rodada (por exemplo, atmosfera 44,9 ms) for
 
 ## 0.14 (Custom Sky) — fases 0 e 1, branch `claude/ceu-personalizado` (22/11/2026)
 
-**Nenhum código do motor mudou:** `build/libs/calamidade_awakening-0.12.0.jar` continua byte a byte igual ao anexo do release v0.12.0 (`a934968a…`). Esta rodada criou guardas de regressão e um experimento só no mod de teste. Arquitetura e resultados: [CEU-PERSONALIZADO.md](CEU-PERSONALIZADO.md).
+**Nenhum código do motor mudou:** `build/libs/calamidade_awakening-0.12.0.jar` continua byte a byte igual ao anexo do release v0.12.0 (`a934968a…`). Esta rodada criou guardas de regressão e um experimento só no mod de teste. Arquitetura e resultados: [CEU-PERSONALIZADO.md](systems/SKY_ATMOSPHERE.md#part-3--custom-sky-engine-arquitetura-014-e-015).
 
 | Teste | Resultado | Observação |
 |---|---|---|
@@ -1917,7 +1953,7 @@ RimuLib 1.3.0:
 
 - `client.render.Uniforms.f1(String, float)` é o envio de float usado por `Post.uploadTracks`.
 - `client.render.ScreenFx`: campos públicos `float` `aberration`, `zoomBlur`, `afterimage` e `grain`; `addVignette(int, float)` só substitui a vinheta quando a nova intensidade é maior, então já combina pelo máximo.
-- **Arrays de uniforms.** A implementação de `Uniforms` é `client.render.PostFxRenderer$Binder`. `f1` a `f4` passam o nome sem alteração a `ShaderProgram.location(String)`, que guarda o resultado num `HashMap` (`computeIfAbsent`) e chama `GL20.glGetUniformLocation(id, nome)` com a mesma string; localização `-1` pula o `glUniform*`. `vec4s` procura `nome + "[0]"` e depois `nome`, e envia o array inteiro com `glUniform4fv`. **Conclusão:** `"Pontos[3]"` chega ao `glGetUniformLocation` exatamente como escrito. Detalhes em [AVANCADO-0.6.md](AVANCADO-0.6.md).
+- **Arrays de uniforms.** A implementação de `Uniforms` é `client.render.PostFxRenderer$Binder`. `f1` a `f4` passam o nome sem alteração a `ShaderProgram.location(String)`, que guarda o resultado num `HashMap` (`computeIfAbsent`) e chama `GL20.glGetUniformLocation(id, nome)` com a mesma string; localização `-1` pula o `glUniform*`. `vec4s` procura `nome + "[0]"` e depois `nome`, e envia o array inteiro com `glUniform4fv`. **Conclusão:** `"Pontos[3]"` chega ao `glGetUniformLocation` exatamente como escrito. Detalhes em [AVANCADO-0.6.md](systems/INTEGRATION.md#part-4--ganchos-avançados-pós-processamento-câmera-e-início-06).
 
 NeoForge 21.1.267 (FML loader 4.0.45):
 
@@ -2011,7 +2047,7 @@ O cliente gráfico carregou os dois JARs e um segundo addon temporário de teste
 
 SHA-256 do JAR do motor: `3695eaf585c9bbc615148e27b8c038f11f244240535cefbec512e7b43861bb48`.
 
-O cliente usou Mesa llvmpipe. Esta rodada cobre o servidor integrado. Desempenho em GPU física e sincronização entre dois clientes independentes continuam sem medição para a 0.4.0. Consulte o [guia de autoria](ADDONS-0.4.md) para reproduzir a conjuração.
+O cliente usou Mesa llvmpipe. Esta rodada cobre o servidor integrado. Desempenho em GPU física e sincronização entre dois clientes independentes continuam sem medição para a 0.4.0. Consulte o [guia de autoria](systems/INTEGRATION.md#part-2--criando-um-addon-de-habilidades-para-o-calamidade-04-em-diante) para reproduzir a conjuração.
 
 ---
 
