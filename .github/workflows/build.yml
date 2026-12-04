@@ -1,0 +1,51 @@
+# Continuous build (0.17.2): compiles the engine and the VFX Sample, runs the build checks and uploads the JARs with
+# their SHA-256 sums as a workflow artifact. It never creates tags or releases. Generated JARs are build artifacts,
+# never tracked files: the job fails if a JAR other than the Gradle wrapper is committed.
+#
+# RimuLib is downloaded by the build itself (task rimulib, checked by SHA-256 from gradle.properties) and is never
+# uploaded.
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No generated JARs in source control
+        run: |
+          tracked=$(git ls-files '*.jar' | grep -v '^gradle/wrapper/gradle-wrapper.jar$' || true)
+          if [ -n "$tracked" ]; then echo "Generated or third-party JARs are tracked:"; echo "$tracked"; exit 1; fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install glslangValidator (checkShaders requires it on CI)
+        run: sudo apt-get update -q && sudo apt-get install -y -q glslang-tools
+      - name: Build the engine (checks included) and copy it to dist/
+        run: ./gradlew build dist --console=plain
+      - name: Build the VFX Sample against dist/
+        run: ./gradlew -p examples/vfx-sample build --console=plain
+      - name: Collect JARs and checksums
+        run: |
+          version=$(grep "^version = '" build.gradle | cut -d"'" -f2)
+          sample=$(grep "^version = '" examples/vfx-sample/build.gradle | cut -d"'" -f2)
+          mkdir -p out
+          cp "dist/calamidade_awakening-${version}.jar" out/
+          cp "examples/vfx-sample/build/libs/vfx-sample-${sample}.jar" out/
+          (cd out && sha256sum *.jar | tee SHA256SUMS.txt)
+          echo "ENGINE_VERSION=${version}" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calamidade-${{ env.ENGINE_VERSION }}-${{ github.sha }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 30

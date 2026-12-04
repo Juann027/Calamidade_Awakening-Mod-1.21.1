@@ -1,20 +1,28 @@
-# Compila o motor e o vfx-sample e publica um release do GitHub com os JARs do Calamidade e do exemplo.
-# Disparo manual (Actions > Release > Run workflow) com a tag desejada, por exemplo v0.8.0.
-# As notas vêm de .github/release-notes/<tag>.md.
+# Publishes a GitHub release or pre-release with the engine and VFX Sample JARs (0.17.2 rewrite of the 0.7 workflow).
 #
-# A RimuLib é baixada do CurseForge e conferida por SHA-256 (gradle.properties: rimulib.url e rimulib.sha256).
-# Ela serve só para compilar: nunca é anexada ao release. Quem joga a baixa do CurseForge.
+# Authorisation is explicit and twofold: the maintainer creates and pushes the tag (v<version>[-suffix]) on the commit
+# to publish, then runs this workflow by hand (Actions > Release > Run workflow) with that tag. The workflow never
+# creates a tag: it builds the tagged commit, checks that the tag matches the build version, and publishes with
+# --verify-tag. The job runs in the "release" environment: add required reviewers to it in Settings > Environments to
+# require an approval before anything is published.
+#
+# Notes come from .github/release-notes/<tag>.md. RimuLib is downloaded and checked by SHA-256 for compiling only; it is
+# never attached. See docs/RELEASING.md.
 name: Release
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag do release (ex.: v0.8.0)"
+        description: "Existing tag to publish (e.g. v0.18.0 or v0.17.2-pre1)"
         required: true
       title:
-        description: "Título depois de 'Calamidade_Awakening <versão> — ' (ex.: Atmosphere API)"
+        description: "Title after 'Calamidade_Awakening <version> — ' (e.g. Unified Stable Release)"
         required: true
+      prerelease:
+        description: "Publish as a pre-release (experimental builds)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -22,56 +30,60 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    environment: release
     steps:
       - uses: actions/checkout@v4
-      - name: Conferir tag, versão e aviso de build de desenvolvimento
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Check tag, versions and build marker
         env:
           TAG: ${{ inputs.tag }}
+          PRERELEASE: ${{ inputs.prerelease }}
         run: |
+          case "$TAG" in v*) ;; *) echo "The tag must start with v: $TAG"; exit 1 ;; esac
           ver=$(grep "^version = '" build.gradle | cut -d"'" -f2)
-          case "${TAG#v}" in "$ver"|"$ver"-*) ;; *) echo "A tag $TAG não corresponde à versão $ver do build.gradle"; exit 1 ;; esac
-          # 0.13: o branch de desenvolvimento marca o JAR como DEVELOPMENT BUILD; o commit de release tira o aviso.
-          if grep -q "DEVELOPMENT BUILD" src/main/resources/META-INF/neoforge.mods.toml; then
-            echo "neoforge.mods.toml ainda marca DEVELOPMENT BUILD: tire o aviso no commit de release"; exit 1
+          case "${TAG#v}" in "$ver"|"$ver"-*) ;; *) echo "Tag $TAG does not match build.gradle version $ver"; exit 1 ;; esac
+          manifest=$(grep '^version="' src/main/resources/META-INF/neoforge.mods.toml | cut -d'"' -f2)
+          [ "$manifest" = "$ver" ] || { echo "neoforge.mods.toml declares $manifest, build.gradle $ver"; exit 1; }
+          build=$(grep 'public static final String BUILD' src/main/java/dev/calamidade_awakening/CalamidadeAwakening.java)
+          if [ "$PRERELEASE" != "true" ] && ! echo "$build" | grep -q '"release"'; then
+            echo "A full release needs CalamidadeAwakening.BUILD = \"release\" in the tagged commit: $build"; exit 1
           fi
+          [ -f ".github/release-notes/${TAG}.md" ] || { echo "Missing notes .github/release-notes/${TAG}.md"; exit 1; }
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-      - name: Baixar a RimuLib do CurseForge (SHA-256)
-        run: |
-          url=$(grep '^rimulib.url=' gradle.properties | cut -d= -f2-)
-          sha=$(grep '^rimulib.sha256=' gradle.properties | cut -d= -f2-)
-          mkdir -p libs
-          curl -fsSL --retry 4 --retry-delay 5 -o libs/rimulib-1.3.0-neoforge.jar "$url"
-          echo "$sha  libs/rimulib-1.3.0-neoforge.jar" | sha256sum -c -
-      - name: Instalar o glslangValidator (checkShaders exige no CI)
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install glslangValidator (checkShaders requires it on CI)
         run: sudo apt-get update -q && sudo apt-get install -y -q glslang-tools
-      - name: Build do motor (inclui os checks do build)
-        run: ./gradlew build dist
-      - name: Build do vfx-sample
-        run: ./gradlew -p examples/vfx-sample build
-      - name: Reunir JARs (só Calamidade e exemplo)
+      - name: Build the engine (checks included)
+        run: ./gradlew build dist --console=plain
+      - name: Build the VFX Sample
+        run: ./gradlew -p examples/vfx-sample build --console=plain
+      - name: Collect JARs (Calamidade and the sample only) and checksums
         run: |
           mkdir -p out
-          cp dist/calamidade_awakening-*.jar out/
-          cp examples/vfx-sample/build/libs/vfx-sample-*.jar out/
-          # Nenhum JAR de terceiros pode ser anexado.
+          ver=$(grep "^version = '" build.gradle | cut -d"'" -f2)
+          sample=$(grep "^version = '" examples/vfx-sample/build.gradle | cut -d"'" -f2)
+          cp "dist/calamidade_awakening-${ver}.jar" out/
+          cp "examples/vfx-sample/build/libs/vfx-sample-${sample}.jar" out/
           for f in out/*.jar; do
             case "$(basename "$f")" in
               calamidade_awakening-*.jar|vfx-sample-*.jar) ;;
-              *) echo "JAR não permitido no release: $f"; exit 1 ;;
+              *) echo "JAR not allowed in a release: $f"; exit 1 ;;
             esac
           done
           (cd out && sha256sum *.jar | tee SHA256SUMS.txt)
-      - name: Publicar release
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
           TITLE: ${{ inputs.title }}
+          PRERELEASE: ${{ inputs.prerelease }}
         run: |
-          notes=".github/release-notes/${TAG}.md"
-          [ -f "$notes" ] || { echo "Faltam as notas em $notes"; exit 1; }
-          { cat "$notes"; echo; echo '### SHA-256 (build deste workflow)'; echo '```'; cat out/SHA256SUMS.txt; echo '```'; } > notes.md
-          gh release create "$TAG" out/*.jar out/SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --title "Calamidade_Awakening ${TAG#v} — ${TITLE}" --notes-file notes.md
+          { cat ".github/release-notes/${TAG}.md"; echo; echo '### SHA-256 (built by this workflow)'; echo '```';
+            cat out/SHA256SUMS.txt; echo '```'; } > notes.md
+          flag=""; [ "$PRERELEASE" = "true" ] && flag="--prerelease"
+          gh release create "$TAG" out/*.jar out/SHA256SUMS.txt --verify-tag $flag \
+            --title "Calamidade_Awakening ${TAG#v} — ${TITLE}" --notes-file notes.md
