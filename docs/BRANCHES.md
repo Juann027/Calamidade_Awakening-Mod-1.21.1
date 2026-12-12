@@ -46,3 +46,21 @@ Until 0.17.2 reaches `main`, keep at least the current line's branch; the others
 
 "Archive" can be a tag such as `archive/<branch>` created by the maintainer before deleting, so the commits stay
 reachable.
+
+## Cloud audit, 2026-12-12
+
+Refreshed 27 remote heads and tags. Only `origin/ccr-b3ac82bf-h3fhfk` contains
+`d31513047bf4df96da7a96e2574dbc44a15cbfd0` (0.17.2 / 1.17.2). This descends from
+`c8499c4` and `68fa976` (main). The two unmerged heads are the separate BossesTesting addon
+and post-release 0.14 notes, neither a later engine. Started `dev/rc-0.18.0` at d315130.
+No tag, release or main update. Latest published version remains v0.14.0.
+
+Overlap audit for this line (AGENTS rule 13):
+
+- Extend StageNetwork, StageScene, TrailFrame and DecalFrame with explicit reasons. Keep cue scheduling,
+  sustain/release, owner watchdog, residual policies and live reconciliation. Replace both clock guesses.
+- Reuse StageFilms and the compositor. Trace implicit release impulses and explicit post requests separately.
+- Extend the existing receiver grids and shared mask pool. Chunk notifications invalidate only intersecting data.
+- Reuse labs, checkBudget, in-game suites and published API baselines. WorldForge pins [0.17.1] independently.
+- New infrastructure only for native payload registration. Extract skill, input, camera and post boundaries
+  around the working providers. RimuLib remains required. See [validation](VALIDACAO.md) for execution status.
