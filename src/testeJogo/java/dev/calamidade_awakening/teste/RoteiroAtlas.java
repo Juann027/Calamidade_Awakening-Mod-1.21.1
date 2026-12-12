@@ -48,7 +48,7 @@ final class RoteiroAtlas implements Runnable {
     private final Minecraft mc = Minecraft.getInstance();
     private int passou, falhou;
 
-    static void registrar() {
+    static void acceptLabDimension() {
         // The sample dimension prompts once on this disposable laboratory world.
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ScreenEvent.Init.Post event) -> {
             String pular = net.minecraft.network.chat.Component.translatable("selectWorld.backupJoinSkipButton").getString();
@@ -58,6 +58,10 @@ final class RoteiroAtlas implements Runnable {
                     return;
                 }
         });
+    }
+
+    static void registrar() {
+        acceptLabDimension();
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> {
             Minecraft mc = Minecraft.getInstance();
             if (iniciado || mc.player == null || mc.level == null || mc.getSingleplayerServer() == null) return;

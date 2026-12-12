@@ -39,6 +39,7 @@ final class RoteiroMedicao implements Runnable {
     private int passou, falhou;
 
     static void registrar() {
+        RoteiroAtlas.acceptLabDimension();
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> {
             Minecraft mc = Minecraft.getInstance();
             if (iniciado || mc.player == null || mc.level == null || mc.getSingleplayerServer() == null) return;
