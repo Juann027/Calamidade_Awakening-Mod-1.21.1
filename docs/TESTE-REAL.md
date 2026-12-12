@@ -489,5 +489,5 @@ checks the effective graphics mode before running the lighting and block-entity 
 covers this lab only. Use an independent installation for shaderpacks.
 
 For very slow software rendering use `./gradlew testMeasure -PmeasureSeconds=18`. The recording
-window accepts 8–30 seconds per step, default 8. Warm-up is still four seconds. Keep the original
+window accepts 8–45 seconds per step, default 8. Warm-up is still four seconds. Keep the original
 ten-frame minimum and report the actual sample counts. Compare only like-duration runs.
