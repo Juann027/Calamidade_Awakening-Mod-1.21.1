@@ -111,6 +111,48 @@ sampled after expiry. The final magenta shares on the crossing entity were 0.001
 projected. Slash mean difference was 0.0034 and shockwave 0.3428 against the original 0.002 minimum.
 The native Fancy terrain test passed **14/14**. Earlier Fancy 12/12 omitted two light preconditions.
 
+### Extended native replay
+
+One client at a time on Xvfb and Mesa. These are lab assertions, some repeated across launches.
+Do not sum the rows into a count of distinct features. The release candidate ran the common gate
+subset, not every native lab listed here.
+
+| Native client suite | Final checks | Investigation |
+|---|---:|---|
+| Cosmos | 63/63 | Same as the candidate |
+| Orphans | 10/10 | Relog, respawn, missing end, overlapping persistent effects and controller removal |
+| Boss | 16/16 | First sample before terrain arrived, then one stale offscreen frame. Wait for the render counters. Captured eyes and static fallback passed. |
+| Particles | 79/79 | Initially 78/79, collision missed the reference. Sample before unrelated counter requests. Mean difference 0.00138, minimum 0.0003. |
+| Models | 71/71 | Repeated after data texture cleanup, including reload |
+| Sky | 20/20 | Includes dimension-specific state |
+| Impact | 27/27 | Initially 26/27. Replay stress at the same age in LOW and HIGH. |
+| Materials | 68/68 | Initially 67/68. Each profile now gets its own live stress window. |
+| Beams | 46/46 | Initially 44/46. Bound the wait for stop publication and read actual age. |
+| Atlas | 25/25 | First launch stalled before entering the disposable world. Handle its experimental dimension prompt. |
+| Light | 17/17 | Functional and budget checks |
+| Backdrop | 36/36 | Initially 33/34. First screenshot had an incomplete horizon. |
+| Stars | 22/22 | Initially 19/20. Same horizon precondition. |
+| Images | 27/27 | Originally 24/25 with two invalid uploads. Second launch 26/27 with flipbook timing drift. No invalid uploads in either replay. |
+| Celestial | 60/60 | Includes sun replacement and world events |
+| Space | 72/72 | Single replay after sky cleanup, in addition to the earlier three-window comparison |
+
+Full-image Overworld comparisons after waiting for ground delivery reported zero mean difference
+for backdrops, stars and the last image run. The original tolerance was unchanged. Sampling sentinel
+colors at absolute client times produced the expected ping-pong sequence 3,2,1,0,1,2,3,2.
+
+The initial eight-second measure run passed 28/30 checks. Uncapped 48 and 60 effects produced only
+9 and 8 frames. A slower 18-second run passed 25/30 and had 7 and 6 frames respectively.
+AUTO could not collect ten frames per two-second window under that load. It now retains a sparse active
+window until it has enough samples, keeping the two-window rule, HERO exclusions and idle protection.
+AutoQualityCheck includes sustained 1 FPS, idle and HERO simulations. The uncapped test disables
+ordinary effect and pass limits by design. These results are not a prediction for physical hardware.
+
+The final 1280×720 Fancy run with -PmeasureSeconds=45 passed **30/30**, four seconds warm-up per
+step. The 48 and 60 uncapped requests recorded 17 and 13 frames. Median frame times were 2,543.84
+and 3,639.10 ms with p95 3,765.51 and 4,976.20 ms. Idle median 200.74 ms. These windows are sparse
+and the machine was substantially slower than during the earlier space comparison. AUTO dropped HIGH
+to BALANCED in 23 seconds, held during HERO and then reduced quality again. No inference about GPUs.
+
 ### Three controlled space replays
 
 Debian 13, Java 21.0.13, Mesa 25.0.7 llvmpipe LLVM 19.1.7, OpenGL 4.5, Xvfb 1280×800, 2 CPUs,
