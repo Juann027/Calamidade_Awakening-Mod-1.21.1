@@ -158,6 +158,7 @@ neoForge {
             sourceSet = sourceSets.testeJogo
             gameDirectory = layout.projectDirectory.dir('run/test-space').asFile
             systemProperty 'calamidade.teste', 'space'
+            systemProperty 'calamidade.spaceReplays', providers.gradleProperty('spaceReplays').getOrElse('1')
             programArgument '--quickPlaySingleplayer'; programArgument 'teste'
             programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]

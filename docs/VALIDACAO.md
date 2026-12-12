@@ -17,7 +17,25 @@ No timing threshold changed. See [TESTE-REAL](TESTE-REAL.md) for hardware gates.
 | Oculus for Forge 1.20.1 | NOT APPLICABLE | Different loader and Minecraft target. |
 | C2ME, ScalableLux, Distant Horizons, Moonrise | NOT TESTED | Retest individually, particularly the historical mixin conflict. |
 | Fabulous, physical GPU, art direction | NOT TESTED | Approval required. |
+
 ### Regression record
+
+The corrected candidate at a837414 passed **98/98** in testGame (90 scenarios + 8 restart checks)
+with no parallel graphics or build load. Large crater 31.6 ms, undo 31.7 ms, progressive 8.4 ms,
+classic 9.2 ms worst tick. Single two-CPU cloud run. It passed **67/67** in the space lab on
+llvmpipe (Mesa 25.0.7, LLVM 19.1.7). In particular, all film cases played, the cube had no
+unrequested shake in ten live samples, and the camera returned on natural end, stop and dimension
+change. The art, physical GPU, multiplayer and external mod gates for this exact release remain open.
+The published baselines remain 0.12.0, 0.13.0 and 0.14.0. Candidate JARs are local build artifacts.
+Engine SHA-256 `88cd6b0e3e48096f8978b2ef80bdc732e5d801767b90db3472838ebb4a242db5`,
+sample SHA-256 `65783ba01fd0802f1f83f7dd481fbec0ccf644c29f28749493e906c11e39171f`.
+
+For the repeated lab, use `./gradlew testSpaceGame -PspaceReplays=3` after the sample build and testGame.
+It checks the same caps per round with idle checks in between and reports the number of rendered frames.
+Use `python3 scripts/worldforge_fixture.py ../WORLDFORGE-STUDIO --retarget` to package the original
+runtime in a local synthetic probe with this exact version pin. Without the flag it retains [0.17.1].
+Existing exports must be rebuilt with new metadata. Use a disposable world and no other Overworld sky profile.
+
 
 - c6f1fbe compiled and passed the build, shader, sample and consumer checks. WebGL matched 47/47 references
   plus 9/9 backdrop and 43/43 object probes. Dedicated server under contention passed 92/98 including 8/8
