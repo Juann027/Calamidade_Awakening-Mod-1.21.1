@@ -487,3 +487,7 @@ dimension travel. Compare it with the later rounds after loading, retain all fai
 size alongside median, p95, p99 and bytes allocated per rendered frame. The client terrain lab explicitly
 checks the effective graphics mode before running the lighting and block-entity scenarios. Its success
 covers this lab only. Use an independent installation for shaderpacks.
+
+For very slow software rendering use `./gradlew testMeasure -PmeasureSeconds=18`. The recording
+window accepts 8–30 seconds per step, default 8. Warm-up is still four seconds. Keep the original
+ten-frame minimum and report the actual sample counts. Compare only like-duration runs.
