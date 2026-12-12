@@ -491,3 +491,9 @@ covers this lab only. Use an independent installation for shaderpacks.
 For very slow software rendering use `./gradlew testMeasure -PmeasureSeconds=18`. The recording
 window accepts 8–45 seconds per step, default 8. Warm-up is still four seconds. Keep the original
 ten-frame minimum and report the actual sample counts. Compare only like-duration runs.
+
+For an additional software-rendering control, run `./gradlew testTrailsGame` first and save
+`run/test-trails` reports and screenshots. Repeat with
+`./gradlew testTrailsGame -PtrailsHalfResolution=true` (640×360). Both runs use the same assertions.
+Do not replace the default 1280×720 result. Check short-lived geometry on a physical GPU and record
+the frame rate, socket sample count and segment counts during each swing.

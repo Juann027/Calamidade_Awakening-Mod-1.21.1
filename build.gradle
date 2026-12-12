@@ -242,7 +242,9 @@ neoForge {
             systemProperty 'calamidade.trails.cases', providers.gradleProperty('trails.cases').getOrElse('')
             systemProperty 'calamidade.trails.debug', providers.gradleProperty('trails.debug').getOrElse('false')
             programArgument '--quickPlaySingleplayer'; programArgument 'teste'
-            programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
+            def half = providers.gradleProperty('trailsHalfResolution').getOrElse('false').toBoolean()
+            programArgument '--width'; programArgument (half ? '640' : '1280')
+            programArgument '--height'; programArgument (half ? '360' : '720')
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
         }
         // 0.15.0: regressão de efeitos órfãos (eclipse do Sentinela, reabrir o mundo, kill, respawn), com o vfx-sample.
