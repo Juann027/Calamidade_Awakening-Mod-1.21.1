@@ -78,6 +78,39 @@ samples. The first native ULTRA median (112.94 ms vs 42.55 ms RC) came just afte
 with a 9.94 s server stall, while HIGH measured 36.87 ms vs 36.10 ms. The scene held the same 64 objects,
 11 reduced models and 882 quads in ULTRA. Compare later rounds before attributing cost to a backend.
 
+### Regression evidence and changed test preconditions
+
+The initial native terrain run under Fabulous passed 7/11. Server overlap and protection tests had
+already excavated x=5000 and 5200 at z=0. At z=512 the native result was 13/13. The first candidate
+replay was 10/13 there. The reference crater made with setBlock was visibly dark, with 2,234 light
+differences. The engine crater matched the server. Wait for flat ground and skylight in both client
+regions before modifying either site and check each crater against the server separately. Both lines
+then passed **15/15** including the actual graphics mode. This does not prove a general lighting fix.
+
+GlDebug reported two invalid subimage uploads during the initial image suite. Rectangular single-image
+mip chains can outlive their shorter dimension. Allocate those levels at the decoded dimensions (at
+least one pixel each way) before uploading. Preserve the full chain and grid constraints. Release the
+model bone and sprite data textures on clear. Earlier space, multiplayer and server numbers predate
+this cleanup. Repeat hardware checks with the final binaries.
+
+The candidate passed **63/63** in Cosmos, the same as native. An independent candidate loopback
+pair passed all six server checks, with a 45 s late join, two logins for the second client and the
+retargeted WorldForge event. The first Nether traversal stalled for 10.78 s. This branch has no
+native packet traces. Both runs used isolated development profiles. They do not establish real WAN
+latency or identical terrain seeds.
+
+Compared 13 Cosmos and 13 space screenshots per line using ImageMagick compare -metric MAE.
+Largest normalized mean error 0.01571 for space-hero, then 0.00361 for the station. The moving
+ring and particles differ in the HERO frames. Manual inspection of the pair, analytic rings, station
+approach and battle showed visible scene geometry and lighting. Frame timing differs. This is
+descriptive evidence, not a pixel-perfect acceptance threshold or artistic approval.
+
+Native testSurfaceGame passed **65/65** after holding transient frames with the server freeze control
+and checking the visible control disk. Initially 55/59, with an empty sky control image, and slash
+sampled after expiry. The final magenta shares on the crossing entity were 0.0012 locked and 1.0000
+projected. Slash mean difference was 0.0034 and shockwave 0.3428 against the original 0.002 minimum.
+The native Fancy terrain test passed **14/14**. Earlier Fancy 12/12 omitted two light preconditions.
+
 ### Three controlled space replays
 
 Debian 13, Java 21.0.13, Mesa 25.0.7 llvmpipe LLVM 19.1.7, OpenGL 4.5, Xvfb 1280×800, 2 CPUs,
@@ -117,7 +150,8 @@ No timing threshold changed. See [TESTE-REAL](TESTE-REAL.md) for hardware gates.
 | Sodium, Embeddium, Iris, shaderpacks | NOT TESTED | Previous builds below do not certify this one. Test each renderer separately. |
 | Oculus for Forge 1.20.1 | NOT APPLICABLE | Different loader and Minecraft target. |
 | C2ME, ScalableLux, Distant Horizons, Moonrise | NOT TESTED | Retest individually, particularly the historical mixin conflict. |
-| Fabulous, physical GPU, art direction | NOT TESTED | Approval required. |
+| Fabulous | PARTIAL | 15/15 terrain checks per branch on llvmpipe. Other graphics paths still need coverage. |
+| Physical GPU and art direction | NOT TESTED | Approval required. |
 
 ## 0.17.3 cloud execution
 
