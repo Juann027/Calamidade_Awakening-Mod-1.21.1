@@ -1,4 +1,11 @@
-# Remote branch inventory (0.17.2)
+# Development branches and remote inventory
+
+Keep both development branches. They share the 0.18.0 preparation commit c6f1fbe. The independent
+candidate `dev/rc-0.18.0` received the queued camera correction and test fixes without the native migration.
+The experimental `dev/native-0.19.x` contains the network migration and adapters. Use version-matched
+engine and sample artifacts from the same branch. See [validation](VALIDACAO.md) for their test records.
+
+## Historical inventory at 0.17.2
 
 Recorded on 2026-12-04 against `origin` after `git fetch`. **Nothing was deleted**: this page only says which branches a
 maintainer could delete safely and which need a decision first. Deleting a remote branch, merging into `main` or

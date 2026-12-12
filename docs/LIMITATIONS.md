@@ -1,6 +1,6 @@
 # Limitations and known problems
 
-Current technical limits, known problems and validation gaps of the engine, in one place (0.17.2). Each system chapter
+Current technical limits, known problems and validation gaps of the engine, in one place (0.19.3). Each system chapter
 keeps its own detailed limitations section (links at the end). Deferred features and planned fixes are in
 [ROADMAP.md](ROADMAP.md); measured results in [VALIDACAO.md](VALIDACAO.md).
 
@@ -18,14 +18,18 @@ keeps its own detailed limitations section (links at the end). Deferred features
 
 ## Validation gaps
 
-Everything from 0.15.0 to 0.17.1 was validated with software rendering (Mesa llvmpipe) and automated in-game tests in a
-container. Still missing (see [TESTE-REAL.md](TESTE-REAL.md) for the procedures):
+For the current measurements and failures see [VALIDACAO](VALIDACAO.md). Follow [TESTE-REAL](TESTE-REAL.md)
+to close these gaps before publication.
 
-- **Physical GPU benchmarks** for 0.15.0–0.17.1 (only 0.16.3 and 0.17.0 were manually approved by the maintainer on an
-  RTX 4060; formal frame-time measurements remain pending).
-- **Rendering mods:** Iris/Oculus shaderpacks, Sodium/Embeddium, Fabulous graphics with the 0.15+ systems.
-- **Multiplayer:** two real players on a dedicated server (late join, range, global events, bosses), pending since 0.12.
-- **Long sessions** and artistic approval of 0.16.4–0.16.9 and 0.17.1 (pending manual approval, see the roadmap).
+- Retest on physical hardware, including integrated graphics. Historical approvals for 0.16.3 and 0.17.0
+  do not certify this line. Visual review and a 30-minute soak are still required.
+- The Fabulous terrain test covers the effective graphics mode and one lab. Check post processing, depth
+  and translucent objects on physical hardware and run third-party rendering mods separately.
+- Two real loopback clients exercised late join, bosses, terrain, dimension changes and reconnect.
+  Repeat with remote players, including visual agreement on a paused progressive front, range exit and
+  return, resource reload and interactions with protection mods. The cloud server stalled on Nether travel.
+- Studio 1.2.0 exports require 0.17.1 exactly. The retargeted probe is synthetic. Re-export a full project
+  with updated metadata and check textures, animation and attached boss behavior before distribution.
 
 ## Structural limitations (by design)
 
