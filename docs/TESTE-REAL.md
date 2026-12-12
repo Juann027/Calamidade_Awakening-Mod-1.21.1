@@ -470,3 +470,20 @@ profiles use separate channels. Confirm the boss update, terrain commit or refus
 and final bench stop. A successful connection alone cannot validate visual isolation or art direction.
 The space lab separately exercises upstream spectator rejection, duplicate cast cooldown and stop.
 Do not use the paired launcher for performance measurements.
+
+### Measurement controls
+
+After testGame and the matching sample build, run the following **one at a time** on the same display.
+Do not compile another checkout or run WebGL probes concurrently with timing checks.
+
+```bash
+./gradlew testSpaceGame -PspaceReplays=3
+./gradlew testClient -PtestFabulous=true
+```
+
+Space repeats the full 64-object mixed stress across ULTRA, HIGH, BALANCED and LOW, with a five-second
+cooldown and inactive checks between rounds (default one round, maximum five). The first round follows
+dimension travel. Compare it with the later rounds after loading, retain all failures and record sample
+size alongside median, p95, p99 and bytes allocated per rendered frame. The client terrain lab explicitly
+checks the effective graphics mode before running the lighting and block-entity scenarios. Its success
+covers this lab only. Use an independent installation for shaderpacks.

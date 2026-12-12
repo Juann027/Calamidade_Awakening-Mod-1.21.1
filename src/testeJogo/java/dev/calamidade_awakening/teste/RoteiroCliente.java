@@ -67,6 +67,10 @@ final class RoteiroCliente implements Runnable {
             escrever("# Calamidade_Awakening: teste em jogo no cliente, " + java.time.LocalDateTime.now(), false);
             escrever("# " + noCliente(() -> com.mojang.blaze3d.systems.RenderSystem.getBackendDescription() + " · "
                 + org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_RENDERER)), true);
+            var graphics = noCliente(() -> mc.options.graphicsMode().get());
+            escrever("# Graphics " + graphics, true);
+            if (Boolean.getBoolean("calamidade.testFabulous"))
+                check("Fabulous actually enabled", graphics == net.minecraft.client.GraphicsStatus.FABULOUS, graphics.toString());
             cenarios();
             escrever("FIM cliente", true);
         } catch (Throwable failure) {

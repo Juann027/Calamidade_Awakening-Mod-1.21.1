@@ -25,6 +25,7 @@ sourceSets {
 def labSampleVersion = (file('examples/vfx-sample/build.gradle').getText('UTF-8') =~ /(?m)^version = '([^']+)'/)[0][1]
 def labSample = fileTree('examples/vfx-sample/build/libs') { include "vfx-sample-${labSampleVersion}.jar" }
 def testeJogoDir = layout.projectDirectory.dir('run/teste-jogo').asFile
+def testFabulous = providers.gradleProperty('testFabulous').map { it.toBoolean() }.getOrElse(false)
 def testeClienteDir = layout.projectDirectory.dir('run/teste-cliente').asFile
 def testeMedicaoDir = layout.projectDirectory.dir('run/teste-medicao').asFile
 neoForge {
@@ -57,6 +58,7 @@ neoForge {
             sourceSet = sourceSets.testeJogo
             gameDirectory = testeClienteDir
             systemProperty 'calamidade.teste', 'cliente'
+            systemProperty 'calamidade.testFabulous', testFabulous.toString()
             programArgument '--quickPlaySingleplayer'; programArgument 'teste'
             programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
@@ -158,6 +160,7 @@ neoForge {
             sourceSet = sourceSets.testeJogo
             gameDirectory = layout.projectDirectory.dir('run/test-space').asFile
             systemProperty 'calamidade.teste', 'space'
+            systemProperty 'calamidade.spaceReplays', providers.gradleProperty('spaceReplays').getOrElse('1')
             programArgument '--quickPlaySingleplayer'; programArgument 'teste'
             programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
@@ -883,6 +886,7 @@ def prepararTesteCliente = tasks.register('prepararTesteCliente') {
         new File(testeClienteDir, 'options.txt').text = ['onboardAccessibility:false', 'pauseOnLostFocus:false',
             'renderDistance:8', 'simulationDistance:8', 'guiScale:2', 'tutorialStep:none', 'skipMultiplayerWarning:true',
             'narrator:0', 'soundCategory_master:0.0', 'renderClouds:"false"', 'joinedFirstServer:true'].join('\n') + '\n'
+        if (testFabulous) new File(testeClienteDir, 'options.txt') << 'graphicsMode:2\n'
         if (testeMods.isPresent()) {
             def mods = new File(testeClienteDir, 'mods'); mods.mkdirs()
             project.copy { from(testeMods.get()) { include '*.jar' }; into mods }

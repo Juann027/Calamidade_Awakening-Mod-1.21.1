@@ -89,7 +89,7 @@ final class SpaceScript implements Runnable {
     @Override
     public void run() {
         try {
-            write("# Calamidade_Awakening 0.17.1: Synthetic Space & Cinematics in game, " + java.time.LocalDateTime.now(), false);
+            write("# Calamidade_Awakening Synthetic Space & Cinematics in game, " + java.time.LocalDateTime.now(), false);
             prepare();
             Window base = idle("before the lab");
             commands();
@@ -105,7 +105,15 @@ final class SpaceScript implements Runnable {
             demo("battle", 3, 0, false, true, 140);
             demo("hero", 2, 0, true, true, 120);
             dimension();
-            stress(base);
+            int repeats = Math.clamp(Integer.getInteger("calamidade.spaceReplays", 1), 1, 5);
+            for (int run = 1; run <= repeats; run++) {
+                write("STRESS round " + run + "/" + repeats, true);
+                stress(base);
+                if (run < repeats) {
+                    ticks(100);
+                    idle("between rounds " + run);
+                }
+            }
             idle("after the lab");
             upstream();
             write("END space", true);
@@ -167,7 +175,7 @@ final class SpaceScript implements Runnable {
         check("inactive " + label + ": no scene camera", !onClient(ClientHooks::cinematicCamera), "");
         Window w = window(60);
         write("MEASURE inactive " + label + ": frame median " + fmt(w.median) + " ms p95 " + fmt(w.p95) + " ms p99 " + fmt(w.p99) + " ms, alloc/frame "
-            + w.allocPerFrame + " B", true);
+            + w.allocPerFrame + " B, frames " + w.frames, true);
         return w;
     }
 
@@ -203,7 +211,7 @@ final class SpaceScript implements Runnable {
         Window w = window(40);
         write("MEASURE " + demo + ": " + counters(c) + ", models full " + m[0] + " reduced " + m[1] + " fallback " + m[2] + " quads " + m[7]
             + " draws " + m[9] + ", camera moved " + fmt(eye.distanceTo(moved)) + " blocks, frame median " + fmt(w.median) + " ms p95 "
-            + fmt(w.p95) + " ms p99 " + fmt(w.p99) + " ms, alloc/frame " + w.allocPerFrame + " B", true);
+            + fmt(w.p95) + " ms p99 " + fmt(w.p99) + " ms, alloc/frame " + w.allocPerFrame + " B, frames " + w.frames, true);
         command("vfxsample space stop");
         boolean gone = await(() -> onClientQuiet(() -> ClientHooks.cinematicCounters()[0] == 0), 300);
         check(demo + ": the released scene is gone after its exit", gone, counters(onClient(ClientHooks::cinematicCounters)));
@@ -318,7 +326,7 @@ final class SpaceScript implements Runnable {
             Window w = window(60);
             write("MEASURE stress 64 mixed at " + mode + ": " + counters(c) + ", models full " + m[0] + " reduced " + m[1] + " fallback " + m[2]
                 + " quads " + m[7] + " draws " + m[9] + ", frame median " + fmt(w.median) + " ms p95 " + fmt(w.p95) + " ms p99 " + fmt(w.p99) + " ms (idle "
-                + fmt(base.median) + "), alloc/frame " + w.allocPerFrame + " B", true);
+                + fmt(base.median) + "), alloc/frame " + w.allocPerFrame + " B, frames " + w.frames, true);
             capture("space-stress-" + mode.name().toLowerCase(Locale.ROOT));
         }
         command("vfxsample space stop");
