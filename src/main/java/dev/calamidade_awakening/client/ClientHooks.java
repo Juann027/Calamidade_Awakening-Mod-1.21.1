@@ -138,6 +138,10 @@ public final class ClientHooks {
         });
     }
 
+    /** Last post-stage displacement strength and active scene size for the in-game test mod. */
+    public static float shake() { return BACKEND.shake(); }
+    public static int activeInstances() { return SCENE.size(); }
+
     static String diagnostics() {
         return "film " + FILMS.owner() + " | shake " + BACKEND.shakeSource()
             + " | ends " + ended + " " + (lastEnd == null ? "-" : lastEnd + "#" + lastOrder);

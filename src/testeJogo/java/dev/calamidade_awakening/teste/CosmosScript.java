@@ -162,7 +162,7 @@ final class CosmosScript implements Runnable {
         }
         check("inactive " + label + ": no analytic body is shaded", c[0] == 0 && c[7] == 0, Arrays.toString(c));
         Window w = window(60);
-        write("MEASURE inactive " + label + ": frame median " + fmt(w.median) + " ms p95 " + fmt(w.p95) + " ms, alloc/frame "
+        write("MEASURE inactive " + label + ": frame median " + fmt(w.median) + " ms p95 " + fmt(w.p95) + " ms p99 " + fmt(w.p99) + " ms, alloc/frame "
             + w.allocPerFrame + " B", true);
         return w;
     }
@@ -196,7 +196,7 @@ final class CosmosScript implements Runnable {
         double d = diff(before, after);
         check(demo + ": the bodies change the image", d > .002, "mean diff " + String.format(Locale.ROOT, "%.5f", d));
         Window w = window(40);
-        write("MEASURE " + demo + ": " + counters(c) + ", frame median " + fmt(w.median) + " ms p95 " + fmt(w.p95)
+        write("MEASURE " + demo + ": " + counters(c) + ", frame median " + fmt(w.median) + " ms p95 " + fmt(w.p95) + " ms p99 " + fmt(w.p99)
             + " ms, alloc/frame " + w.allocPerFrame + " B", true);
         command("vfxsample celestial stop");
         boolean gone = await(() -> onClientQuiet(() -> ClientHooks.solidBodies()[0] == 0 && ClientHooks.solidBodies()[7] == 0), 200);
@@ -281,7 +281,7 @@ final class CosmosScript implements Runnable {
                 check("stress 96 at " + mode + ": bodies past the cap are demoted, not dropped", c[5] > 0 && c[1] >= c[0] - detailed, counters(c));
             Window w = window(60);
             write("MEASURE stress 96 at " + mode + ": " + counters(c) + ", frame median " + fmt(w.median) + " ms p95 "
-                + fmt(w.p95) + " ms (idle " + fmt(base.median) + "), alloc/frame " + w.allocPerFrame + " B", true);
+                + fmt(w.p95) + " ms p99 " + fmt(w.p99) + " ms (idle " + fmt(base.median) + "), alloc/frame " + w.allocPerFrame + " B", true);
             capture("celestial-stress-" + mode.name().toLowerCase(Locale.ROOT));
         }
         command("vfxsample celestial stop");
@@ -296,7 +296,7 @@ final class CosmosScript implements Runnable {
 
     // -------------------------------------------------------------------------------------------- measurement
 
-    private record Window(double median, double p95, long allocPerFrame, int frames) {}
+    private record Window(double median, double p95, double p99, long allocPerFrame, int frames) {}
 
     private Window window(int ticks) throws Exception {
         frames = 0;
@@ -304,12 +304,13 @@ final class CosmosScript implements Runnable {
         ticks(ticks);
         recording = false;
         int n = frames;
-        if (n == 0) return new Window(0, 0, 0, 0);
+        if (n == 0) return new Window(0, 0, 0, 0, 0);
         double[] t = Arrays.copyOf(FRAMES, n);
         Arrays.sort(t);
         long alloc = 0;
         for (int i = 0; i < n; i++) alloc += ALLOC[i];
-        return new Window(t[n / 2], t[Math.min(n - 1, (int) Math.ceil(n * .95) - 1)], alloc / n, n);
+        return new Window(t[n / 2], t[Math.min(n - 1, (int) Math.ceil(n * .95) - 1)],
+            dev.calamidade_awakening.api.FrameStats.percentile(t, .99), alloc / n, n);
     }
 
     private int[] bodies() throws Exception { return onClient(ClientHooks::solidBodies); }

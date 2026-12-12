@@ -7,6 +7,12 @@ now a short redirect). Engine releases are published only from explicitly author
 
 Older entries are in Portuguese and are kept as written (language policy).
 
+# 0.18.0 — Unified release candidate (unpublished)
+
+Includes the experimental 0.15–0.17.3 line. Use **server and clients on the same version**.
+Upgrade engine and sample together (1.18.0). Keep RimuLib installed. Rebuild exact-version addon manifests.
+The cost report adds nearest-rank p99. Release gates and compatibility are tracked in [validation](VALIDACAO.md).
+
 # 0.17.3 — Stability (experimental)
 
 Use **server and clients on the same version**. `end_effect_v2` adds an explicit cause. Upgrade all peers

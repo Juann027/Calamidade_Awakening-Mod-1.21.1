@@ -29,9 +29,11 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
       - name: Install glslangValidator (checkShaders requires it on CI)
-        run: sudo apt-get update -q && sudo apt-get install -y -q glslang-tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q glslang-tools xvfb xauth libgl1-mesa-dri
       - name: Build the engine (checks included) and copy it to dist/
         run: ./gradlew build dist --console=plain
+      - name: Exercise the impact shader on Mesa
+        run: LIBGL_ALWAYS_SOFTWARE=true xvfb-run -a ./gradlew testImpactShaders --console=plain
       - name: Build the VFX Sample against dist/
         run: ./gradlew -p examples/vfx-sample build --console=plain
       - name: Collect JARs and checksums
@@ -41,7 +43,7 @@ jobs:
           mkdir -p out
           cp "dist/calamidade_awakening-${version}.jar" out/
           cp "examples/vfx-sample/build/libs/vfx-sample-${sample}.jar" out/
-          (cd out && sha256sum *.jar | tee SHA256SUMS.txt)
+          (cd out && sha256sum *.jar | tee SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
           echo "ENGINE_VERSION=${version}" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:

@@ -90,6 +90,7 @@ final class SpaceScript implements Runnable {
             prepare();
             Window base = idle("before the lab");
             commands();
+            noImplicitMotion();
             // {scenes, objects, sky stage, near-world, window, culled, capped, open windows, fallbacks}
             demo("orbit", 2, 0, false, false, 100);
             continuity();
@@ -161,7 +162,7 @@ final class SpaceScript implements Runnable {
         check("inactive " + label + ": no scene, no cinematic object", c[0] + c[1] + c[2] + c[3] + c[4] == 0, counters(c));
         check("inactive " + label + ": no scene camera", !onClient(ClientHooks::cinematicCamera), "");
         Window w = window(60);
-        write("MEASURE inactive " + label + ": frame median " + fmt(w.median) + " ms p95 " + fmt(w.p95) + " ms, alloc/frame "
+        write("MEASURE inactive " + label + ": frame median " + fmt(w.median) + " ms p95 " + fmt(w.p95) + " ms p99 " + fmt(w.p99) + " ms, alloc/frame "
             + w.allocPerFrame + " B", true);
         return w;
     }
@@ -198,7 +199,7 @@ final class SpaceScript implements Runnable {
         Window w = window(40);
         write("MEASURE " + demo + ": " + counters(c) + ", models full " + m[0] + " reduced " + m[1] + " fallback " + m[2] + " quads " + m[7]
             + " draws " + m[9] + ", camera moved " + fmt(eye.distanceTo(moved)) + " blocks, frame median " + fmt(w.median) + " ms p95 "
-            + fmt(w.p95) + " ms, alloc/frame " + w.allocPerFrame + " B", true);
+            + fmt(w.p95) + " ms p99 " + fmt(w.p99) + " ms, alloc/frame " + w.allocPerFrame + " B", true);
         command("vfxsample space stop");
         boolean gone = await(() -> onClientQuiet(() -> ClientHooks.cinematicCounters()[0] == 0), 300);
         check(demo + ": the released scene is gone after its exit", gone, counters(onClient(ClientHooks::cinematicCounters)));
@@ -312,7 +313,7 @@ final class SpaceScript implements Runnable {
                 m[0] + m[1] <= modelCaps.instances(), "full " + m[0] + " reduced " + m[1]);
             Window w = window(60);
             write("MEASURE stress 64 mixed at " + mode + ": " + counters(c) + ", models full " + m[0] + " reduced " + m[1] + " fallback " + m[2]
-                + " quads " + m[7] + " draws " + m[9] + ", frame median " + fmt(w.median) + " ms p95 " + fmt(w.p95) + " ms (idle "
+                + " quads " + m[7] + " draws " + m[9] + ", frame median " + fmt(w.median) + " ms p95 " + fmt(w.p95) + " ms p99 " + fmt(w.p99) + " ms (idle "
                 + fmt(base.median) + "), alloc/frame " + w.allocPerFrame + " B", true);
             capture("space-stress-" + mode.name().toLowerCase(Locale.ROOT));
         }
@@ -321,7 +322,24 @@ final class SpaceScript implements Runnable {
         await(() -> onClientQuiet(() -> ClientHooks.cinematicCounters()[0] == 0), 300);
     }
 
-    /** Every Space Laboratory path parses completely. */
+    private void noImplicitMotion() throws Exception {
+        command("vfxsample recipe cube");
+        check("cube is resident", await(() -> onClientQuiet(() -> ClientHooks.activeInstances() > 0), 60), "");
+        // Sample across the old automatic release window (ticks 116..150).
+        ticks(105);
+        float peak = 0;
+        int samples = 0;
+        for (int n = 0; n < 24; n++) {
+            if (onClient(ClientHooks::activeInstances) > 0) samples++;
+            peak = Math.max(peak, onClient(ClientHooks::shake));
+            ticks(1);
+        }
+        check("cube has no implicit motion", samples > 0 && peak == 0 && !onClient(ClientHooks::cinematicCamera),
+            "samples " + samples + " peak " + peak);
+        command("vfxsample recipe stop");
+        check("cube stopped", await(() -> onClientQuiet(() -> ClientHooks.activeInstances() == 0), 120), "");
+    }
+
     private void commands() throws Exception {
         String[] paths = {"space orbit", "space approach", "space station", "space creature", "space portal", "space battle", "space hero",
             "space stress 16", "space stress 64 models", "space stress 32 bodies", "space stress 48 mixed", "space list", "space stop",
@@ -355,7 +373,7 @@ final class SpaceScript implements Runnable {
 
     // -------------------------------------------------------------------------------------------- measurement
 
-    private record Window(double median, double p95, long allocPerFrame, int frames) {}
+    private record Window(double median, double p95, double p99, long allocPerFrame, int frames) {}
 
     private Window window(int ticks) throws Exception {
         frames = 0;
@@ -363,12 +381,13 @@ final class SpaceScript implements Runnable {
         ticks(ticks);
         recording = false;
         int n = frames;
-        if (n == 0) return new Window(0, 0, 0, 0);
+        if (n == 0) return new Window(0, 0, 0, 0, 0);
         double[] t = Arrays.copyOf(FRAMES, n);
         Arrays.sort(t);
         long alloc = 0;
         for (int i = 0; i < n; i++) alloc += ALLOC[i];
-        return new Window(t[n / 2], t[Math.min(n - 1, (int) Math.ceil(n * .95) - 1)], alloc / n, n);
+        return new Window(t[n / 2], t[Math.min(n - 1, (int) Math.ceil(n * .95) - 1)],
+            dev.calamidade_awakening.api.FrameStats.percentile(t, .99), alloc / n, n);
     }
 
     // -------------------------------------------------------------------------------------------- helpers

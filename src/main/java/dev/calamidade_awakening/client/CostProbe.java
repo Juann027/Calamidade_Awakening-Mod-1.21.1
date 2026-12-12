@@ -16,7 +16,7 @@ import java.util.Locale;
 
 /**
  * Cost probe (0.11.2): {@code /calamidade_client debug measure effects|passes|all}. Runs a fixed sweep under the
- * internal test profile UNLIMITED and records median and p95 of the frame time of each step, so the same code gives the
+ * internal test profile UNLIMITED and records median, p95 and p99 of the frame time of each step, so the same code gives the
  * numbers on any machine (the automated in-game test and the owner's GPU). Each step asks the server for its load with
  * {@code /calamidade bench} (permission level 2; bench instances restart when they end, so the load stays), waits
  * {@link #WARMUP_MS} and records {@link #RECORD_MS}.
@@ -41,7 +41,7 @@ public final class CostProbe {
 
     /** Result of a step: frames recorded, averages of the scene counters and the frame times in ms. */
     public record Result(String group, String label, String profile, int frames, double resident, double drawn,
-                         double passes, double beams, double median, double p95, double mean) {}
+                         double passes, double beams, double median, double p95, double mean, double p99) {}
 
     private static FrameCoordinator coordinator;
     private static List<Step> steps = List.of();
@@ -160,7 +160,7 @@ public final class CostProbe {
         int n = Math.max(1, ms.length);
         double[] s = FrameStats.summary(ms);
         results.add(new Result(step.group(), step.label(), step.limits().label(), ms.length, resident / n, drawn / n,
-            passes / n, beams / n, s[0], s[1], s[2]));
+            passes / n, beams / n, s[0], s[1], s[2], s[3]));
     }
 
     private static void abort() {
@@ -200,12 +200,12 @@ public final class CostProbe {
             + mc.options.enableVsync().get() + "; renderDistance=" + mc.options.renderDistance().get() + "; graphics="
             + mc.options.graphicsMode().get().name());
         lines.add("# warm-up " + WARMUP_MS / 1000 + " s, recording " + RECORD_MS / 1000 + " s per step");
-        lines.add(String.format(Locale.ROOT, "%-8s %-15s %-18s %7s %9s %10s %7s %7s %10s %8s %8s", "group", "step",
-            "profile", "frames", "resident", "drawn", "passes", "beams", "median_ms", "p95_ms", "mean_ms"));
+        lines.add(String.format(Locale.ROOT, "%-8s %-15s %-18s %7s %9s %10s %7s %7s %10s %8s %8s %8s", "group", "step",
+            "profile", "frames", "resident", "drawn", "passes", "beams", "median_ms", "p95_ms", "mean_ms", "p99_ms"));
         for (Result r : results)
-            lines.add(String.format(Locale.ROOT, "%-8s %-15s %-18s %7d %9.1f %10.1f %7.1f %7.1f %10.2f %8.2f %8.2f",
+            lines.add(String.format(Locale.ROOT, "%-8s %-15s %-18s %7d %9.1f %10.1f %7.1f %7.1f %10.2f %8.2f %8.2f %8.2f",
                 r.group(), r.label(), r.profile(), r.frames(), r.resident(), r.drawn(), r.passes(), r.beams(),
-                r.median(), r.p95(), r.mean()));
+                r.median(), r.p95(), r.mean(), r.p99()));
         return lines;
     }
 }

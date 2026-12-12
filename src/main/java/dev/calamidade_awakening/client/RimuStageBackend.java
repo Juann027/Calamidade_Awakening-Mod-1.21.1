@@ -28,6 +28,7 @@ public final class RimuStageBackend {
     /** 0.16.7: surface decals, drawn in the terrain surface pass. */
     private final DecalFrame decals;
     private final CameraMotion motion = new CameraMotion();
+    float shake() { return motion.amount(); }
     String shakeSource() { return motion.summary(); }
 
     private boolean historyActive;

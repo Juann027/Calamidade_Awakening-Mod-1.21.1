@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.calamidade_awakening'
-version = '0.17.3'
+version = '0.18.0'
 base { archivesName = 'calamidade_awakening' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -21,6 +21,9 @@ sourceSets {
     }
 }
 
+// Never load multiple sample versions when testing consecutive builds in one checkout.
+def labSampleVersion = (file('examples/vfx-sample/build.gradle').getText('UTF-8') =~ /(?m)^version = '([^']+)'/)[0][1]
+def labSample = fileTree('examples/vfx-sample/build/libs') { include "vfx-sample-${labSampleVersion}.jar" }
 def testeJogoDir = layout.projectDirectory.dir('run/teste-jogo').asFile
 def testeClienteDir = layout.projectDirectory.dir('run/teste-cliente').asFile
 def testeMedicaoDir = layout.projectDirectory.dir('run/teste-medicao').asFile
@@ -912,7 +915,7 @@ def prepararTesteMedicao = tasks.register('prepararTesteMedicao') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepararTesteMedicao: rode ./gradlew testeJogo antes (falta run/teste-jogo/world)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepararTesteMedicao: rode ./gradlew -p examples/vfx-sample build antes')
         ['saves', 'mods', 'screenshots', 'logs', 'calamidade_bench'].each { project.delete(new File(testeMedicaoDir, it)) }
         project.delete(new File(testeMedicaoDir, 'calamidade-medicao.txt'))
@@ -953,7 +956,7 @@ def prepararTesteAtlas = tasks.register('prepararTesteAtlas') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepararTesteAtlas: rode ./gradlew testeJogo antes (falta run/teste-jogo/world)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testeAtlasDir, it)) }
         project.delete(new File(testeAtlasDir, 'calamidade-atlas.txt'))
         project.copy { from world; into new File(testeAtlasDir, 'saves/teste'); exclude 'session.lock' }
@@ -991,7 +994,7 @@ def prepararTesteCeu = tasks.register('prepararTesteCeu') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepararTesteCeu: rode ./gradlew testeJogo antes (falta run/teste-jogo/world)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepararTesteCeu: rode ./gradlew -p examples/vfx-sample build antes')
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testeCeuDir, it)) }
         project.delete(new File(testeCeuDir, 'calamidade-ceu.txt'))
@@ -1034,7 +1037,7 @@ def prepararTesteBackdrop = tasks.register('prepararTesteBackdrop') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepararTesteBackdrop: rode ./gradlew testeJogo antes (falta run/teste-jogo/world)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepararTesteBackdrop: rode ./gradlew -p examples/vfx-sample build antes')
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testeBackdropDir, it)) }
         project.delete(new File(testeBackdropDir, 'calamidade-backdrop.txt'))
@@ -1076,7 +1079,7 @@ def prepararTesteEstrelas = tasks.register('prepararTesteEstrelas') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepararTesteEstrelas: rode ./gradlew testeJogo antes (falta run/teste-jogo/world)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepararTesteEstrelas: rode ./gradlew -p examples/vfx-sample build antes')
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testeEstrelasDir, it)) }
         project.delete(new File(testeEstrelasDir, 'calamidade-estrelas.txt'))
@@ -1155,7 +1158,7 @@ def prepararTesteChefe = tasks.register('prepararTesteChefe') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepararTesteChefe: rode ./gradlew testeJogo antes (falta run/teste-jogo/world)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepararTesteChefe: rode ./gradlew -p examples/vfx-sample build antes')
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testeChefeDir, it)) }
         project.delete(new File(testeChefeDir, 'calamidade-chefe.txt'))
@@ -1195,7 +1198,7 @@ def prepararTesteOrfaos = tasks.register('prepararTesteOrfaos') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepararTesteOrfaos: rode ./gradlew testeJogo antes (falta run/teste-jogo/world)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepararTesteOrfaos: rode ./gradlew -p examples/vfx-sample build antes')
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testeOrfaosDir, it)) }
         project.delete(new File(testeOrfaosDir, 'calamidade-orfaos.txt'))
@@ -1235,7 +1238,7 @@ def prepararTesteLuz = tasks.register('prepararTesteLuz') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepararTesteLuz: rode ./gradlew testeJogo antes (falta run/teste-jogo/world)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepararTesteLuz: rode ./gradlew -p examples/vfx-sample build antes')
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testeLuzDir, it)) }
         project.delete(new File(testeLuzDir, 'calamidade-luz.txt'))
@@ -1275,7 +1278,7 @@ def prepareTrailsGame = tasks.register('prepareTrailsGame') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepareTrailsGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepareTrailsGame: run ./gradlew -p examples/vfx-sample build first')
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testTrailsDir, it)) }
         project.delete(new File(testTrailsDir, 'calamidade-trails.txt'))
@@ -1315,7 +1318,7 @@ def prepareImpactGame = tasks.register('prepareImpactGame') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepareImpactGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepareImpactGame: run ./gradlew -p examples/vfx-sample build first')
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testImpactDir, it)) }
         project.delete(new File(testImpactDir, 'calamidade-impact.txt'))
@@ -1355,7 +1358,7 @@ def prepareMaterialGame = tasks.register('prepareMaterialGame') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepareMaterialGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepareMaterialGame: run ./gradlew -p examples/vfx-sample build first')
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testMaterialDir, it)) }
         project.delete(new File(testMaterialDir, 'calamidade-material.txt'))
@@ -1395,7 +1398,7 @@ def prepareSurfaceGame = tasks.register('prepareSurfaceGame') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepareSurfaceGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepareSurfaceGame: run ./gradlew -p examples/vfx-sample build first')
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testSurfaceDir, it)) }
         project.delete(new File(testSurfaceDir, 'calamidade-surface.txt'))
@@ -1436,7 +1439,7 @@ def prepareParticlesGame = tasks.register('prepareParticlesGame') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepareParticlesGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepareParticlesGame: run ./gradlew -p examples/vfx-sample build first')
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testParticlesDir, it)) }
         project.delete(new File(testParticlesDir, 'calamidade-particles.txt'))
@@ -1477,7 +1480,7 @@ def prepareBeamGame = tasks.register('prepareBeamGame') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepareBeamGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepareBeamGame: run ./gradlew -p examples/vfx-sample build first')
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testBeamDir, it)) }
         project.delete(new File(testBeamDir, 'calamidade-beams.txt'))
@@ -1518,7 +1521,7 @@ def prepareCelestial = tasks.register('prepareCelestial') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepareCelestial: run ./gradlew testGame first (run/teste-jogo/world is missing)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepareCelestial: run ./gradlew -p examples/vfx-sample build first')
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testCelestialDir, it)) }
         project.delete(new File(testCelestialDir, 'calamidade-celestial.txt'))
@@ -1585,7 +1588,7 @@ def prepareCosmosGame = tasks.register('prepareCosmosGame') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepareCosmosGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepareCosmosGame: run ./gradlew -p examples/vfx-sample build first')
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testCosmosDir, it)) }
         project.delete(new File(testCosmosDir, 'calamidade-cosmos.txt'))
@@ -1626,7 +1629,7 @@ def prepareModelsGame = tasks.register('prepareModelsGame') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepareModelsGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepareModelsGame: run ./gradlew -p examples/vfx-sample build first')
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testModelsDir, it)) }
         project.delete(new File(testModelsDir, 'calamidade-models.txt'))
@@ -1667,7 +1670,7 @@ def prepareSpaceGame = tasks.register('prepareSpaceGame') {
     doLast {
         def world = new File(testeJogoDir, 'world')
         if (!world.isDirectory()) throw new GradleException('prepareSpaceGame: run ./gradlew testGame first (run/teste-jogo/world is missing)')
-        def sample = fileTree('examples/vfx-sample/build/libs') { include 'vfx-sample-*.jar'; exclude '*-sources.jar' }
+        def sample = labSample
         if (sample.isEmpty()) throw new GradleException('prepareSpaceGame: run ./gradlew -p examples/vfx-sample build first')
         ['saves', 'mods', 'screenshots', 'logs', 'config'].each { project.delete(new File(testSpaceDir, it)) }
         project.delete(new File(testSpaceDir, 'calamidade-space.txt'))
@@ -1694,4 +1697,18 @@ tasks.register('testSpaceGame') {
         logger.lifecycle("testSpaceGame: ${lines.count { it.startsWith('PASS') }} checks passed, ${failed.size()} failed (${report})")
         if (!failed.isEmpty()) throw new GradleException('testSpaceGame:\n' + failed.join('\n'))
     }
+}
+
+// Source fixture from a separate, unmodified Studio checkout. Never include its output in either mod.
+def studioDir = providers.gradleProperty('worldforgeDir')
+tasks.register('checkWorldForge', JavaCompile) {
+    group = 'verification'
+    description = 'Compile the external WorldForge Scenes runtime against the built API (-PworldforgeDir=...).'
+    dependsOn 'jar'
+    def runtime = studioDir.map { file(it + '/packages/calamidade/runtime/WorldForgeScenes.java') }
+    source runtime.map { it.parentFile }
+    include 'WorldForgeScenes.java'
+    classpath = files(tasks.named('jar').flatMap { it.archiveFile }) + sourceSets.main.compileClasspath
+    destinationDirectory = layout.buildDirectory.dir('worldforge-consumer')
+    options.compilerArgs.add('-proc:none')
 }

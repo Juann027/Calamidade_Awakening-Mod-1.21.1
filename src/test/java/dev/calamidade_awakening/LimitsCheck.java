@@ -106,6 +106,8 @@ final class LimitsCheck {
         double[] ms = new double[100];
         for (int i = 0; i < 100; i++) ms[99 - i] = i + 1;
         double[] s = FrameStats.summary(ms);
+        require(FrameStats.summary(java.util.stream.IntStream.rangeClosed(1, 100).asDoubleStream().toArray())[3] == 99,
+            "nearest-rank p99");
         require(s[0] == 50 && s[1] == 95 && Math.abs(s[2] - 50.5) < 1e-9, "median, p95 and mean of 1..100");
         require(ms[0] == 100, "summary does not sort the caller's array");
         require(FrameStats.summary(new double[0])[1] == 0, "empty summary");

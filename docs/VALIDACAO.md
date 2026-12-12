@@ -1,5 +1,23 @@
 # Validação, medições e limites
 
+## 0.18.0 candidate gates (unpublished)
+
+Same cloud environment as 0.17.3 below. Rebuild from dev/rc-0.18.0 using [RELEASING](RELEASING.md).
+The 0.17.3 server run under simultaneous software rendering exceeded three terrain time budgets
+(107.3 ms crater, 147.8 ms undo, progressive 168.6 vs classic 52.6 ms). Restart was invalidated by
+concurrent compilation replacing classes. Run subsequent game tests from an isolated checkout.
+No timing threshold changed. See [TESTE-REAL](TESTE-REAL.md) for hardware gates.
+
+| Target | Status | Evidence or outstanding gate |
+|---|---|---|
+| NeoForge 21.1.267 / RimuLib 1.3.0 | PARTIAL | Engine, sample, published ABI checks, shaders and llvmpipe impact test pass. Game runs tracked separately. |
+| WorldForge Studio 1.2.0 (5857cf2) | PASS | Runtime source compiles with checkWorldForge. |
+| Existing WorldForge exports | BLOCKED | Generator pins [0.17.1]. Update exporter metadata, rebuild and load an exported pack before claiming runtime compatibility. |
+| Sodium, Embeddium, Iris, shaderpacks | NOT TESTED | Previous builds below do not certify this one. Test each renderer separately. |
+| Oculus for Forge 1.20.1 | NOT APPLICABLE | Different loader and Minecraft target. |
+| C2ME, ScalableLux, Distant Horizons, Moonrise | NOT TESTED | Retest individually, particularly the historical mixin conflict. |
+| Fabulous, physical GPU, art direction | NOT TESTED | Approval required. |
+
 ## 0.17.3 cloud execution
 
 Base d31513047bf4df96da7a96e2574dbc44a15cbfd0, audit 5f50422, implementation 8cb9398.

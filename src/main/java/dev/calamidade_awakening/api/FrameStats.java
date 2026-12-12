@@ -13,12 +13,13 @@ public final class FrameStats {
         return sorted[Math.clamp(index, 0, sorted.length - 1)];
     }
 
-    /** Median, p95 and mean of frame times in ms (any order; the array is not changed). */
+    /** Median, p95, mean and p99 of frame times in ms (any order; the array is not changed). */
     public static double[] summary(double[] ms) {
         double[] sorted = ms.clone();
         Arrays.sort(sorted);
         double sum = 0;
         for (double v : sorted) sum += v;
-        return new double[] {percentile(sorted, .5), percentile(sorted, .95), sorted.length == 0 ? 0 : sum / sorted.length};
+        return new double[] {percentile(sorted, .5), percentile(sorted, .95), sorted.length == 0 ? 0 : sum / sorted.length,
+            percentile(sorted, .99)};
     }
 }

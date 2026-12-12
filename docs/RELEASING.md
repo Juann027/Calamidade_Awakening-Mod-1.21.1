@@ -52,3 +52,19 @@ Only with the maintainer's authorisation:
 `limpar-release.yml` removes third-party JARs from an already published release (used once for v0.7.0).
 
 Draft notes for the experimental line since v0.14.0: [.github/release-notes/v0.17.2.md](../.github/release-notes/v0.17.2.md).
+
+## Unified candidate
+
+Keep dev/rc-0.18.0 independent of the native infrastructure line. Upgrade both peers and replace
+the sample with 1.18.0. Check exact addon pins and rebuild exports as required. From a clean checkout
+run the local build above, then the following in order with Java 21 and a working display.
+
+```bash
+./gradlew testImpactShaders testGame
+./gradlew testSpaceGame testCosmosGame testOrphans testBoss testSurfaceGame testParticlesGame testModelsGame testSky testClient --continue
+./gradlew checkWorldForge -PworldforgeDir=../WORLDFORGE-STUDIO
+```
+
+Compare hashes on a second clean build. Record server costs, two-client sync, accessibility,
+compatibility matrix and physical GPU results in [VALIDACAO](VALIDACAO.md). Keep publication on
+hold until the maintainer accepts the visuals and remaining issues. Retain v0.14.0 as last published.

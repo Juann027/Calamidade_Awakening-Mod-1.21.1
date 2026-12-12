@@ -1346,8 +1346,15 @@ async function render(page, name, cena) {
       gl.disable(gl.BLEND);
       named.elements = el;
     }
-    const depthTex = tex(W, H, gl.R32F, gl.RED, new Float32Array(depth));
-    let colorTex = tex(W, H, gl.RGBA32F, gl.RGBA, new Float32Array(color));
+    // Preserve all IEEE-754 bits without asking Playwright to marshal a million JS numbers per scene.
+    const unpack = encoded => {
+      const binary = atob(encoded);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return new Float32Array(bytes.buffer);
+    };
+    const depthTex = tex(W, H, gl.R32F, gl.RED, unpack(depth));
+    let colorTex = tex(W, H, gl.RGBA32F, gl.RGBA, unpack(color));
     const vs = compile(gl.VERTEX_SHADER, vsSrc);
     for (let k = 0; k < passes.length; k++) {
       const pass = passes[k];
@@ -1401,7 +1408,7 @@ async function render(page, name, cena) {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, colorTex); gl.uniform1i(gl.getUniformLocation(blit, 'S'), 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return canvas.toDataURL('image/png');
-  }, { W, H, depth: Array.from(depth), color: Array.from(color), invProj: invert(proj), invView: invert(view),
+  }, { W, H, depth: Buffer.from(depth.buffer).toString('base64'), color: Buffer.from(color.buffer).toString('base64'), invProj: invert(proj), invView: invert(view),
        viewProj, passes, shaders, images: sky ? { sun: sunTexture(), ...backdropImages(cena), ...spriteImages(cena) } : cena.cookies ? cookieAtlas() : {}, objects });
   const file = path.join(OUT, name + '.png');
   fs.writeFileSync(file, Buffer.from(png.split(',')[1], 'base64'));

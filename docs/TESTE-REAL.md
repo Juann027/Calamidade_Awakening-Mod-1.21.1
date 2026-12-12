@@ -422,3 +422,25 @@ Do not interrupt a different mod's film. Stop the cube early and in the last thr
 completion and `/calamidade_client decals clear`. Change blocks across a chunk seam, leave and return,
 reload with F3+T, then repeat on stairs, snow, paths and slabs. F7 should show no unmasked locked row,
 no lingering owner and no growth in resident grids after cleanup. Record shaders, mod list and FOV.
+
+## Candidate and native infrastructure comparison
+
+Use the same fresh world seed, viewing angle, time, FOV, Java heap, mod set, resolution, render distance,
+driver and power mode. Record the exact engine and sample hashes. Change one variable per run. On the
+RTX 4060 8 GB use 1920×1080, 12 chunks, vsync off, no FPS cap, HIGH then ULTRA. On integrated graphics
+start at 1280×720, 6 chunks, LOW then BALANCED. Repeat with AUTO and record transitions. Compare Fabulous
+separately. Warm up for 60 s, repeat three times. Use F7, `/calamidade_client debug measure all` and the
+raw CSV in calamidade_bench. Compare median/p95/p99 and allocation with idle. Do not include loading.
+Keep the 0.18.0 and 0.19.x captures in separate folders.
+
+1. Run `/vfxsample space orbit`, `/vfxsample space station`, `/vfxsample space stop`, then
+   `/vfxsample space stress 64 mixed`. Check depth handoff, fallback and camera restoration. Stop each run.
+2. Combine `/vfxsample impact hero`, `/vfxsample surface hero`, `/vfxsample space hero` and
+   `/calamidade bench 12 mix`. Expect at most two drawn HERO effects. Inspect flash suppression and
+   motion-off. Use the stop commands of each lab and `/calamidade bench stop`.
+3. Repeat parts 10–11 with the station camera during a boss phase change. Connect the second player late,
+   move the first out of range, then through the Nether and back. Compare global events, bars, moving
+   sockets, terrain fronts and cue counts. Record traffic and verify no replayed damage or duplicate starts.
+4. Cycle every 60 s for 30 min, including resource reload, reconnect and 10 idle seconds after each stop.
+   Compare F7 instances, textures, particles, grids and memory after cooldown. Archive logs, CSV, captures,
+   visual approval or defects and hardware details. Test Sodium and Embeddium in separate installations.
