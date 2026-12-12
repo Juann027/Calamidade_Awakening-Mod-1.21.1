@@ -298,10 +298,19 @@ final class TrailScript implements Runnable {
     /** Fraction of pixels brighter than 0.85 (luma) in the top 12% rows of a capture (the sky above the scene). */
     private double brightSky(String name) throws Exception {
         Path file = mc.gameDirectory.toPath().resolve("screenshots").resolve(name + ".png");
-        for (int i = 0; i < 40 && !Files.exists(file); i++) ticks(1);
-        ticks(2);
-        var image = javax.imageio.ImageIO.read(file.toFile());
-        if (image == null) return 1;
+        // Screenshot.grab writes asynchronously. An existing, incomplete file is not a white frame.
+        java.awt.image.BufferedImage image = null;
+        for (int i = 0; i < 100 && image == null; i++) {
+            if (Files.isRegularFile(file)) {
+                try {
+                    image = javax.imageio.ImageIO.read(file.toFile());
+                } catch (java.io.IOException pending) {
+                    if (i == 99) throw pending;
+                }
+            }
+            if (image == null) Thread.sleep(50);
+        }
+        if (image == null) throw new java.io.IOException("Incomplete emission capture " + file);
         int rows = Math.max(1, image.getHeight() * 12 / 100), bright = 0, total = 0;
         for (int y = 0; y < rows; y++) for (int x = 0; x < image.getWidth(); x += 2) {
             int rgb = image.getRGB(x, y);
