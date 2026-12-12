@@ -467,3 +467,7 @@ xvfb-run -a ./gradlew testClient -PtestFabulous=true
 The pair reports its build/mp-dev directory. For this version the launcher checks server observations
 only. Inspect server.txt, CloudOne.txt, CloudTwoFirst.txt and CloudTwo.txt separately. Keep native packet
 tracing and delivery checks on the 0.19.x branch. Do not infer cross-version wire compatibility.
+
+For very slow software rendering use `./gradlew testMeasure -PmeasureSeconds=18`. The recording
+window accepts 8–30 seconds per step, default 8. Warm-up is still four seconds. Keep the original
+ten-frame minimum and report the actual sample counts. Compare only like-duration runs.

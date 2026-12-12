@@ -16,7 +16,23 @@ No timing threshold changed. See [TESTE-REAL](TESTE-REAL.md) for hardware gates.
 | Sodium, Embeddium, Iris, shaderpacks | NOT TESTED | Previous builds below do not certify this one. Test each renderer separately. |
 | Oculus for Forge 1.20.1 | NOT APPLICABLE | Different loader and Minecraft target. |
 | C2ME, ScalableLux, Distant Horizons, Moonrise | NOT TESTED | Retest individually, particularly the historical mixin conflict. |
-| Fabulous, physical GPU, art direction | NOT TESTED | Approval required. |
+| Fabulous | PARTIAL | 15/15 terrain checks per branch on llvmpipe. Other graphics paths still need coverage. |
+| Physical GPU and art direction | NOT TESTED | Approval required. |
+
+### Regression evidence and changed test preconditions
+
+The initial native terrain run under Fabulous passed 7/11. Server overlap and protection tests had
+already excavated x=5000 and 5200 at z=0. At z=512 the native result was 13/13. The first candidate
+replay was 10/13 there. The reference crater made with setBlock was visibly dark, with 2,234 light
+differences. The engine crater matched the server. Wait for flat ground and skylight in both client
+regions before modifying either site and check each crater against the server separately. Both lines
+then passed **15/15** including the actual graphics mode. This does not prove a general lighting fix.
+
+GlDebug reported two invalid subimage uploads during the initial image suite. Rectangular single-image
+mip chains can outlive their shorter dimension. Allocate those levels at the decoded dimensions (at
+least one pixel each way) before uploading. Preserve the full chain and grid constraints. Release the
+model bone and sprite data textures on clear. Earlier space, multiplayer and server numbers predate
+this cleanup. Repeat hardware checks with the final binaries.
 
 ### Candidate replay after the fixture fixes
 
@@ -43,7 +59,7 @@ llvmpipe (Mesa 25.0.7, LLVM 19.1.7). In particular, all film cases played, the c
 unrequested shake in ten live samples, and the camera returned on natural end, stop and dimension
 change. Art, hardware, remote multiplayer and external mod approval remain open.
 The published baselines remain 0.12.0, 0.13.0 and 0.14.0. Candidate JARs are local build artifacts.
-Engine SHA-256 `88cd6b0e3e48096f8978b2ef80bdc732e5d801767b90db3472838ebb4a242db5`,
+Before the rectangular mip correction, engine SHA-256 `88cd6b0e3e48096f8978b2ef80bdc732e5d801767b90db3472838ebb4a242db5`,
 sample SHA-256 `65783ba01fd0802f1f83f7dd481fbec0ccf644c29f28749493e906c11e39171f`.
 
 For the repeated lab, use `./gradlew testSpaceGame -PspaceReplays=3` after the sample build and testGame.
