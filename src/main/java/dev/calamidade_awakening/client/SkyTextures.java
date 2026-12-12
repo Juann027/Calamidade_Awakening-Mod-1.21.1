@@ -2,6 +2,7 @@ package dev.calamidade_awakening.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.TextureUtil;
+import org.lwjgl.opengl.GL11;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.calamidade_awakening.api.BackdropMath;
 import dev.calamidade_awakening.api.SkySpriteMath;
@@ -532,6 +533,12 @@ final class SkyTextures {
         TextureUtil.prepareImage(id, levels, w, h);
         for (int i = 0; i <= levels; i++) {
             NativeImage level = d.levels().get(i);
+            // The short axis of a rectangular mip chain reaches one first. The allocation
+            // helper can leave a zero-sized level there, but the CPU chain continues down to 1x1.
+            if ((w >> i) == 0 || (h >> i) == 0) {
+                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, i, GL11.GL_RGBA8, level.getWidth(), level.getHeight(),
+                    0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (java.nio.ByteBuffer) null);
+            }
             level.upload(i, 0, 0, 0, 0, level.getWidth(), level.getHeight(), s.smooth, true, s.smooth && levels > 0, true);
         }
         s.id = id;

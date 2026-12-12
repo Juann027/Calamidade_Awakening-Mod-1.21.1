@@ -867,6 +867,8 @@ final class SkyModels {
 
     /** Releases every asset and instance (resource reload, leaving the world); jobs of an older generation restart. */
     void clear() {
+        boneData.release();
+        boneTexture = 0;
         for (Asset a : assets.values()) release(a);
         assets.clear();
         instances.clear();
