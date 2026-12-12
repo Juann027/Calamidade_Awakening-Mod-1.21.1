@@ -444,3 +444,26 @@ Keep the 0.18.0 and 0.19.x captures in separate folders.
 4. Cycle every 60 s for 30 min, including resource reload, reconnect and 10 idle seconds after each stop.
    Compare F7 instances, textures, particles, grids and memory after cooldown. Archive logs, CSV, captures,
    visual approval or defects and hardware details. Test Sodium and Embeddium in separate installations.
+
+## Candidate multiplayer and graphics checks
+
+Run one process group at a time. Use a clean JDK 21 checkout, Python 3, an X display and the matching
+sample. The server test replaces its disposable flat world. The pair runs on loopback port 25589 with
+two development profiles. Only use this offline harness on a trusted host. The optional fixture uses
+the Studio 1.2.0 exporter classes unchanged and adjusts the exact dependency pin for this test only.
+
+```bash
+./gradlew build dist
+./gradlew -p examples/vfx-sample build
+./gradlew testGame
+./gradlew -I scripts/multiplayer.gradle prepareMultiplayerProbe
+python3 scripts/worldforge_fixture.py ../WORLDFORGE-STUDIO --retarget
+xvfb-run -a python3 scripts/multiplayer.py
+xvfb-run -a ./gradlew testSpaceGame -PspaceReplays=3
+xvfb-run -a ./gradlew testCosmosGame
+xvfb-run -a ./gradlew testClient -PtestFabulous=true
+```
+
+The pair reports its build/mp-dev directory. For this version the launcher checks server observations
+only. Inspect server.txt, CloudOne.txt, CloudTwoFirst.txt and CloudTwo.txt separately. Keep native packet
+tracing and delivery checks on the 0.19.x branch. Do not infer cross-version wire compatibility.

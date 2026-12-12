@@ -1,0 +1,18 @@
+// Optional init script. Use the same NeoForge launches and runtime classpath as runClient and runServer.
+allprojects {
+    afterEvaluate {
+        tasks.register('prepareMultiplayerProbe') {
+            dependsOn 'classes', 'prepareClientRun', 'prepareServerRun'
+            doLast {
+                def out = layout.buildDirectory.dir('mp-dev').get().asFile
+                out.mkdirs()
+                ['runClient', 'runServer'].each { name ->
+                    def run = tasks.named(name).get()
+                    def arguments = [run.allJvmArgs, ['-cp', sourceSets.main.runtimeClasspath.asPath],
+                                     run.mainClass.get(), run.args].flatten()
+                    new File(out, name + '.args').setText(arguments.join('\n'), 'UTF-8')
+                }
+            }
+        }
+    }
+}
