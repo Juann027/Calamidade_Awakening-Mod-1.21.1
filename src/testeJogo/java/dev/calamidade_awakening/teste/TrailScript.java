@@ -113,7 +113,8 @@ final class TrailScript implements Runnable {
         onClient(() -> { mc.options.pauseOnLostFocus = false; mc.options.hideGui = false; return null; });
         profile(QualityMode.HIGH);
         ticks(20);
-        await(() -> onClientQuiet(() -> mc.levelRenderer.hasRenderedAllSections()), 1200);
+        boolean ready = await(() -> onClientQuiet(() -> RoteiroBackdrop.horizonReady(mc, X, Z)), 1200);
+        check("trail stage terrain ready before the first swing", ready, "x=" + X);
         ticks(20);
     }
 
@@ -162,8 +163,8 @@ final class TrailScript implements Runnable {
         command("vfxsample trail projectile");
         ticks(9);
         place(-16, 1, 14, -90, -4);
-        capture("trail_projectile");
         c = counters();
+        capture("trail_projectile");
         check("projectile: fire and smoke trails drawn", c[RENDERED] >= 2 && c[TEXTURES] >= 2, info(c));
         info("projectile", c);
         command("vfxsample trail stop");
@@ -330,8 +331,8 @@ final class TrailScript implements Runnable {
             place(0, 1, -2, 0, c[0].equals("projectile") ? -4 : 2);
             command("vfxsample trail example " + c[0]);
             ticks(Integer.parseInt(c[1]));
-            capture("trail_example_" + c[0]);
             long[] k = counters();
+            capture("trail_example_" + c[0]);
             check("example " + c[0] + ": registered and drawn", k[RENDERED] >= 1 && k[SEGMENTS] > 0, info(k));
             command("kill @e[type=minecraft:iron_golem]");
             command("kill @e[type=minecraft:snowball]");
@@ -376,6 +377,10 @@ final class TrailScript implements Runnable {
         long[] before = counters();
         command("vfxsample trail stop");
         ticks(3);
+        // The clear counter is updated by packet processing. Geometry counts refer to
+        // the most recent render, so inspect the first full frame after that packet.
+        await(() -> onClientQuiet(() -> ClientHooks.trailCounters()[CLEARED] > before[CLEARED]), 20);
+        ticks(1);
         long[] after = counters();
         check("stop (cut) clears the history at once", before[RESIDENT] >= 1 && after[RESIDENT] == 0 && after[SEGMENTS] == 0,
             info(before) + " / " + info(after));
@@ -422,6 +427,8 @@ final class TrailScript implements Runnable {
         long[] partial = counters();
         place(0, 1, -4, 180, -2);
         ticks(3);
+        await(() -> onClientQuiet(() -> Math.abs(mc.player.getYRot()) >= 179), 20);
+        ticks(3);
         long[] behind = counters();
         check("culling: in view, nothing culled", front[CULLED] == 0 && front[RENDERED] >= 3, info(front));
         check("culling: partially visible trails still draw", partial[RENDERED] >= 1, info(partial));
@@ -436,9 +443,15 @@ final class TrailScript implements Runnable {
         command("vfxsample trail integration");
         int t0 = onServer(() -> server().getTickCount());
         until(t0 + 31); // swing 20..29, glow (beam, cookie) from 27
+        long[] c = onClient(() -> {
+            long[] snapshot = ClientHooks.trailCounters();
+            long[] result = Arrays.copyOf(snapshot, snapshot.length + 2);
+            result[snapshot.length] = frameField("lastBeams");
+            result[snapshot.length + 1] = frameField("lastLights");
+            return result;
+        });
+        int beams = (int) c[c.length - 2], lights = (int) c[c.length - 1];
         capture("trail_integration");
-        long[] c = counters();
-        int beams = field("lastBeams"), lights = field("lastLights");
         check("integration: trails with beams and lights in the same frame", c[RENDERED] >= 2 && beams >= 1 && lights >= 1,
             info(c) + " beams " + beams + " lights " + lights);
         command("vfxsample trail stop");
@@ -574,13 +587,15 @@ final class TrailScript implements Runnable {
     }
 
     private int field(String name) throws Exception {
-        return onClient(() -> {
-            try {
-                var f = Class.forName("dev.calamidade_awakening.client.PerfOverlay").getDeclaredField(name);
-                f.setAccessible(true);
-                return ((Number) f.get(null)).intValue();
-            } catch (ReflectiveOperationException e) { throw new IllegalStateException(name, e); }
-        });
+        return onClient(() -> frameField(name));
+    }
+
+    private static int frameField(String name) {
+        try {
+            var f = Class.forName("dev.calamidade_awakening.client.PerfOverlay").getDeclaredField(name);
+            f.setAccessible(true);
+            return ((Number) f.get(null)).intValue();
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(name, e); }
     }
 
     /** Average frame time over {@code ticks} ticks (ms), from the game's FPS counter. */
