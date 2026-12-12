@@ -15,8 +15,8 @@ distortion, sky layers, sky images, backdrops, celestial bodies, Blockbench sky 
 global events, terrain edits, gameplay cues, camera films and their own post passes. Outside the Terrain API the
 engine is cosmetic: damage comes from the addons' cues and `Light` never changes the game's light level.
 
-**Versions.** Last published release: **v0.14.0**. Current experimental build: **engine 0.17.2**, **VFX Sample
-1.17.2** (`examples/vfx-sample`). History: [docs/CHANGELOG.md](docs/CHANGELOG.md); plan: [docs/ROADMAP.md](docs/ROADMAP.md).
+**Versions.** Last published release: **v0.14.0**. Current experimental build: **engine 0.17.3**, **VFX Sample
+1.17.3** (`examples/vfx-sample`). History: [docs/CHANGELOG.md](docs/CHANGELOG.md); plan: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Architecture in one screen
 
@@ -41,7 +41,7 @@ The client derives everything from the instance clock: no per-tick packets. Netw
    needs Javadoc with units (ticks, blocks, 0..1) and limits: the build fails without it. After an API change run
    `./gradlew apiDocs` and commit `docs/ai/API-REFERENCIA.md`. `checkApiCompat` compares against every published
    baseline in `scripts/api-base/` (0.12.0, 0.13.0, 0.14.0). New public names are English.
-2. **Network.** Eleven channels: `event_v2`, `end_effect`, `release`, `request_v2`, `terrain_v1`,
+2. **Network.** Eleven channels: `event_v2`, `end_effect_v2`, `release`, `request_v2`, `terrain_v1`,
    `terrain_progress_v1`, `world_event_v1`, `world_end_v1`, `sky_profile_v1`, `boss_v1`, `live_v1` (payloads, senders
    and frequency: [network channels](docs/systems/INTEGRATION.md#network-channels)). Changing or creating a packet
    requires a new engine version and the notice "server and clients on the same version" in

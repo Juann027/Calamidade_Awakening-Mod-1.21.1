@@ -17,7 +17,7 @@ Every channel is registered through RimuLib's `NetApi` in `net/` (no per-tick pa
 | Channel | Since | Class | Direction | Purpose |
 |---|---|---|---|---|
 | `event_v2` | 0.10 | `StageEvent` | server → client | instance start, orientation and source |
-| `end_effect` | ≤ 0.6 | `EndEffect` | server → client | instance end |
+| `end_effect_v2` | 0.17.3 | `EndEffect` | server → client | order and reason (completion, stop, anchor loss, range exit) |
 | `release` | 0.7 | `ReleaseEffect` | server → client | release of a sustained instance (exit phase) |
 | `request_v2` | ≤ 0.6 | `CastRequest` | client → server | cast request from the Atlas or Focus |
 | `terrain_v1` | 0.11 | `TerrainSync` | server → client | terrain edit state, once per change and to late joiners |

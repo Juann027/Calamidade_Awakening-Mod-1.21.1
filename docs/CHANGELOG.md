@@ -7,6 +7,14 @@ now a short redirect). Engine releases are published only from explicitly author
 
 Older entries are in Portuguese and are kept as written (language policy).
 
+# 0.17.3 — Stability (experimental)
+
+Use **server and clients on the same version**. `end_effect_v2` adds an explicit cause. Upgrade all peers
+together. No API signature change. The old implicit release shake at 58% of every addon timeline was unintended.
+Only built-ins retain the automatic impulse. Explicit post shake, films, distortion, flash policy and budgets remain.
+The server classifies completion, stop, anchor loss and range exit. The client waits for that decision or a live list.
+Locked and solid masks fail closed. Chunk load and unload request a bounded recapture. See [validation](VALIDACAO.md).
+
 # 0.17.2 - Consolidation & Repository Health (experimental)
 
 Engine **0.17.2**, VFX Sample **1.17.2** (no code change in the sample; version aligned with the engine). An

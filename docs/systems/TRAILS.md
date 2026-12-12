@@ -245,8 +245,8 @@ motion). Consequences:
   fabricated. Procedural ribbons and blades are deterministic from the clock, so they match immediately.
 - **Packet delay:** trails follow whatever the client sees (the same as every visual).
 - **Dimension change:** everything is cleared.
-- **`end_effect` classification:** a natural end (timeline at its end), an anchor gone (checked one frame later, so
-  the entity removal can arrive) or a player out of range fade; any other end is a cut (`StopMode`).
+- **`end_effect_v2` classification:** completion, anchor loss and range exit fade. Explicit stops and
+  reconciliation use the configured cut policy, including during the last tick.
 - **Boss removal / orphan cleanup / `live_v1` reconciliation:** unchanged on the server; on the client they go
   through the same classification.
 
@@ -696,9 +696,6 @@ Use the existing recording infrastructure (F7, `/calamidade_client record <s>` C
   (trails do not write depth); trails themselves are not lit.
 - **Translucency order** is per trail (far to near inside a state group), not per triangle; overlapping alpha trails of
   different textures may sort imperfectly. Additive trails are order independent.
-- **The end classification** is a heuristic over the existing packet (natural end, anchor gone, out of range → fade).
-  A `Handle.stop()` issued in the last 3 ticks of an effect's timeline (non-sustained, or sustained and already
-  released) is treated as a natural end and fades.
 - **Physical GPU benchmarks of 0.16.0 are pending**; only llvmpipe trends were measured.
 
 ### Future Combat VFX integration

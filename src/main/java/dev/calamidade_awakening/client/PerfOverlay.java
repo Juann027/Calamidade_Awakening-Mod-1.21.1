@@ -445,6 +445,7 @@ public final class PerfOverlay {
             lastResident, lastEffects, lastVolumes));
         lines.add(Component.translatableWithFallback(PREFIX + "sources", "Sources: %s players · %s mobs · %s blocks · %s scripts",
             lastSources[0], lastSources[1], lastSources[2], lastSources[3]));
+        lines.add(Component.translatable(PREFIX + "motion", ClientHooks.diagnostics()));
         lines.add(Component.translatableWithFallback(PREFIX + "lifecycle", "Sustained: %s looping · %s releasing · %s dropped (server lists)",
             lifecycle[0], lifecycle[1], lifecycle[2]));
         lines.add(Component.translatableWithFallback(PREFIX + "cost", "Vertices %s · post passes %s",

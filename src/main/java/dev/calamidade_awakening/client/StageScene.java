@@ -70,24 +70,20 @@ public final class StageScene {
         level = current;
         previousTick = current == null ? Long.MIN_VALUE : current.getGameTime() - 1;
         active.clear();
+        awaiting.clear();
+        aims.clear();
         released.clear();
         return true;
     }
 
-    public void remove(long order) {
-        active.remove(order);
-        released.remove(order);
-    }
+    // A fast local clock can finish drawing before the authoritative end. Keep only the id until end/live list.
+    private final java.util.Set<Long> awaiting = new java.util.HashSet<>();
 
-    /**
-     * 0.16.7: true when a resident instance is at its natural end, or within {@code slack} ticks of it (the server and
-     * client clocks drift by a few ticks). The server sends the same end packet for a natural expiry and for a stop;
-     * surface decals use this to play their aftermath after an expiry and to vanish after a stop.
-     */
-    public boolean nearNaturalEnd(long order, long slack) {
-        StageEvent event = active.get(order);
-        if (event == null || level == null) return false;
-        return expired(event, level.getGameTime() - event.tick() + slack);
+    public boolean awaiting(long order) { return awaiting.contains(order); }
+
+    public boolean remove(long order) {
+        released.remove(order);
+        return active.remove(order) != null || awaiting.remove(order);
     }
 
     /** Instances dropped by the server's live lists since the client started (0.15.0, F7). */
@@ -95,14 +91,14 @@ public final class StageScene {
 
     /**
      * 0.15.0: the server's list of the instances this client should show; any other resident instance lost its end
-     * packet and is dropped. Returns the dropped orders.
+     * packet and is dropped. Returns the orders for the shared termination path.
      */
     public java.util.List<Long> reconcile(long[] orders) {
         java.util.Set<Long> keep = new java.util.HashSet<>();
         for (long o : orders) keep.add(o);
         java.util.List<Long> gone = new java.util.ArrayList<>();
         for (long order : active.keySet()) if (!keep.contains(order)) gone.add(order);
-        for (long order : gone) remove(order);
+        for (long order : awaiting) if (!keep.contains(order)) gone.add(order);
         reconciled += gone.size();
         return gone;
     }
@@ -295,7 +291,7 @@ public final class StageScene {
         updateLevel(current);
         VisualKind kind = VisualKind.byId(event.visual());
         if (current == null || kind == null || !current.dimension().location().equals(event.dimension())
-            || !finite(event.center()) || active.containsKey(event.order())
+            || !finite(event.center()) || active.containsKey(event.order()) || awaiting.contains(event.order())
             || active.size() >= MAX_LIVE) return false;
         long age = current.getGameTime() - event.tick();
         // A sustained instance may be older than its duration while it loops; the server ends it explicitly.
@@ -338,6 +334,7 @@ public final class StageScene {
         previousTick = now;
         active.values().removeIf(e -> {
             if (!expired(e, current.getGameTime() - e.tick())) return false;
+            awaiting.add(e.order());
             released.remove(e.order());
             return true;
         });

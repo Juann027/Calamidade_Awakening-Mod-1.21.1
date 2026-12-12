@@ -113,6 +113,12 @@ public final class StageFilms {
         return subject == null ? 0 : FilmApi.time(subject, partial) / 20f;
     }
 
+    void tick() {
+        if (subject != null && !FilmApi.active()) cancel();
+    }
+
+    String owner() { return subject == null ? "-" : kind.networkKey() + "#" + order; }
+
     public void cancel() {
         if (subject != null) {
             FilmApi.stop(subject);

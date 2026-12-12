@@ -231,6 +231,7 @@ final class DecalFrame {
         for (Iterator<Map.Entry<Long, Item>> iter = live.entrySet().iterator(); iter.hasNext(); ) {
             Item it = iter.next().getValue();
             long key = it.order * Decal.MAX_PER_EFFECT + it.index;
+            if (scene.awaiting(it.order)) continue;
             if (seen.contains(key)) {
                 if (frame - it.lastFrame > STALE_FRAMES) iter.remove();
                 continue;
@@ -269,7 +270,8 @@ final class DecalFrame {
         Decal d = it.decal;
         Decal.State st = it.state;
         if (st == null || !st.visible()) return;
-        if (DecalReceiverStore.mode(d) != dev.calamidade_awakening.api.DecalReceivers.Mode.NONE && !receivers.unmasked(it)) {
+        if (DecalReceiverStore.mode(d) != dev.calamidade_awakening.api.DecalReceivers.Mode.NONE) {
+            if (receivers.oversized(it)) { receivers.rejected++; return; }
             var grid = receivers.grid(it);
             if (grid == null || !grid.captured()) { stats.receiverWait++; return; }
         }
@@ -321,8 +323,10 @@ final class DecalFrame {
             }
             var mode = DecalReceiverStore.mode(d);
             int maskOffset = mode == dev.calamidade_awakening.api.DecalReceivers.Mode.NONE ? 0 : receivers.offset(it);
-            // No mask (box over MAX_CELLS, or no room left in the mask pool): drawn as an unmasked projection.
-            if (maskOffset < 0) mode = dev.calamidade_awakening.api.DecalReceivers.Mode.NONE;
+            if (!dev.calamidade_awakening.api.DecalReceivers.drawable(mode, maskOffset)) {
+                receivers.rejected++;
+                continue;
+            }
             k = rows * TEXELS * 4;
             float opacity = dr.envelope() * st.weight() * st.alpha() * dr.fade() * ((d.color() >>> 24) / 255f);
             // A detached decal keeps turning with its spin.
@@ -360,6 +364,7 @@ final class DecalFrame {
             }
             rows++;
         }
+        stats.drawn = rows;
         int id = texture.upload(data, rows);
         atlas = cookies.texture();
         int count = rows;
@@ -432,6 +437,8 @@ final class DecalFrame {
                       net.minecraft.world.level.block.state.BlockState before, net.minecraft.world.level.block.state.BlockState after) {
         receivers.blockChanged(level, pos, before, after);
     }
+
+    void chunkChanged(int x, int z) { receivers.chunkChanged(x, z); }
 
     /** Receiver mask summary (F7 line, tests). */
     String receiverSummary() { return receivers.summary(); }

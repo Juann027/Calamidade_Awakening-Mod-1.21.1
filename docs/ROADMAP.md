@@ -72,12 +72,9 @@ The maintainer's manual test (physical GPU, artistic review) is pending for: **0
 
 ## Known bugs
 
-Confirmed or reported, planned for 0.17.3 (details and status in [LIMITATIONS.md](LIMITATIONS.md#known-problems)):
-
-- Unintended screen shaking (reported by the maintainer; not yet reproduced in the repository).
-- Effect lifecycle issues (instances that outlive their owner or end abruptly).
-- `SURFACE_LOCKED` decals silently reverting to `PROJECTED` when the receiver-mask budget is exhausted.
-- Decal receiver masks not revalidated after a chunk unloads and reloads.
+The 0.17.3 corrections address automatic addon shake, end classification and receiver-mask failures.
+Reproduce any additional camera movement with F7. Check partial blocks and long sessions on hardware.
+See [known problems](LIMITATIONS.md#known-problems) for remaining gaps.
 
 ## Compatibility and performance validation
 

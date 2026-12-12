@@ -200,9 +200,8 @@ Each decal has its own clock, started by `startAt(marker)` or `startAt(tick)` (d
 * **Natural end** (the instance's duration runs out): persisting decals detach on each client, frozen in place (spin
   continues), and play out their persistence; the others fade out.
 * **Cancellation** (`Handle.stop()`, `/calamidade stop`, leaving the effect's range, the live-list reconcile): the
-  instance's decals are removed at once unless `keepOnCancel()`. The server sends the same end packet for an expiry
-  and for a stop, so the client calls it a natural end when the instance is within 20 ticks of its expiry (clock
-  drift); a stop in the last second of an instance therefore leaves its persisting decals.
+  instance's decals are removed at once unless `keepOnCancel()`. The server distinguishes completion from an explicit cut,
+  even on the final tick. A live-list drop cancels conservatively.
 * **Explicit removal** (client): `SurfaceDecals.clear()`, `SurfaceDecals.clear(effectId)`,
   `/calamidade_client decals clear`.
 * **Bounds**: at most `Decal.MAX_DETACHED` (96) detached decals per client (the lowest tier, then the oldest, are
@@ -255,10 +254,12 @@ Each decal has its own clock, started by `startAt(marker)` or `startAt(tick)` (d
   within about 2 cm (plus 0.15 % of the distance) of a receiving surface counts as that surface. Vegetation (grass,
   flowers, crops) does not receive at all, so mobs walking through it stay clean.
 * **Oversized boxes**: a decal whose box needs more than 2^20 cells (a spinning radius-64 ground decal with depth 24
-  needs about 1.6 M) gets no mask and is drawn as an unmasked projection (the pre-fix behaviour), counted in
-  "overflow"; so is a masked decal that finds the mask pool (4 MiB) full. Keep huge marks shallow, or split them.
-* **Acquisition** only happens while the instance lives (an aftermath does not grow) and only adopts original blocks;
-  a chunk reloaded on the client does not notify block changes, so a mask keeps its last state there.
+  needs about 1.6 M) is rejected if no previous grid exists. Growth can retain a clipped previous footprint.
+  If the 4 MiB mask pool fills, later rows are skipped in admission order. F7 counts overflow and rejections.
+* **Acquisition** only happens while the instance lives. A client chunk load or unload invalidates overlapping
+  grids (including the one-cell border). They wait for the normal probe budget, preserve history in unaffected
+  chunks and use the reloaded terrain in changed chunks. No chunk requests. Blocks changed while absent cannot
+  be identified historically. A detached decal still expires when its centre chunk unloads.
 * `PROJECTED` decals keep the earlier projector behaviour by design (entities and later blocks receive).
 * **Shaderpacks** (Iris/Oculus): not validated; a pack that replaces the vanilla pipeline may skip or change the
   terrain surface pass, and the decals with it. No compatibility is claimed.

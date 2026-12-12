@@ -254,4 +254,8 @@ final class TerrainFrame {
     }
 
     private static float mix(float a, float b, float t) { return a + (b - a) * t; }
+
+    void releaseData() {
+        texture.release();
+    }
 }

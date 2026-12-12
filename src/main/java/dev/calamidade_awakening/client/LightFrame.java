@@ -750,4 +750,9 @@ final class LightFrame {
         data[k] = x; data[k + 1] = y; data[k + 2] = z; data[k + 3] = w;
         return k + 4;
     }
+
+    void releaseData() {
+        texture.release();
+        tileTexture.release();
+    }
 }

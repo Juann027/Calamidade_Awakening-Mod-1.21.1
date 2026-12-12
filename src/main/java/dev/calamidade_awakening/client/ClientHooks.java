@@ -1,5 +1,6 @@
 package dev.calamidade_awakening.client;
 
+import dev.calamidade_awakening.net.EndReason;
 import cyou.rimuru.rimulib.mc1211.client.api.FilmApi;
 import cyou.rimuru.rimulib.mc1211.client.api.NetClientApi;
 import cyou.rimuru.rimulib.mc1211.client.api.MenuApi;
@@ -119,8 +120,57 @@ public final class ClientHooks {
         if (level != null) DECALS.blockChanged(level, pos, before, after);
     }
 
-    /** 0.16.7: ticks before its natural end within which an end packet still counts as an expiry (clock drift). */
-    static final long END_SLACK = 20;
+    @SubscribeEvent
+    public static void chunkLoaded(net.neoforged.neoforge.event.level.ChunkEvent.Load event) {
+        chunkChanged(event);
+    }
+
+    @SubscribeEvent
+    public static void chunkUnloaded(net.neoforged.neoforge.event.level.ChunkEvent.Unload event) {
+        chunkChanged(event);
+    }
+
+    private static void chunkChanged(net.neoforged.neoforge.event.level.ChunkEvent event) {
+        if (!(event.getLevel() instanceof net.minecraft.client.multiplayer.ClientLevel level)) return;
+        var pos = event.getChunk().getPos();
+        Minecraft.getInstance().execute(() -> {
+            if (Minecraft.getInstance().level == level) DECALS.chunkChanged(pos.x, pos.z);
+        });
+    }
+
+    static String diagnostics() {
+        return "film " + FILMS.owner() + " | shake " + BACKEND.shakeSource()
+            + " | ends " + ended + " " + (lastEnd == null ? "-" : lastEnd + "#" + lastOrder);
+    }
+
+    private static EndReason lastEnd;
+    private static long lastOrder, ended;
+
+    private static void terminate(long order, EndReason reason) {
+        if (!SCENE.remove(order)) return;
+        lastEnd = reason;
+        lastOrder = order;
+        ended++;
+        TRAILS.stopped(order, reason);
+        if (reason.cancelDecals()) DECALS.cancel(order, now());
+        TERRAIN.forget(order);
+        FILMS.end(order);
+        COORDINATOR.invalidate();
+    }
+
+    private static void changeLevel(net.minecraft.client.multiplayer.ClientLevel level) {
+        if (!SCENE.updateLevel(level)) return;
+        lastEnd = level == null ? EndReason.DISCONNECT : EndReason.LEVEL_CHANGE;
+        lastOrder = 0;
+        FILMS.cancel();
+        TERRAIN.clear();
+        TERRAIN_MESHES.clear();
+        TRAILS.clear();
+        DECALS.clear();
+        dev.calamidade_awakening.client.boss.AnchorCache.clear();
+        COORDINATOR.invalidate();
+        BACKEND.releaseScreen();
+    }
 
     /** 0.16.7: {resident, detached, drawn} decals (tests). */
     public static int[] decalCounts() { return new int[] {DECALS.resident(), DECALS.detachedCount(), DECALS.count()}; }
@@ -167,29 +217,11 @@ public final class ClientHooks {
                     net.neoforged.neoforge.client.gui.IConfigScreenFactory.class,
                     net.neoforged.neoforge.client.gui.ConfigurationScreen::new));
             NetClientApi.receive(dev.calamidade_awakening.net.EndEffect.PACKET, (packet, context) ->
-                Minecraft.getInstance().execute(() -> {
-                    // 0.16.7: an end at the instance's natural expiry lets its decals play their aftermath; any
-                    // earlier end (stop, out of range) cancels them.
-                    boolean natural = SCENE.nearNaturalEnd(packet.order(), END_SLACK);
-                    SCENE.remove(packet.order());
-                    TRAILS.stopped(packet.order());
-                    if (!natural) DECALS.cancel(packet.order(), now());
-                    TERRAIN.forget(packet.order());
-                    FILMS.end(packet.order());
-                    COORDINATOR.invalidate();
-                }));
-            // 0.15.0: periodic live list from the server; residents missing from it lost their end and are dropped.
+                Minecraft.getInstance().execute(() -> terminate(packet.order(), packet.reason())));
             NetClientApi.receive(dev.calamidade_awakening.net.LiveList.PACKET, (packet, context) ->
                 Minecraft.getInstance().execute(() -> {
-                    java.util.Set<Long> natural = new java.util.HashSet<>();
-                    for (var resident : SCENE.events()) if (SCENE.nearNaturalEnd(resident.order(), END_SLACK)) natural.add(resident.order());
                     var gone = SCENE.reconcile(packet.orders());
-                    for (long order : gone) {
-                        TRAILS.stopped(order);
-                        if (!natural.contains(order)) DECALS.cancel(order, now());
-                        TERRAIN.forget(order);
-                        FILMS.end(order);
-                    }
+                    for (long order : gone) terminate(order, EndReason.RECONCILED);
                     if (!gone.isEmpty()) {
                         LOGGER.warn("Dropped {} effect instance(s) the server no longer has: {}", gone.size(), gone);
                         COORDINATOR.invalidate();
@@ -318,11 +350,7 @@ public final class ClientHooks {
     private static void receive(StageEvent packet) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
-        if (SCENE.updateLevel(mc.level)) {
-            FILMS.cancel();
-            TERRAIN.clear();
-            DECALS.clear();
-        }
+        changeLevel(mc.level);
         if (!SCENE.accept(packet, mc.level)) return;
         COORDINATOR.invalidate();
         VisualKind kind = VisualKind.byId(packet.visual());
@@ -350,24 +378,19 @@ public final class ClientHooks {
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
-        if (SCENE.updateLevel(mc.level)) {
-            FILMS.cancel();
-            TERRAIN.clear();
-            TERRAIN_MESHES.clear();
-            // 0.16.7: decals belong to their level (dimension change, new world).
-            DECALS.clear();
-        }
+        changeLevel(mc.level);
         SCENE.tick(mc.level);
         WORLD.tick(mc.level);
         PerfOverlay.world(WORLD.visible(mc.level));
         PerfOverlay.skyState(PROFILES.state(mc.level));
-        // Terrain states of instances that expired on this client (the server only sends end_effect on stops).
+        // Terrain states of instances that expired on this client (the end may still be in flight).
         TERRAIN.orders().removeIf(order -> !SCENE.has(order));
         if (mc.level != null) TERRAIN.dust(mc.level, SCENE.events());
         COORDINATOR.invalidate();
         while (CANCEL.consumeClick()) FILMS.cancel();
         // 0.17.1: death ends any film (the camera returns to the player at once).
-        if (mc.player != null && mc.player.isDeadOrDying()) FILMS.cancel();
+        if (mc.player == null || mc.player.isDeadOrDying()) FILMS.cancel();
+        FILMS.tick();
         PerfOverlay.tick();
         CostProbe.tick();
         while (QUALITY.consumeClick()) {
@@ -554,7 +577,7 @@ public final class ClientHooks {
         SKY_OBJECTS.clear();
         CELESTIAL.clear();
         // 0.15.0: resident instances and light cookies go with the world (the next level clears the scene anyway).
-        SCENE.updateLevel(null);
+        changeLevel(null);
         LIGHTS.cookies().clear();
         // 0.16.0: trails and their buffers go with the world.
         TRAILS.clear();

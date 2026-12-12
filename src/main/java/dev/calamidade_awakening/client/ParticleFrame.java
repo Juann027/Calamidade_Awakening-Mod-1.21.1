@@ -192,6 +192,7 @@ final class ParticleFrame {
     private void end(Instance inst) {
         inst.ended = true;
         inst.endedAt = now;
+        inst.event = null;
         boolean any = false;
         for (Pool p : inst.pools) {
             if (p.def.cancel() == ParticleEmitter.Cancel.CLEAR) { stats.clearedTotal += p.n; p.n = 0; }
@@ -232,7 +233,11 @@ final class ParticleFrame {
                 inst = new Instance(ev.order(), kind, ev.tick(), ev.seed() & 0xffffffffL);
                 live.put(ev.order(), inst);
             }
-            if (inst.ended) continue;
+            if (inst.ended) {
+                // A recipient can return to range before the old particles finish draining.
+                inst = new Instance(ev.order(), kind, ev.tick(), ev.seed() & 0xffffffffL);
+                live.put(ev.order(), inst);
+            }
             inst.seen = true;
             inst.event = ev;
             any = true;

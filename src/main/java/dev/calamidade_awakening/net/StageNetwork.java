@@ -104,9 +104,10 @@ public final class StageNetwork {
             recipients.retainAll(level.players());
             for (ServerPlayer player : level.players()) {
                 boolean visible = player.position().distanceToSqr(center) <= kind.range * kind.range;
-                if (!visible && recipients.remove(player)) sendEnd(player);
+                if (!visible && recipients.remove(player)) sendEnd(player, EndReason.OUT_OF_RANGE);
                 if (visible && NetApi.canSend(player, StageEvent.PACKET) && recipients.add(player)) {
                     NetApi.send(player, event);
+                    RECONCILED.add(player.getUUID()); // even short effects need a final empty list on a missed end
                     // Late arrivals of a released instance get the release right after the start.
                     if (releasedAt >= 0) sendRelease(player);
                     // 0.11.0: and the state of its terrain edits (refused, structure stand-in, committed).
@@ -177,8 +178,8 @@ public final class StageNetwork {
             if (NetApi.canSend(player, ReleaseEffect.PACKET)) NetApi.send(player, new ReleaseEffect(event.order(), releasedAt));
         }
 
-        void sendEnd(ServerPlayer player) {
-            if (NetApi.canSend(player, EndEffect.PACKET)) NetApi.send(player, new EndEffect(event.order()));
+        void sendEnd(ServerPlayer player, EndReason reason) {
+            if (NetApi.canSend(player, EndEffect.PACKET)) NetApi.send(player, new EndEffect(event.order(), reason));
         }
 
         Info info() {
@@ -194,10 +195,11 @@ public final class StageNetwork {
                 st + " · " + a / 20 + " s", center(), note, orphan);
         }
 
-        void end() {
+        void end(EndReason reason) {
+            if (ended) return;
             ended = true;
             dev.calamidade_awakening.terrain.TerrainWorks.ended(event.order());
-            for (ServerPlayer player : recipients) if (level.players().contains(player)) sendEnd(player);
+            for (ServerPlayer player : recipients) if (level.players().contains(player)) sendEnd(player, reason);
             recipients.clear();
         }
     }
@@ -299,7 +301,7 @@ public final class StageNetwork {
                 Live target = find(serverRef.get(), order);
                 if (target == null) return false;
                 ACTIVE.remove(target);
-                target.end();
+                target.end(EndReason.STOP);
                 return true;
             }
 
@@ -372,7 +374,7 @@ public final class StageNetwork {
             if (live.event.order() != order || live.ended) continue;
             if (stop) {
                 ACTIVE.remove(live);
-                live.end();
+                live.end(EndReason.STOP);
                 return true;
             }
             if (!live.kind.sustained() || live.releasedAt >= 0) return false;
@@ -507,7 +509,7 @@ public final class StageNetwork {
         dev.calamidade_awakening.terrain.TerrainWorks.tick(event.getServer());
         ACTIVE.removeIf(live -> {
             if (!live.finished()) return false;
-            live.end();
+            live.end(live.lost() ? EndReason.ANCHOR_LOST : EndReason.COMPLETE);
             return true;
         });
         for (Live live : ACTIVE) live.dispatch();
@@ -537,6 +539,7 @@ public final class StageNetwork {
         Map<ServerPlayer, List<Long>> lists = new HashMap<>();
         for (Live live : ACTIVE) if (!live.ended)
             for (ServerPlayer p : live.recipients) lists.computeIfAbsent(p, k -> new ArrayList<>()).add(live.event.order());
+        RECONCILED.removeIf(id -> server.getPlayerList().getPlayer(id) == null);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             List<Long> orders = lists.getOrDefault(player, List.of());
             boolean had = RECONCILED.contains(player.getUUID());

@@ -323,4 +323,8 @@ final class SkyFrame {
     /** World darkening requested this frame (0..1, before accessibility) and the exposure displayed, for F7. */
     float darkening() { return darkening; }
     float exposure() { return exposure; }
+
+    void releaseData() {
+        texture.release();
+    }
 }

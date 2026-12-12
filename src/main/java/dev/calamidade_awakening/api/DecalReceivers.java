@@ -45,6 +45,11 @@ public final class DecalReceivers {
         SOLID
     }
 
+    /** Fail closed: a missing offset cannot turn a mask request into mode NONE. */
+    public static boolean drawable(Mode mode, int offset) {
+        return mode == Mode.NONE || offset >= 0;
+    }
+
     /** World access of a capture: {@link #SOLID} and {@link #OPAQUE} flags of a cell. */
     @FunctionalInterface
     public interface Probe {
@@ -152,6 +157,20 @@ public final class DecalReceivers {
             original = mode == Mode.LOCKED ? new long[words] : null;
         }
 
+        private java.util.Set<Long> changedChunks;
+
+        /** Include the one-cell probe border. A recapture preserves history outside replaced chunks. */
+        public boolean invalidateChunk(int x, int z) {
+            if (x < ((x0 - 1) >> 4) || x > ((x0 + nx) >> 4)
+                    || z < ((z0 - 1) >> 4) || z > ((z0 + nz) >> 4)) return false;
+            if (changedChunks == null) changedChunks = new java.util.HashSet<>();
+            changedChunks.add(chunkKey(x, z));
+            captured = false;
+            return true;
+        }
+
+        private static long chunkKey(int x, int z) { return ((long) x << 32) | (z & 0xffffffffL); }
+
         /** Cells. */
         public int cells() { return nx * ny * nz; }
         /** Bounds {minX, minY, minZ, maxX, maxY, maxZ}. */
@@ -216,6 +235,7 @@ public final class DecalReceivers {
                         for (int x = 0; x < nx; x++) {
                             int wx = x0 + x, wy = y0 + y, wz = z0 + z;
                             if (!previous.contains(wx, wy, wz)) continue;
+                            if (previous.changedChunks != null && previous.changedChunks.contains(chunkKey(wx >> 4, wz >> 4))) continue;
                             int i = x + nx * (z + nz * y), j = previous.index(wx, wy, wz);
                             put(receive, i, get(previous.receive, j));
                             if (mode == Mode.LOCKED) {

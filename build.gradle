@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.calamidade_awakening'
-version = '0.17.2'
+version = '0.17.3'
 base { archivesName = 'calamidade_awakening' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -469,7 +469,7 @@ tasks.named('check') { dependsOn 'checkFrustum' }
 tasks.register('checkShaders') {
     group = 'verification'
     description = 'Compila os shaders fx do motor e do vfx-sample com o glslangValidator (common.glsl + #include).'
-    dependsOn rimuLib
+    dependsOn rimuLib, 'createMinecraftArtifacts'
     def roots = [layout.projectDirectory.dir('src/main/resources/assets').asFile,
                  layout.projectDirectory.dir('examples/vfx-sample/src/main/resources/assets').asFile]
     def out = layout.buildDirectory.dir('shader-check').get().asFile
@@ -624,16 +624,16 @@ tasks.register('checkApiCompat') {
     doLast {
         def java = launcher.get().executablePath.asFile.absolutePath
         def bases = new File(root, 'scripts/api-base').listFiles().findAll { it.name.endsWith('.txt') }.sort { it.name }
-        def runs = [[]] + bases.collect { ['--base', it.absolutePath] }
-        runs.each { extra ->
-            def process = ([java, '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', 'scripts/ApiCompat.java',
-                            '--jar', jarFile.get().asFile.absolutePath] + extra).execute(null, root)
-            def out = new StringBuilder(), err = new StringBuilder()
-            process.consumeProcessOutput(out, err)
-            int code = process.waitFor()
-            if (out) logger.lifecycle(out.toString().trim())
-            if (code != 0) throw new GradleException("checkApiCompat falhou:\n" + err.toString().trim())
-        }
+        // Parse the candidate once, then check the same class map against every release.
+        if (!bases) throw new GradleException('No API baselines found')
+        def extra = bases.collectMany { ['--check', it.absolutePath] }
+        def process = ([java, '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', 'scripts/ApiCompat.java',
+                        '--jar', jarFile.get().asFile.absolutePath] + extra).execute(null, root)
+        def out = new StringBuilder(), err = new StringBuilder()
+        process.consumeProcessOutput(out, err)
+        int code = process.waitFor()
+        if (out) logger.lifecycle(out.toString().trim())
+        if (code != 0) throw new GradleException("checkApiCompat falhou:\n" + err.toString().trim())
     }
 }
 tasks.named('check') { dependsOn 'checkApiCompat' }

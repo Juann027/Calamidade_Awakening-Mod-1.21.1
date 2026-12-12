@@ -27,6 +27,9 @@ public final class RimuStageBackend {
     private final NativeScreenFrame nativeScreen;
     /** 0.16.7: surface decals, drawn in the terrain surface pass. */
     private final DecalFrame decals;
+    private final CameraMotion motion = new CameraMotion();
+    String shakeSource() { return motion.summary(); }
+
     private boolean historyActive;
     private Object historyLevel;
     private int historyWidth, historyHeight;
@@ -60,6 +63,9 @@ public final class RimuStageBackend {
     private void draw(FxApi.Frame frame) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) { historyActive=false; return; }
+        motion.reset();
+        // The screen accumulator belongs to this stage. Never inherit displacement from a previous draw.
+        frame.screen().shake = 0;
         var view = mc.gameRenderer.getMainCamera();
         Vec3 camera = view.getPosition();
         var look = view.getLookVector();
@@ -113,6 +119,7 @@ public final class RimuStageBackend {
             frame.pass("composite_wake",u->{});
             effectPasses++;
         }
+        frame.screen().shake = motion.amount();
         PerfOverlay.passes(effectPasses);
     }
 
@@ -195,6 +202,8 @@ public final class RimuStageBackend {
                 failedPosts.add(id);
                 LOGGER.error("Post layer {} failed and was disabled for this session", id, failure);
             }
+            motion.request(frame.screen().shake, id, sample.event().order());
+            frame.screen().shake = 0;
             // Count what was really queued, including passes issued before a failure.
             budget.charge(hero, context.used());
             passes += context.used();
@@ -210,7 +219,9 @@ public final class RimuStageBackend {
         PerfOverlay.heroes(heroes, budget.used(true));
         PerfOverlay.passCut(budget.refused() > 0);
         float strongest = 0;
-        float impulse = 0;
+        float intensity = dev.calamidade_awakening.config.ClientConfig.screenEffects();
+        boolean shakes = dev.calamidade_awakening.config.ClientConfig.cameraShake()
+            && dev.calamidade_awakening.config.ClientConfig.motionEffects();
         float flash = 0, monochrome = 0;
         boolean allowFlash = !mc.options.hideLightningFlash().get();
         int flashColor = 0xFFFFFFFF;
@@ -223,7 +234,8 @@ public final class RimuStageBackend {
                 : mark.kind() == dev.calamidade_awakening.api.VisualKind.NEXUS ? .60 : .58;
             float release = (float) (Timeline.envelope(mark.progress(), onset, onset + .02, onset + .045, onset + .17)
                 * Math.max(0, 1 - mark.distance() / 64));
-            impulse = Math.max(impulse, release);
+            motion.builtIn(mark.kind().definition() == null, release, intensity, shakes,
+                mark.kind().networkKey(), mark.event().order());
             if (!allowFlash) continue;
             var definition = mark.kind().definition();
             float tint = release * .09f;
@@ -241,10 +253,7 @@ public final class RimuStageBackend {
             }
         }
         // Engine screen effects follow the same accessibility settings as addon post layers (0.6.2).
-        float intensity = dev.calamidade_awakening.config.ClientConfig.screenEffects();
         frame.screen().bloom = Math.max(frame.screen().bloom, strongest * .18f * intensity);
-        if (dev.calamidade_awakening.config.ClientConfig.cameraShake() && dev.calamidade_awakening.config.ClientConfig.motionEffects())
-            frame.screen().shake = Math.max(frame.screen().shake, impulse * .22f * intensity);
         if (flash * intensity > .001f) frame.screen().addFlash(flashColor, flash * intensity);
         if (monochrome * intensity > .001f) {
             frame.screen().desaturate = Math.max(frame.screen().desaturate, monochrome * intensity);
@@ -276,6 +285,11 @@ public final class RimuStageBackend {
     }
 
     void releaseScreen() {
+        beams.releaseData();
+        terrain.releaseData();
+        lights.releaseData();
+        sky.releaseData();
+        motion.reset();
         nativeScreen.release();
         historyActive=false; historyLevel=null; historyCamera=null;
     }

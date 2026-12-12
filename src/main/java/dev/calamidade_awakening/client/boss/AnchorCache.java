@@ -60,6 +60,10 @@ public final class AnchorCache {
 
     @SubscribeEvent
     public static void loggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        clear();
+    }
+
+    public static void clear() {
         CAPTURES.clear();
         WANTED.clear();
     }

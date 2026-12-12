@@ -37,17 +37,23 @@ public class ApiCompat {
 
     public static void main(String[] args) throws Exception {
         String jar = null, base = null;
+        List<Path> checks = new java.util.ArrayList<>();
         boolean write = false;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--jar" -> jar = args[++i];
                 case "--base" -> base = args[++i];
+                case "--check" -> checks.add(Path.of(args[++i]));
                 case "--write" -> write = true;
                 default -> throw new IllegalArgumentException("argumento desconhecido: " + args[i]);
             }
         }
         Map<String, Type> current = read(Path.of(jar));
-        if (base == null) { selfTest(current); return; }
+        if (base == null) {
+            selfTest(current);
+            for (Path path : checks) compareFile(current, path);
+            return;
+        }
         Path basePath = Path.of(base);
         if (write) {
             Files.createDirectories(basePath.getParent());
@@ -56,6 +62,10 @@ public class ApiCompat {
                 + current.values().stream().mapToInt(t -> t.members().size()).sum() + " membros em " + basePath);
             return;
         }
+        compareFile(current, basePath);
+    }
+
+    private static void compareFile(Map<String, Type> current, Path basePath) throws Exception {
         Map<String, Type> expected = parse(Files.readString(basePath, StandardCharsets.UTF_8));
         List<String> problems = compare(expected, current);
         int members = expected.values().stream().mapToInt(t -> t.members().size()).sum();

@@ -142,14 +142,6 @@ final class TrailFrame {
         boolean ended;
         double range;
         Basis basis;
-        /** Anchor entity id (−1 without one), last center and timeline age seen (classifying an end_effect). */
-        int entityId = -1;
-        Vec3 lastCenter;
-        double lastLocal;
-        /** An end_effect arrived: classified on the next frame (the entity removal may arrive after it). */
-        boolean pendingEnd;
-        /** The (sustained) instance was released. */
-        boolean released;
         /** 0.16.4: real age in seconds, seed and timeline sampler of the last sample (emission rows, materials). */
         double seconds;
         float seed;
@@ -212,26 +204,17 @@ final class TrailFrame {
         emissionTexture = 0;
     }
 
-    /**
-     * An {@code end_effect} (or a reconciliation drop) for an instance. The server sends it for explicit stops, but
-     * also when the instance ends naturally, when its anchor entity is removed (a projectile hits) and when the player
-     * leaves its range; only an explicit cut may clear. Without a new packet the client classifies it: a natural end
-     * (the timeline reached its end) fades at once; otherwise the decision waits one frame, so the entity removal
-     * that travels with it can arrive, and an anchor gone or a player out of range also fades. What remains is a cut,
-     * which follows each trail's {@link Trail.StopMode}.
-     */
-    void stopped(long order) {
+    /** Explicit cuts respect each trail's stop policy. Anchor and range loss finish the trail. */
+    void stopped(long order, dev.calamidade_awakening.net.EndReason reason) {
         particles.stopped(order);
         Instance inst = live.get(order);
         if (inst == null) return;
-        // Natural end: the timeline reached its last ticks, and a sustained instance was released (its loop never ends).
-        if ((!inst.kind.sustained() || inst.released) && inst.lastLocal >= inst.kind.duration - 3) { end(inst); return; }
-        inst.pendingEnd = true;
+        if (!reason.cutTrails()) end(inst);
+        else if (cut(inst)) live.remove(order);
     }
 
     /** Natural end, anchor loss or range exit: emission stops, histories fade. */
     private void end(Instance inst) {
-        inst.pendingEnd = false;
         if (!inst.ended) { inst.ended = true; stats.ended++; stats.endedTotal++; }
         for (Emitter e : inst.emitters) {
             if (e.history != null) { e.history.interrupt(); e.emitting = false; }
@@ -239,22 +222,8 @@ final class TrailFrame {
         }
     }
 
-    /** Classifies pending ends (see {@link #stopped}). */
-    private void classify(ClientLevel current, Vec3 cam) {
-        for (Iterator<Instance> it = live.values().iterator(); it.hasNext(); ) {
-            Instance inst = it.next();
-            if (!inst.pendingEnd) continue;
-            var entity = inst.entityId < 0 ? null : current.getEntity(inst.entityId);
-            boolean anchorGone = inst.entityId >= 0 && (entity == null || entity.isRemoved() || !entity.isAlive());
-            boolean outOfRange = inst.lastCenter != null && cam != null && inst.lastCenter.distanceTo(cam) > inst.range - 2;
-            if (anchorGone || outOfRange) { end(inst); continue; }
-            if (cut(inst)) it.remove();
-        }
-    }
-
     /** An explicit cut: CLEAR trails go at once, FADE ones decay. Returns true when nothing is left. */
     private boolean cut(Instance inst) {
-        inst.pendingEnd = false;
         boolean keep = false;
         for (Emitter e : inst.emitters) {
             if (e.trail.stopMode() == Trail.StopMode.FADE && e.history != null) {
@@ -291,7 +260,6 @@ final class TrailFrame {
         disabled = false;
         if (current == null) return;
         now = current.getGameTime() + partial;
-        classify(current, event.getCamera().getPosition());
         update(current, partial);
         var limits = limits(frameLimits);
         profile = limits.name();
@@ -347,7 +315,6 @@ final class TrailFrame {
             if (kind == null || kind.trails().isEmpty()) continue;
             seen.add(event.order());
             Instance inst = live.computeIfAbsent(event.order(), o -> new Instance(o, kind));
-            if (inst.pendingEnd) continue;
             inst.ended = false;
             sample(inst, event, now, partial);
         }
@@ -386,13 +353,9 @@ final class TrailFrame {
         Vec3 center = scene.origin(event, partial);
         Basis basis = scene.basis(event, partial);
         inst.basis = basis;
-        inst.entityId = event.entityId();
-        inst.lastLocal = local;
-        inst.released = scene.released(event.order());
         inst.seconds = realAge / 20.0;
         inst.seed = (event.seed() & 0xFFFFL) / 65535f;
         inst.sampler = sampler;
-        if (center != null) inst.lastCenter = center;
         for (Emitter e : inst.emitters) {
             Trail tr = e.trail;
             Trail.State st = tr.sample(sampler);

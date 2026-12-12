@@ -6,17 +6,13 @@ keeps its own detailed limitations section (links at the end). Deferred features
 
 ## Known problems
 
-Confirmed or reported problems that are not fixed yet. The 0.17.3 milestone (Stability & Regression Fixes) is where they
-are planned; nothing here is fixed in 0.17.2.
-
 | Problem | Status | Where |
 |---|---|---|
-| `SURFACE_LOCKED` decals silently fall back to `PROJECTED` behaviour when the receiver-mask budget is exhausted (should degrade boundedly or reject, reported in F7) | confirmed by design review; recorded since 0.16.7 | [Decals](systems/DECALS.md) |
-| Decal receiver masks are not rebuilt when a decal's chunk unloads and reloads | confirmed; recorded since 0.16.7 | [Decals](systems/DECALS.md) |
-| Decal receivers are block cells: partial blocks (slabs, stairs, paths, snow layers) are covered as full cells | limitation, recorded since 0.16.7 | [Decals](systems/DECALS.md) |
-| No explicit end reason on an instance end: decals approximate natural end vs cancellation from timing; particles apply one policy to every end | design gap, recorded since 0.16.7 / 0.16.8 | [ROADMAP](ROADMAP.md#deferred-features) |
-| Unintended screen shaking | reported by the maintainer for 0.17.3; not yet reproduced or traced in the repository | [Impact & Distortion](systems/IMPACT_DISTORTION.md) |
-| Effect lifecycle issues (instances outliving their owner or ending abruptly) | reported for 0.17.3; the 0.15 orphan reconciliation (`live_v1`, `testOrphans`) covers the known cases | [Lighting, life cycle](systems/LIGHTING.md) |
+| Receiver budget exhaustion | 0.17.3 skips unrepresentable rows. Existing grids may clip growth. | [Decals](systems/DECALS.md) |
+| Receiver reload | 0.17.3 recaptures changed chunks. Original block identity across an absence is unknowable. | [Decals](systems/DECALS.md) |
+| Slabs, stairs, paths and snow layers | Whole-cell approximation remains, including possible tint on overlapping entities. | [Decals](systems/DECALS.md) |
+| Unintended shaking | Unrequested compositor impulse identified. The maintainer's exact scene still needs confirmation. | [Procedure](TESTE-REAL.md) |
+| Owner lifetime | Explicit ends replace the clock heuristics. Lost ends reconcile as cancellation. Independent effects still outlive owners by design. | [Integration](systems/INTEGRATION.md) |
 | Moonrise does not start together with RimuLib 1.3.0 | external incompatibility (RimuLib) | [RIMULIB.md](RIMULIB.md) |
 | The largest terrain edits still cost planner and writer time beyond the 0.16.6 fast path | performance limitation | [Terrain](systems/TERRAIN.md) |
 

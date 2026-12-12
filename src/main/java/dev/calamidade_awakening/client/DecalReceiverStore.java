@@ -24,7 +24,7 @@ final class DecalReceiverStore {
     private final Map<DecalFrame.Item, DecalReceivers.Grid> grids = new IdentityHashMap<>();
     /** Texel offset of each grid in the pool (stable until the layout changes). */
     private final Map<DecalReceivers.Grid, Integer> offsets = new IdentityHashMap<>();
-    /** Items whose box is too large for a mask: drawn as unmasked projections (counted in overflow). */
+    /** Items whose box is too large for a mask: rejected (counted in overflow). */
     private final java.util.Set<DecalFrame.Item> oversized = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
     private float[] pool = new float[0];
@@ -34,7 +34,7 @@ final class DecalReceiverStore {
     private int minDirtyRow = Integer.MAX_VALUE, maxDirtyRow = -1;
     /** Counters (F7, tests). */
     int captures, probes, waiting, overflow;
-    long invalidated, acquired;
+    long invalidated, acquired, chunkChanges, rejected;
     double lastCaptureMs, maxCaptureMs;
 
     /** Mask kind a decal needs. */
@@ -57,6 +57,10 @@ final class DecalReceiverStore {
         DecalReceivers.Mode mode = mode(it.decal);
         if (mode == DecalReceivers.Mode.NONE) return null;
         DecalReceivers.Grid grid = grids.get(it);
+        if (grid != null && !grid.captured()) {
+            // Keep the footprint and the unchanged chunks' history. Normal capture budget applies.
+            return capture(it, level, mode, grid, grid.bounds());
+        }
         if (grid != null && it.detached()) return grid;
         // A turning decal takes the disc its rectangle sweeps, so it does not recapture every frame; others their box.
         boolean turns = it.decal.spin() != 0 || it.decal.track(Decal.Param.ROTATION) != null;
@@ -71,6 +75,12 @@ final class DecalReceiverStore {
             if (grid == null && oversized.add(it)) overflow++;
             return grid;
         }
+        return capture(it, level, mode, grid, target);
+    }
+
+    private DecalReceivers.Grid capture(DecalFrame.Item it, ClientLevel level, DecalReceivers.Mode mode,
+                                        DecalReceivers.Grid grid, int[] target) {
+        oversized.remove(it);
         long cells = DecalReceivers.cells(target);
         long cost = cells + cells / 4;   // cells plus the one-cell border, roughly
         if (cost > budget && budget < DecalReceivers.CAPTURE_BUDGET) { waiting++; return grid; }
@@ -88,11 +98,11 @@ final class DecalReceiverStore {
         return next;
     }
 
-    /**
-     * True when the item needs a mask but its box is larger than {@link DecalReceivers#MAX_CELLS}: it is drawn as an
-     * unmasked projection rather than not at all.
-     */
-    boolean unmasked(DecalFrame.Item it) { return !oversized.isEmpty() && oversized.contains(it); }
+    boolean oversized(DecalFrame.Item it) { return oversized.contains(it); }
+
+    void chunkChanged(int x, int z) {
+        for (var grid : grids.values()) if (grid.invalidateChunk(x, z)) chunkChanges++;
+    }
 
     /** Grid of an item, or null. */
     DecalReceivers.Grid grid(DecalFrame.Item it) { return grids.get(it); }
@@ -244,6 +254,7 @@ final class DecalReceiverStore {
     }
 
     private int flags(ClientLevel level, int x, int y, int z) {
+        if (!level.getChunkSource().hasChunk(x >> 4, z >> 4)) return 0;
         cursor.set(x, y, z);
         return flags(level, cursor, level.getBlockState(cursor));
     }
@@ -265,7 +276,7 @@ final class DecalReceiverStore {
     /** One-line summary (F7, tests). */
     String summary() {
         return String.format(java.util.Locale.ROOT,
-            "receivers %d grids · %d mask texels · captures %d (last %.2f ms, max %.2f ms) · waiting %d · invalidated %d · acquired %d · overflow %d",
-            grids.size(), usedTexels, captures, lastCaptureMs, maxCaptureMs, waiting, invalidated, acquired, overflow);
+            "receivers %d grids · %d mask texels · captures %d (last %.2f ms, max %.2f ms) · waiting %d · invalidated %d · acquired %d · overflow %d · chunk changes %d · rejected %d",
+            grids.size(), usedTexels, captures, lastCaptureMs, maxCaptureMs, waiting, invalidated, acquired, overflow, chunkChanges, rejected);
     }
 }

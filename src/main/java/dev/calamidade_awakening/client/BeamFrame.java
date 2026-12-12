@@ -488,4 +488,9 @@ final class BeamFrame {
         }
         return n;
     }
+
+    void releaseData() {
+        texture.release();
+        pathTexture.release();
+    }
 }
