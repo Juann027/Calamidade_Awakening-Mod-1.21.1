@@ -1,7 +1,7 @@
 package dev.calamidade_awakening.net;
 
 import com.mojang.logging.LogUtils;
-import cyou.rimuru.rimulib.mc1211.api.AimApi;
+import dev.calamidade_awakening.item.AbilityBackend;
 import dev.calamidade_awakening.CalamidadeAwakening;
 import dev.calamidade_awakening.api.Basis;
 import dev.calamidade_awakening.api.Cooldowns;
@@ -469,13 +469,13 @@ public final class StageNetwork {
         long now = level.getGameTime();
         EffectSource source = EffectSource.player(player);
         if (!COOLDOWNS.ready(source, kind.id, now)) return false;
-        Vec3 center = AimApi.ground(player, 32, 12).add(0, 2, 0);
+        Vec3 center = AbilityBackend.INSTANCE.target(player);
         var addon = kind.addon();
         if (kind.id < 0 && addon == null) return false;
         boolean accepted = addon == null ? Effects.start(ResourceLocation.parse(kind.networkKey()), player, center).isPresent()
             : addon.action().cast(player, center, addon.power() == null ? 1 : addon.power().clamp(power));
         if (!accepted) return false;
-        COOLDOWNS.start(source, kind.id, now, addon == null ? kind.duration + 10 : addon.card().cooldown());
+        COOLDOWNS.start(source, kind.id, now, AbilityBackend.cooldown(kind));
         return true;
     }
 

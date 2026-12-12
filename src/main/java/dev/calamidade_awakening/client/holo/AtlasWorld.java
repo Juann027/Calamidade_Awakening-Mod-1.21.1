@@ -1,7 +1,7 @@
 package dev.calamidade_awakening.client.holo;
 
 import cyou.rimuru.rimulib.mc1211.client.api.FilmApi;
-import cyou.rimuru.rimulib.mc1211.client.api.MenuApi;
+import dev.calamidade_awakening.client.AbilityMenu;
 import dev.calamidade_awakening.CalamidadeAwakening;
 import dev.calamidade_awakening.api.holo.HoloGeometry;
 import dev.calamidade_awakening.api.holo.HoloInputArbiter;
@@ -167,7 +167,7 @@ public final class AtlasWorld {
     private static boolean canSummon(Minecraft mc) {
         LocalPlayer player = mc.player;
         return player != null && mc.level != null && player.isAlive() && !player.isSpectator() && !FilmApi.active()
-            && !MenuApi.capturesInput();
+            && !AbilityMenu.INSTANCE.capturesInput();
     }
 
     // ================================================================ placement
@@ -454,7 +454,7 @@ public final class AtlasWorld {
     private void tick() {
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || mc.level != level || !player.isAlive() || player.isSpectator()
-            || incompatible(mc.screen) || MenuApi.capturesInput()) {
+            || incompatible(mc.screen) || AbilityMenu.INSTANCE.capturesInput()) {
             closeNow();
             return;
         }

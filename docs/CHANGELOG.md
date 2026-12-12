@@ -7,6 +7,11 @@ now a short redirect). Engine releases are published only from explicitly author
 
 Older entries are in Portuguese and are kept as written (language policy).
 
+# 0.19.1 — Ability and menu adapters (experimental)
+
+Use server and clients on the same version. Pair with sample 1.19.1. RimuLib 1.3.0 remains required.
+Keep Focus, addon cards, independent demo keys, server targeting, power and cooldowns behind the existing provider.
+
 # 0.19.0 — Native networking (experimental)
 
 Use server and clients on the same version. Install sample 1.19.0 with engine 0.19.0.

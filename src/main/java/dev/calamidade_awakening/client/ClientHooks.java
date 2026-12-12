@@ -3,12 +3,8 @@ package dev.calamidade_awakening.client;
 import dev.calamidade_awakening.net.Net;
 import dev.calamidade_awakening.net.EndReason;
 import cyou.rimuru.rimulib.mc1211.client.api.FilmApi;
-import cyou.rimuru.rimulib.mc1211.client.api.MenuApi;
-import cyou.rimuru.rimulib.mc1211.api.SkillApi;
 import dev.calamidade_awakening.CalamidadeAwakening;
 import dev.calamidade_awakening.api.VisualKind;
-import dev.calamidade_awakening.item.AwakeningSkill;
-import dev.calamidade_awakening.item.AwakeningSkills;
 import dev.calamidade_awakening.net.CastRequest;
 import dev.calamidade_awakening.net.StageEvent;
 import dev.calamidade_awakening.client.geometry.MeshRenderer;
@@ -250,19 +246,8 @@ public final class ClientHooks {
                 receive(packet));
             event.enqueueWork(() -> {
                 BACKEND.install();
-                cyou.rimuru.rimulib.mc1211.client.api.UiApi.onMenuDraw((graphics,partial) -> {
-                    var set = cyou.rimuru.rimulib.mc1211.client.magic.WhiteSpace.openSet();
-                    if (set != AwakeningSkills.SET) return;
-                    var chosen = cyou.rimuru.rimulib.mc1211.client.magic.ClientSkills.selected(set);
-                    if (!(chosen instanceof AwakeningSkill skill)) return;
-                    var panel = dev.calamidade_awakening.api.v1.client.AddonLayers.panel(skill.visual.networkKey());
-                    if (panel == null) return;
-                    graphics.pose().pushPose();
-                    try { panel.accept(new dev.calamidade_awakening.api.v1.client.AddonLayers.Panel(graphics,partial)); }
-                    finally { graphics.pose().popPose(); }
-                });
+                AbilityMenu.INSTANCE.install();
                 FilmApi.enableKey();
-                MenuApi.source(CalamidadeAwakening.ID).order(5);
             });
         }
 
@@ -405,12 +390,9 @@ public final class ClientHooks {
                 : Component.literal(dev.calamidade_awakening.CalamidadeAwakening.NAME + ": " + mode.name()), true);
         }
         DEMOS.forEach((kind, key) -> poll(mc, key, kind));
-        if (mc.player != null && SkillApi.holds(mc.player, AwakeningSkills.SET)) {
-            for (AwakeningSkill skill : AwakeningSkills.values()) {
-                KeyMapping key = MenuApi.key(skill);
-                if (key != null && !DEMOS.containsValue(key)) poll(mc, key, skill.visual);
-            }
-        }
+        if (mc.player != null) AbilityMenu.INSTANCE.bindings(mc.player, (key, kind) -> {
+            if (!DEMOS.containsValue(key)) poll(mc, key, kind);
+        });
     }
 
     @SubscribeEvent
@@ -873,12 +855,12 @@ public final class ClientHooks {
     @SubscribeEvent public static void useFocus(net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {
         Minecraft mc = Minecraft.getInstance();
         if (!event.isUseItem() || event.isCanceled() || dev.calamidade_awakening.client.holo.AtlasWorld.isOpen() || mc.player == null || mc.screen != null
-            || FilmApi.active() || MenuApi.capturesInput() || !mc.player.getItemInHand(event.getHand()).is(AwakeningSkills.FOCUS.get())) return;
-        var selected = cyou.rimuru.rimulib.mc1211.client.magic.ClientSkills.selected(AwakeningSkills.SET);
-        if (selected instanceof AwakeningSkill skill && ClientNet.canSend(CastRequest.PACKET)) {
+            || FilmApi.active() || AbilityMenu.INSTANCE.capturesInput() || !AbilityMenu.INSTANCE.focus(mc.player.getItemInHand(event.getHand()))) return;
+        var selected = AbilityMenu.INSTANCE.selected();
+        if (selected != null && ClientNet.canSend(CastRequest.PACKET)) {
             event.setCanceled(true);
             event.setSwingHand(false);
-            ClientNet.send(request(skill.visual));
+            ClientNet.send(request(selected));
         }
     }
 
@@ -886,17 +868,13 @@ public final class ClientHooks {
     public static CastRequest castRequest(VisualKind kind) { return request(kind); }
 
     static CastRequest request(VisualKind kind) {
-        if (kind.addon() != null && kind.addon().power() != null) {
-            for (var skill : AwakeningSkills.values()) if (skill.visual == kind)
-                return new CastRequest(kind.id,cyou.rimuru.rimulib.mc1211.client.magic.SkillTuning.power(skill));
-        }
-        return new CastRequest(kind.id,1);
+        return new CastRequest(kind.id, AbilityMenu.INSTANCE.power(kind));
     }
 
     private static void poll(Minecraft mc, KeyMapping key, VisualKind kind) {
         while (key.consumeClick()) {
             if (mc.player != null && mc.level != null && mc.screen == null
-                && !dev.calamidade_awakening.client.holo.AtlasWorld.isOpen() && !FilmApi.active() && !MenuApi.capturesInput() && ClientNet.canSend(CastRequest.PACKET)) {
+                && !dev.calamidade_awakening.client.holo.AtlasWorld.isOpen() && !FilmApi.active() && !AbilityMenu.INSTANCE.capturesInput() && ClientNet.canSend(CastRequest.PACKET)) {
                 ClientNet.send(request(kind));
             }
         }

@@ -3,6 +3,9 @@
 ## Native infrastructure
 
 Since 0.19.0 all eleven play channels use NeoForge. See [protocol](systems/INTEGRATION.md#network-channels).
+Since 0.19.1 AbilityBackend owns registration, server casting and targeting. AbilityMenu provides bindings,
+selection and panel presentation. ClientHooks alone consumes keys and sends requests. ResourcePublisher
+binds addon namespaces. The original bootstrap handle remains available to existing binary consumers.
 
 ## Historical audit at 0.17.2
 

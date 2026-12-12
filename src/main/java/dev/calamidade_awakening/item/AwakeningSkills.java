@@ -11,15 +11,20 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-public final class AwakeningSkills {
+public final class AwakeningSkills implements AbilityBackend {
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(CalamidadeAwakening.ID);
     public static final DeferredItem<AwakeningFocus> FOCUS = ITEMS.registerItem("focus", AwakeningFocus::new,
         new Item.Properties().stacksTo(1));
     public static SkillSet SET;
     private static AwakeningSkill[] skills;
 
-    private AwakeningSkills() {}
-    public static void register(IEventBus bus) {
+    AwakeningSkills() {}
+
+    @Override public net.minecraft.world.phys.Vec3 target(ServerPlayer player) {
+        return cyou.rimuru.rimulib.mc1211.api.AimApi.ground(player, 32, 12).add(0, 2, 0);
+    }
+
+    @Override public void register(IEventBus bus) {
         VisualKind.seal();
         skills = java.util.Arrays.stream(VisualKind.values()).map(AwakeningSkill::new).toArray(AwakeningSkill[]::new);
         SET = SkillApi.register(CalamidadeAwakening.ID, "focus", 0x65E8C9, skills,
@@ -40,7 +45,7 @@ public final class AwakeningSkills {
             .toArray(AwakeningSkill[]::new);
     }
 
-    public static void cast(ServerPlayer player, int visual, float requestedPower) {
+    @Override public void cast(ServerPlayer player, int visual, float requestedPower) {
         AwakeningSkill skill = java.util.Arrays.stream(skills).filter(s -> s.visual.id == visual).findFirst().orElse(null);
         if (skill == null) return;
         var base = SkillApi.tuning(skill);

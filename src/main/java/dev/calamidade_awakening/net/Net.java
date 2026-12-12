@@ -17,7 +17,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class Net {
     private Net() {}
 
-    static final String PROTOCOL = "0.19.0";
+    static final String PROTOCOL = "0.19.1";
 
     public static final class Channel<T extends CustomPacketPayload> {
         private final CustomPacketPayload.Type<T> type;
@@ -62,7 +62,7 @@ public final class Net {
         registrar.playToServer(CastRequest.PACKET.type(), CastRequest.PACKET.codec(), (request, context) -> {
             if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator()
                     && Float.isFinite(request.power()) && request.visual() != -1)
-                dev.calamidade_awakening.item.AwakeningSkills.cast(player, request.visual(), request.power());
+                dev.calamidade_awakening.item.AbilityBackend.INSTANCE.cast(player, request.visual(), request.power());
         });
         StageEvent.PACKET.register(registrar);
         EndEffect.PACKET.register(registrar);

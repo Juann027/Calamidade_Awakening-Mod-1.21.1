@@ -6,8 +6,8 @@ kept below; none is assigned a date unless a milestone says so. Known problems a
 
 ## Current implementation status
 
-Last published release: **v0.14.0** (engine 0.14.0, VFX Sample 1.11.0). In the build: engine **0.19.0**, VFX Sample
-**1.19.0**, experimental, not published. The line 0.15.0–0.17.2 lives on development branches and is not merged into
+Last published release: **v0.14.0** (engine 0.14.0, VFX Sample 1.11.0). In the build: engine **0.19.1**, VFX Sample
+**1.19.1**, experimental, not published. The line 0.15.0–0.17.2 lives on development branches and is not merged into
 `main` (merging needs the maintainer's authorisation).
 
 | Version | Content | Status | Chapter |

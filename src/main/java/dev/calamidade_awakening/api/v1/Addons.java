@@ -107,7 +107,7 @@ public final class Addons {
 
     /** Bind the resource owner's JAR so RimuLib can resolve shader files in its Java module. */
     public static void resources(String namespace, Class<?> owner) {
-        cyou.rimuru.rimulib.mc1211.api.RimulibApi.connect(namespace, Objects.requireNonNull(owner));
+        dev.calamidade_awakening.item.ResourcePublisher.INSTANCE.publish(namespace, Objects.requireNonNull(owner));
     }
     /** Publishes a card whose cast starts the effect at the aimed point for the caster. */
     public static void publish(ResourceLocation id, Card card) {

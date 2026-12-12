@@ -3,7 +3,7 @@ package dev.calamidade_awakening;
 import cyou.rimuru.rimulib.mc1211.RimuMod;
 import cyou.rimuru.rimulib.mc1211.api.RimulibApi;
 import dev.calamidade_awakening.net.Net;
-import dev.calamidade_awakening.item.AwakeningSkills;
+import dev.calamidade_awakening.item.AbilityBackend;
 import dev.calamidade_awakening.config.ClientConfig;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -18,13 +18,14 @@ public final class CalamidadeAwakening {
      * presentation-only rename (docs/REBRANDING.md); {@link #ID} is technical identity and must stay stable.
      */
     public static final String NAME = "Calamidade_Awakening";
+    /** Legacy bootstrap handle retained for binary consumers. */
     public static final RimuMod RIMU = RimulibApi.connect(ID, CalamidadeAwakening.class);
 
     /**
      * Build kind: "release" on a release candidate or a published release. A development build says what it is in the
      * log, in the mod list description and in F7, so nobody mistakes it for a published file.
      */
-    public static final String BUILD = "experimental (0.19.0 Native Networking)";
+    public static final String BUILD = "experimental (0.19.1 Ability and menu adapters)";
 
     public CalamidadeAwakening(IEventBus bus, ModContainer container) {
         if (!"release".equals(BUILD))
@@ -32,7 +33,7 @@ public final class CalamidadeAwakening {
         container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         // 0.10.0: limits by source (per player, per mob, per block, slots reserved for players), per world.
         container.registerConfig(ModConfig.Type.SERVER, dev.calamidade_awakening.config.ServerConfig.SPEC);
-        AwakeningSkills.register(bus);
+        AbilityBackend.INSTANCE.register(bus);
         bus.addListener(Net::register);
         // 0.13.0: boss controllers (state saved on the entity).
         dev.calamidade_awakening.boss.BossServer.register(bus);

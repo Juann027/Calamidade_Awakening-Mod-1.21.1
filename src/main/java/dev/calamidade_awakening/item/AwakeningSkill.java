@@ -10,7 +10,7 @@ public final class AwakeningSkill implements Skill {
     @Override public String title() { return visual.localizedTitle(); }
     @Override public String tier() { return visual.addon() == null ? "AWAKENING" : visual.addon().card().tier(); }
     @Override public int color() { return visual.color; }
-    @Override public int cooldown() { return visual.addon() == null ? visual.duration + 10 : visual.addon().card().cooldown(); }
+    @Override public int cooldown() { return AbilityBackend.cooldown(visual); }
     @Override public int duration() { return visual.duration; }
     @Override public int defaultKey() { return 0; }
     @Override public boolean powerSliders() { return visual.addon() != null && visual.addon().power() != null; }
