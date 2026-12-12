@@ -45,6 +45,8 @@ import java.util.function.Supplier;
  */
 final class RoteiroCliente implements Runnable {
     private static final Path RELATORIO = Path.of("calamidade-teste-cliente.txt");
+    // The world is copied from testGame. Its overlap and protection tests already excavated z=0.
+    private static final int CLIENT_Z = 512;
     private static boolean iniciado;
 
     private final Minecraft mc = Minecraft.getInstance();
@@ -67,6 +69,10 @@ final class RoteiroCliente implements Runnable {
             escrever("# Calamidade_Awakening: teste em jogo no cliente, " + java.time.LocalDateTime.now(), false);
             escrever("# " + noCliente(() -> com.mojang.blaze3d.systems.RenderSystem.getBackendDescription() + " · "
                 + org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_RENDERER)), true);
+            var graphics = noCliente(() -> mc.options.graphicsMode().get());
+            escrever("# Graphics " + graphics, true);
+            if (Boolean.getBoolean("calamidade.testFabulous"))
+                check("Fabulous actually enabled", graphics == net.minecraft.client.GraphicsStatus.FABULOUS, graphics.toString());
             cenarios();
             escrever("FIM cliente", true);
         } catch (Throwable failure) {
@@ -102,7 +108,7 @@ final class RoteiroCliente implements Runnable {
      * leva dados de block entity; o caminho do jogo manda {@code getUpdatePacket()} de cada block entity mudada).
      */
     private void dadosDeBlockEntity() throws Exception {
-        int cx = 5400, cz = 0;
+        int cx = 5400, cz = CLIENT_Z;
         forcar(cx, cz, 24);
         olhar(cx, cz);
         renderizado();
@@ -145,11 +151,17 @@ final class RoteiroCliente implements Runnable {
 
     /** Etapa 2: luz recalculada pelo cliente e imagem de dia e de noite, Terrain API x setBlock. */
     private void luzNoCliente() throws Exception {
-        int cx = 5000, cz = 0, dz = 48;
+        int cx = 5000, cz = CLIENT_Z, dz = 48;
         forcar(cx, cz, 32);
         forcar(cx, cz + dz, 32);
         olhar(cx, cz);
         renderizado();
+        boolean flat = noServidor(() -> {
+            for (BlockPos pos : BlockPos.betweenClosed(cx - 18, -12, cz - 18, cx + 18, 18, cz + 18))
+                if (level().getBlockState(pos) != level().getBlockState(pos.offset(0, 0, dz))) return false;
+            return !level().getBlockState(new BlockPos(cx, 0, cz)).isAir();
+        });
+        check("matching unexcavated sites before lighting comparison", flat, "z=" + cz);
         int c0 = TerrainWorks.counters()[2];
         noServidor(() -> Effects.start(CalamidadeTeste.LUZ, level(), new Vec3(cx + .5, 1, cz + .5)).isPresent());
         aguardar(() -> TerrainWorks.counters()[2] > c0 && !TerrainWorks.busy(), 400);
@@ -215,9 +227,11 @@ final class RoteiroCliente implements Runnable {
 
     /** Etapa 1: jogador em modo aventura não edita; em sobrevivência, edita. */
     private void modoAventura() throws Exception {
-        int cx = 5200, cz = 0;
+        int cx = 5200, cz = CLIENT_Z;
         forcar(cx, cz, 24);
         ticks(20);
+        check("adventure target starts solid", noServidor(() -> !level().getBlockState(new BlockPos(cx, 0, cz)).isAir()),
+            "z=" + cz);
         int recusas0 = TerrainWorks.counters()[5 + TerrainWorks.Reason.PERMISSION.ordinal()];
         noServidor(() -> jogador().setGameMode(GameType.ADVENTURE));
         boolean comecou = noServidor(() -> Effects.start(CalamidadeTeste.CRATERA, jogador(), new Vec3(cx + .5, 1, cz + .5)).isPresent());
