@@ -101,7 +101,7 @@ The tools from 0.5.0 exist to close these items. The procedure is in TESTE-REAL.
   over bright scenes, shaderpacks (Gradle rebuild and the software-rendered in-game run are done).
 
 - Absolute cost per effect and per pass on the RTX 4060 with VSync off (the 0.11.2 measurement was capped at 144 Hz) and on integrated graphics (LOW profile); AUTO going up on a physical GPU.
-- Synchronization between two clients on a dedicated server: observer, late join, leaving and returning to range, dimension change.
+- Two-client loopback results are in [VALIDACAO](VALIDACAO.md). Confirm range exit, return and visual agreement with remote observers.
 - The pipeline in Fast, Fancy, Fabulous and with rendering mods (Sodium/Embeddium, Iris/Oculus).
 - Look of the beams and the light on a physical GPU (day, night, underwater) and cost of the `beams` and `lights` passes at the HIGH cap.
 - Triggers and per-source limits with two players on a dedicated server (TESTE-REAL.md, part 5) and RespectCraft running the Finisher Engine with Calamidade effects.

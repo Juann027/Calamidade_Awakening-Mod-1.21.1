@@ -18,6 +18,22 @@ No timing threshold changed. See [TESTE-REAL](TESTE-REAL.md) for hardware gates.
 | C2ME, ScalableLux, Distant Horizons, Moonrise | NOT TESTED | Retest individually, particularly the historical mixin conflict. |
 | Fabulous, physical GPU, art direction | NOT TESTED | Approval required. |
 
+### Candidate replay after the fixture fixes
+
+The candidate independently passed **95/95** on testSpaceGame -PspaceReplays=3, including the
+original 67 tests. On llvmpipe the medians of the three mixed 64-object window medians were
+27.18 / 29.09 / 32.56 / 34.50 ms at LOW / BALANCED / HIGH / ULTRA. Median window p99 values
+were 51.37 / 50.20 / 66.99 / 88.24 ms. testCosmosGame passed **63/63**. The rings screenshot
+shows lit and shadowed hemispheres with front and back ring occlusion. Physical approval is open.
+
+A loopback NeoForge 21.1.267 server with two independent 480×270 clients passed six server assertions.
+Peer 2 joined 45 seconds after beacon start and reconnected after Nether travel. The eclipse stopped,
+the boss reached combate and the simple crater wrote 1,135 blocks from 2,418 planned. Two ticks of
+commit work took 30.35 ms, worst 19.15 ms, reported server MSPT 3.00. First Nether travel caused a
+10.78 s stall under three JVMs. No packet counts on this branch. With the test metadata retargeted,
+the unmodified Studio exporter classes loaded and the synthetic dimension event appeared in the server
+list. The original metadata still excludes this version. Do not ship the fixture.
+
 ### Regression record
 
 The corrected candidate at a837414 passed **98/98** in testGame (90 scenarios + 8 restart checks)
@@ -25,7 +41,7 @@ with no parallel graphics or build load. Large crater 31.6 ms, undo 31.7 ms, pro
 classic 9.2 ms worst tick. Single two-CPU cloud run. It passed **67/67** in the space lab on
 llvmpipe (Mesa 25.0.7, LLVM 19.1.7). In particular, all film cases played, the cube had no
 unrequested shake in ten live samples, and the camera returned on natural end, stop and dimension
-change. The art, physical GPU, multiplayer and external mod gates for this exact release remain open.
+change. Art, hardware, remote multiplayer and external mod approval remain open.
 The published baselines remain 0.12.0, 0.13.0 and 0.14.0. Candidate JARs are local build artifacts.
 Engine SHA-256 `88cd6b0e3e48096f8978b2ef80bdc732e5d801767b90db3472838ebb4a242db5`,
 sample SHA-256 `65783ba01fd0802f1f83f7dd481fbec0ccf644c29f28749493e906c11e39171f`.
