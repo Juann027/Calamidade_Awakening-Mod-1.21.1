@@ -609,6 +609,8 @@ final class SkySprites {
 
     /** Releases the buffers (resource reload, leaving the world); the textures are released by {@link SkyTextures}. */
     void clear() {
+        data.release();
+        dataId = 0;
         if (buffer != null) buffer.close();
         buffer = null;
         if (bytes != null) bytes.close();
