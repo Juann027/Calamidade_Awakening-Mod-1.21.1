@@ -1,5 +1,19 @@
 # Validação, medições e limites
 
+## Final cloud artifacts and open gates
+
+Java 21, NeoForge 21.1.267 and RimuLib 1.3.0. The following local outputs are unpublished.
+
+```text
+37a9df0d9ef2555c407526ca6fcdc72ccb9a415e5d11da94d901fe5a8e3bd5cd  calamidade_awakening-0.18.0.jar
+65783ba01fd0802f1f83f7dd481fbec0ccf644c29f28749493e906c11e39171f  vfx-sample-1.18.0.jar
+```
+
+The native replay of the shared trail lab still missed short-lived geometry at low frame rates.
+The candidate has no independent pass for that lab. Test on a physical GPU before release.
+The sparse AUTO regression has pure coverage on this branch. The in-game 45-second measurement
+was run on the native branch. Neither branch is approved for publication.
+
 ## 0.18.0 candidate gates (unpublished)
 
 Same cloud environment as 0.17.3 below. Rebuild from dev/rc-0.18.0 using [RELEASING](RELEASING.md).
