@@ -159,6 +159,9 @@ final class RoteiroChefe implements Runnable {
         // Fora da tela: vira o jogador para trás; a captura é carregada por até 10 ticks, depois vale o estático.
         noServidor(() -> jogador().teleportTo(overworld(), X + .5, 2, Z + .5, 180, 10));
         ticks(4);
+        // A client can still publish the previous on-screen frame after four server ticks.
+        // Preserve the carried/static assertion and fail if no offscreen frame arrives in time.
+        aguardar(() -> noClienteSemErro(() -> AnchorCache.stats()[0] == 0), 20);
         int[] fora = noCliente(AnchorCache::stats);
         ticks(30);
         int[] depois = noCliente(AnchorCache::stats);
