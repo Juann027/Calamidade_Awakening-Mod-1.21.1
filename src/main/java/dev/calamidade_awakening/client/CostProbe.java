@@ -31,7 +31,7 @@ import java.util.Locale;
  */
 public final class CostProbe {
     static final long WARMUP_MS = 4000;
-    static final long RECORD_MS = 1000L * Math.clamp(Integer.getInteger("calamidade.measureSeconds", 8), 8, 30);
+    static final long RECORD_MS = 1000L * Math.clamp(Integer.getInteger("calamidade.measureSeconds", 8), 8, 45);
     static final int[] EFFECTS = {6, 12, 24, 48, 60};
     static final int[] PASSES = {1, 2, 4, 8, 12};
     static final int PASS_LOAD = 12;
