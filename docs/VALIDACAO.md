@@ -54,6 +54,30 @@ environment. The client rejected simulation distance 3 and used its fallback. Th
   event #2 in the Overworld. This covers the binary path beyond the independent source compilation.
   Studio was not edited. A complete real exported project with Blockbench textures, cinematic objects and
   an attached Studio boss still needs a separate run. See [fixture](systems/INTEGRATION.md).
+
+### Isolated server results
+
+The repository's two-launch testGame script runs inside Minecraft with a test mod, not via
+vanilla GameTest functions. It passed 90 scenario checks and 8 restart checks on **each** corrected line.
+The previous failures remain recorded above. Only the test synchronization changed for FULL and freeze.
+No timing limits were relaxed and the terrain writer is unchanged.
+
+| Engine | Large crater worst tick | Undo | Progressive r32 | Classic r32 |
+|---|---:|---:|---:|---:|
+| 0.18.0 | 31.6 ms | 31.7 ms | 8.4 ms | 9.2 ms |
+| 0.19.3 | 41.8 ms | 49.2 ms | 19.7 ms | 7.3 ms |
+
+Single measurements on a two-CPU quota. Undo is only 0.8 ms below the limit on the native run.
+A stable performance improvement or regression cannot be inferred. Keep these checks isolated from
+software rendering, recompilation and other Java processes.
+
+Before warm replays the corrected native space lab passed 72/72. The same 67 RC checks plus five
+network checks verified idle precondition, spectator rejection, one live server/client effect from two
+requests inside the cooldown, idempotent stop and client cleanup. No implicit shake on 24 resident cube
+samples. The first native ULTRA median (112.94 ms vs 42.55 ms RC) came just after a dimension transition
+with a 9.94 s server stall, while HIGH measured 36.87 ms vs 36.10 ms. The scene held the same 64 objects,
+11 reduced models and 882 quads in ULTRA. Compare later rounds before attributing cost to a backend.
+
 ## 0.18.0 candidate gates (unpublished)
 
 Same cloud environment as 0.17.3 below. Rebuild from dev/rc-0.18.0 using [RELEASING](RELEASING.md).
