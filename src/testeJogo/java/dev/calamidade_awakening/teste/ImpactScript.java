@@ -238,8 +238,12 @@ final class ImpactScript implements Runnable {
         capture("impact-stress-8");
         check("stress: 8 overlapping shockwaves admitted at HIGH", distortions == 8, "distortions " + distortions);
         write("MEASURE stress 8 frame " + fmt(loaded) + " ms vs idle " + fmt(idle) + " ms (llvmpipe, trend only)", true);
-        onClient(() -> { ClientHooks.coordinator().select(QualityMode.LOW); return null; });
+        // Replay at the same age instead of sampling LOW after the HIGH timing window.
+        command("vfxsample impact stop");
         ticks(10);
+        onClient(() -> { ClientHooks.coordinator().select(QualityMode.LOW); return null; });
+        command("vfxsample impact stress 8");
+        ticks(40);
         // LOW also lowers the engine's drawn-effect cap, so fewer instances may reach the native pass.
         int low = field("lastNativeDistortions");
         check("stress: LOW admits at most 4 distortions", low >= 1 && low <= 4, "distortions " + low);

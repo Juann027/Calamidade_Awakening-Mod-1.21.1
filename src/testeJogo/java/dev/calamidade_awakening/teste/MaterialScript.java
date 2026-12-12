@@ -183,13 +183,14 @@ final class MaterialScript implements Runnable {
     private void stress() throws Exception {
         onServer(() -> overworld().setDayTime(18000));
         double idle = frameMs(30);
-        command("vfxsample material stress 16");
-        ticks(40);
+
         String[][] profiles = {{"HIGH", "256"}, {"BALANCED", "128"}, {"LOW", "48"}};
         for (String[] p : profiles) {
             QualityMode mode = QualityMode.valueOf(p[0]);
             onClient(() -> { ClientHooks.coordinator().select(mode); return null; });
-            ticks(15);
+            // Give each profile the same live window, even on slow software renderers.
+            command("vfxsample material stress 16");
+            ticks(40);
             int drawn = 0, resolved = 0, quads = 0;
             for (int i = 0; i < 5; i++) {
                 ticks(2);
@@ -203,6 +204,10 @@ final class MaterialScript implements Runnable {
             int segments = p[0].equals("LOW") ? 2500 : p[0].equals("BALANCED") ? 6000 : Integer.MAX_VALUE;
             check("stress 16 at " + p[0] + ": quads within the lane's segment budget", quads <= segments, "quads " + quads);
             if (p[0].equals("LOW")) capture("material-stress-16-low");
+            else {
+                command("vfxsample material stop");
+                ticks(15);
+            }
         }
         double loaded = frameMs(30);
         write("MEASURE stress 16 (LOW) frame " + fmt(loaded) + " ms vs idle " + fmt(idle) + " ms (llvmpipe, trend only)", true);
