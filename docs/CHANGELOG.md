@@ -935,3 +935,10 @@ run the same engine version on the server and every client.
 Run ./gradlew dist to rebuild the engine JAR here; checksums in SHA256SUMS.txt. Chapters: docs/CELESTIAL-0.16.1.md,
 docs/EMISSION-0.16.1.md, docs/TRAILS-0.16.md.
 ```
+
+### Validation follow-up for the candidate and native builds
+
+- AUTO now extends an undersampled active window until it has ten frames. At sustained rates below
+  five FPS, fixed two-second windows could discard every sample. Idle and HERO holds still apply.
+- Allocate the final rectangular sky mip levels at their actual pixel size. Release the sprite and
+  model matrix data textures when clearing the sky renderer.

@@ -107,6 +107,11 @@ public final class AutoQuality {
         }
         hero |= heroActive;
         if (nowMs - windowStart < WINDOW_MS) return false;
+        // At fewer than five FPS a fixed two-second window never reaches MIN_FRAMES.
+        // Keep accumulating active samples without relaxing the minimum or carrying HERO
+        // and idle time across windows. A single loading stall must not trigger a downshift.
+        if (!hero && drawn && frames > 0 && frames < MIN_FRAMES && drawing * 2 >= frames)
+            return false;
         boolean changed = evaluate(nowMs);
         frames = drawing = cut = 0;
         hero = false;

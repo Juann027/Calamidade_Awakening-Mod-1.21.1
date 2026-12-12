@@ -18,6 +18,18 @@ final class AutoQualityCheck {
         heroHold();
         noFlapping();
         spikesIgnored();
+        sparseFrames();
+    }
+
+    private static void sparseFrames() {
+        AutoQuality auto = new AutoQuality(QualityProfile.HIGH, TARGET, 0);
+        for (int i = 1; i < 20; i++)
+            require(!auto.frame(i * 1000L, 1000, true, false, false), "two complete sample sets required");
+        require(auto.frame(20000, 1000, true, false, false) && auto.current() == QualityProfile.BALANCED,
+            "sustained one FPS with visible effects must eventually step down");
+        AutoQuality protectedRun = new AutoQuality(QualityProfile.HIGH, TARGET, 0);
+        for (int i = 1; i <= 40; i++)
+            require(!protectedRun.frame(i * 1000L, 1000, i > 20, false, i > 20), "idle and HERO remain protected");
     }
 
     /** Simulated frames at a fixed rate: frame time from the profile, flags constant. */
