@@ -42,7 +42,7 @@ environment. The client rejected simulation distance 3 and used its fallback. Th
   End packets followed the matching starts. The second beacon #9 reached only the Overworld observer,
   while the other was in the Nether. Peer 2 was kicked, reconnected, returned and received play traffic.
   Three benchmark instances stopped. Two non-benchmark instances remained in status. No assertion that
-  these were orphans. All 12 replay checks passed. 138 sends matched 85 + 36 + 17 client receives
+  these were orphans. All 12 original replay checks and the extended set of 17 passed. 138 sends matched 85 + 36 + 17 client receives
   by channel and order across the three sessions. No per-pixel multiplayer comparison.
 - Simple crater: 2,414 planned, 1,136 written, 11.94 ms commit over two ticks, 7.57 ms worst commit
   tick, 2.40 ms reported MSPT. Two total commits and 1,149 blocks including the probe. A 12.26 s
@@ -77,6 +77,29 @@ requests inside the cooldown, idempotent stop and client cleanup. No implicit sh
 samples. The first native ULTRA median (112.94 ms vs 42.55 ms RC) came just after a dimension transition
 with a 9.94 s server stall, while HIGH measured 36.87 ms vs 36.10 ms. The scene held the same 64 objects,
 11 reduced models and 882 quads in ULTRA. Compare later rounds before attributing cost to a backend.
+
+### Three controlled space replays
+
+Debian 13, Java 21.0.13, Mesa 25.0.7 llvmpipe LLVM 19.1.7, OpenGL 4.5, Xvfb 1280×800, 2 CPUs,
+8 GiB. After the isolated server run, testSpaceGame -PspaceReplays=3 passed **95/95** on the RC
+and **100/100** on native. These totals include the single-round cases. They are not additive.
+The table uses the median of three window statistics per profile, including sample count.
+The idle row uses a single post-run window. Frame times cover the entire software-rendered client.
+Allocation is bytes per frame on the measured thread, not retained heap or GPU memory.
+
+| 64 mixed requested | RC median / p95 / p99 ms | Native median / p95 / p99 ms | RC / native B per frame | RC / native frames |
+|---|---|---|---:|---:|
+| LOW | 27.18 / 43.67 / 51.37 | 27.19 / 55.01 / 67.20 | 191623 / 172146 | 102 / 99 |
+| BALANCED | 29.09 / 39.06 / 50.20 | 27.11 / 40.34 / 52.14 | 235032 / 216650 | 100 / 102 |
+| HIGH | 32.56 / 50.55 / 66.99 | 31.53 / 45.73 / 55.72 | 283761 / 257254 | 88 / 92 |
+| ULTRA | 34.50 / 61.72 / 88.24 | 33.76 / 67.27 / 89.36 | 335886 / 316542 | 80 / 79 |
+| Idle after | 24.64 / 35.00 / 38.12 | 25.43 / 28.82 / 35.65 | 142394 / 122492 | 118 / 116 |
+
+ULTRA window medians were 37.66, 31.59, 34.50 ms on the RC and 39.81, 29.00, 33.76 ms on native.
+The earlier stall did not repeat. LOW p99 increased by 15.83 ms with little change in its median.
+Recheck on hardware with longer windows before drawing a conclusion. Native inactive windows allocated
+124767, 125156 and 122492 B per frame after rounds 1–3. The idle assertions passed between rounds.
+This cannot rule out long-session leaks. The physical 30-minute protocol remains open.
 
 ## 0.18.0 candidate gates (unpublished)
 

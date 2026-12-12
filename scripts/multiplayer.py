@@ -140,6 +140,22 @@ def verify():
         return re.findall(r"Play receive calamidade_awakening:(\w+) #(-?\d+)", read(name))
 
     server_log = read("server")
+    require(server_log.count("CloudTwo joined the game") == 2 and "CloudTwo left the game" in server_log
+            and "There are 2 of a max of 2 players online" in server_log, "two clients including reconnect")
+    require(server_log.index("Beacon lit.") < server_log.index("CloudTwo joined the game")
+            < server_log.index("Beacon released:"), "server release after late join")
+    require("Eclipse started for the whole server" in server_log and "Eclipse stopped" in server_log,
+            "global eclipse start and stop")
+    require(server_log.index("We Need to Go Deeper") < server_log.rindex("Beacon lit.")
+            < server_log.index("Beacon stopped."), "server beacon stop after Nether transition")
+    require("phase=combate" in server_log and "receita_cratera_simples#0" in server_log,
+            "boss phase and terrain report")
+    if fixture.is_file():
+        require("wfprobe:wf_scene/probe" in server_log, "WorldForge dimension event")
+    if version == "0.18.0":
+        print("RC server checks only. No native packet instrumentation on this version.", flush=True)
+        return
+
     first, late, back = (packets(n) for n in ("CloudOne", "CloudTwoFirst", "CloudTwo"))
     require(server_log.count("CloudTwo joined the game") == 2 and bool(back), "reconnect with play traffic")
     require(server_log.index("Beacon lit.") < server_log.index("CloudTwo joined the game"), "late join")
@@ -158,10 +174,10 @@ def verify():
     local = re.findall(r"Play send calamidade_awakening:event_v2 #(\d+)", announcements[1])[-1]
     require(("event_v2", local) in first and ("end_effect_v2", local) in first
             and ("event_v2", local) not in late + back, "local beacon isolated and stopped")
-    require("phase=combate" in server_log and "receita_cratera_simples#0" in server_log,
-            "boss phase and terrain report")
-    if fixture.is_file():
-        require("wfprobe:wf_scene/probe" in server_log, "WorldForge dimension event")
+    from collections import Counter
+    sends = re.findall(r"Play send calamidade_awakening:(\w+) #(-?\d+)", server_log)
+    require(Counter(sends) == Counter(first + late + back),
+            f"{len(sends)} sends matched {len(first)} + {len(late)} + {len(back)} receives by channel and order ID")
 
 
 if __name__ == "__main__":
