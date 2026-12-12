@@ -412,7 +412,10 @@ final class RoteiroEstrelas implements Runnable {
     private int[] fotoOverworld(String nome) throws Exception {
         hora(6000);
         olhar(30, -20);
-        ticks(20);
+        // The render queue can be empty while the far chunks are still in flight.
+        boolean ready = aguardar(() -> noClienteSemErro(() -> RoteiroBackdrop.horizonReady(mc, X, Z)), 600);
+        check("flat world horizon ready for " + nome, ready, "8 chunk render distance");
+        esperarTerreno();
         return foto(nome);
     }
 

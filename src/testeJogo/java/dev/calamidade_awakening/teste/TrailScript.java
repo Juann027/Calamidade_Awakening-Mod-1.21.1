@@ -141,13 +141,17 @@ final class TrailScript implements Runnable {
         command("vfxsample trail sword");
         // The arm pose follows the stand's server tickCount: wait on the server clock (under llvmpipe the integrated
         // server can lag the client), then let the client render the swing.
-        until(swordStart + 40 + 10);
-        ticks(2);
-        capture("trail_sword");
+        until(swordStart + 40);
+        // Sample the swing over rendered frames. A single counter lookup can miss a whole swing.
         long[] c = counters();
+        for (int i = 0; i < 40 && c[SEGMENTS] <= 8; i++) {
+            ticks(2);
+            c = counters();
+        }
+        capture("trail_sword");
         check("sword: captured rig sweep drawn", c[RENDERED] >= 1 && c[SEGMENTS] > 8 && c[DRAWS] >= 1, info(c));
         info("sword", c);
-        ticks(30);
+        ticks(18);
         long[] rest = counters();
         check("sword: no emission while the arm returns (phase gate) — trail decays", rest[SEGMENTS] < c[SEGMENTS] || rest[RENDERED] == 0, info(rest));
         command("vfxsample trail stop");
@@ -530,6 +534,9 @@ final class TrailScript implements Runnable {
 
     /** Leaving and reopening the world: nothing survives the logout. */
     private void relog() throws Exception {
+        // Finish the post-Nether chunk transition before initiating integrated-server shutdown.
+        ticks(100);
+        await(() -> onClientQuiet(() -> mc.levelRenderer.hasRenderedAllSections()), 600);
         place(0, 1, -4, 0, -2);
         command("vfxsample trail orbit");
         ticks(20);

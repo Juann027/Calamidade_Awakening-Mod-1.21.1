@@ -195,6 +195,8 @@ final class BeamScript implements Runnable {
         if (demo.equals("laser") || demo.equals("whip")) check(demo + ": strands drawn on HIGH", best[2] > 0, "strands " + best[2]);
         command("vfxsample beam stop");
         ticks(10);
+        // Wait for the last-frame counter to publish the stop, bounded by server ticks.
+        for (int i = 0; i < 10 && rows() > 0; i++) ticks(2);
         int left = rows();
         check(demo + ": stop removes its rows", left == 0, "rows " + left);
     }
@@ -205,11 +207,14 @@ final class BeamScript implements Runnable {
         int start = onServer(() -> server().getTickCount());
         command("vfxsample beam hero");
         int chargeRows = 0, strikeRows = 0, strikeBranches = 0;
+        // Report the actual world age. A slow frame can skip several nominal samples.
+        long origin = onServer(() -> overworld().getGameTime());
         for (int t = 10; t <= 120; t += 5) {
             until(start + t);
             int[] p = paths();
-            if (t < 60) chargeRows = Math.max(chargeRows, p[0]);
-            else if (t >= 72) { strikeRows = Math.max(strikeRows, p[0]); strikeBranches = Math.max(strikeBranches, p[3]); }
+            long age = onServer(() -> overworld().getGameTime()) - origin;
+            if (age < 60) chargeRows = Math.max(chargeRows, p[0]);
+            else if (age >= 72) { strikeRows = Math.max(strikeRows, p[0]); strikeBranches = Math.max(strikeBranches, p[3]); }
             if (t == 40) capture("beam-hero-charge");
             if (t == 85) capture("beam-hero-strike");
         }

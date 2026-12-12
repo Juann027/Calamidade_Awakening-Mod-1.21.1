@@ -204,17 +204,20 @@ final class ParticleScript implements Runnable {
         float[] before = grab();
         command("vfxsample particle " + demo);
         ticks(WAIT.get(demo));
+        // Capture at the authored sample time. Twenty-five cross-thread reads could otherwise
+        // sample the first collision burst only after its 50-tick particles had begun to expire.
+        float[] image = grabNow();
+        capture("particles-" + demo);
         int alive = 0, drawn = 0, rows = 0, runs = 0, integrated = 0;
         for (int i = 0; i < 5; i++) {
             ticks(2);
             alive = Math.max(alive, counts()[0]);
-            drawn = Math.max(drawn, stat("drawn"));
-            rows = Math.max(rows, stat("rows"));
-            runs = Math.max(runs, stat("runs"));
-            integrated = Math.max(integrated, stat("integrated"));
+            String frame = summary();
+            drawn = Math.max(drawn, stat(frame, "drawn"));
+            rows = Math.max(rows, stat(frame, "rows"));
+            runs = Math.max(runs, stat(frame, "runs"));
+            integrated = Math.max(integrated, stat(frame, "integrated"));
         }
-        float[] image = grabNow();
-        capture("particles-" + demo);
         check(demo + ": particles alive and drawn", alive > 0 && drawn > 0, "alive " + alive + ", drawn " + drawn + "; " + summary());
         check(demo + ": draw runs within the profile cap (HIGH 8)", runs >= 1 && runs <= 8, "runs " + runs);
         double d = diff(before, image);
@@ -434,8 +437,10 @@ final class ParticleScript implements Runnable {
     private String summary() throws Exception { return onClient(ClientHooks::particleSummary); }
 
     /** A counter of the particle summary line ("drawn 120", "simulateUs 35"). */
-    private int stat(String name) throws Exception {
-        Matcher m = java.util.regex.Pattern.compile("\\b" + name + " (\\d+)").matcher(summary());
+    private int stat(String name) throws Exception { return stat(summary(), name); }
+
+    private static int stat(String frame, String name) {
+        Matcher m = java.util.regex.Pattern.compile("\\b" + name + " (\\d+)").matcher(frame);
         return m.find() ? (int) Math.min(Integer.MAX_VALUE, Long.parseLong(m.group(1))) : 0;
     }
 

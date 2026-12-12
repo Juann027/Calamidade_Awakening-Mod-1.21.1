@@ -156,6 +156,20 @@ final class RoteiroCliente implements Runnable {
         forcar(cx, cz + dz, 32);
         olhar(cx, cz);
         renderizado();
+        // A rendered view of the first site does not prove the far site's chunk and light data arrived.
+        // Sample each chunk intersecting either measurement box before allowing either edit.
+        boolean ready = aguardar(() -> noClienteSemErro(() -> {
+            for (int z0 : new int[] {cz, cz + dz})
+                for (int x = (cx - 18) >> 4; x <= (cx + 18) >> 4; x++)
+                    for (int z = (z0 - 18) >> 4; z <= (z0 + 18) >> 4; z++) {
+                        BlockPos ground = new BlockPos(x * 16 + 8, 0, z * 16 + 8);
+                        if (mc.level.getBlockState(ground).isAir()
+                                || mc.level.getBrightness(LightLayer.SKY, ground) != 0
+                                || mc.level.getBrightness(LightLayer.SKY, ground.offset(0, 1, 0)) != 15) return false;
+                    }
+            return !mc.level.getLightEngine().hasLightWork();
+        }), 600);
+        check("both client sites have flat ground and skylight before edits", ready, "z=" + cz);
         boolean flat = noServidor(() -> {
             for (BlockPos pos : BlockPos.betweenClosed(cx - 18, -12, cz - 18, cx + 18, 18, cz + 18))
                 if (level().getBlockState(pos) != level().getBlockState(pos.offset(0, 0, dz))) return false;
@@ -186,6 +200,30 @@ final class RoteiroCliente implements Runnable {
                     if (mc.level.getBrightness(layer, pos) != mc.level.getBrightness(layer, pos.offset(0, 0, dz))) n++;
             return n;
         });
+        int clienteServidor = lightDifferences(cx, cz);
+        int referenceDifferences = lightDifferences(cx, cz + dz);
+        check("setBlock reference matches server light", referenceDifferences == 0,
+            referenceDifferences + " differences");
+        check("luz no cliente: cratera da Terrain API igual à do setBlock (" + copiados + " blocos)", entreCrateras == 0,
+            entreCrateras + " valores diferentes");
+        check("luz no cliente: igual à do servidor", clienteServidor == 0, clienteServidor + " valores diferentes");
+        for (long hora : new long[] {6000, 18000}) {
+            String nome = hora == 6000 ? "dia" : "noite";
+            noServidor(() -> level().setDayTime(hora));
+            olhar(cx, cz);
+            renderizado();
+            File a = captura("cratera-terrain-" + nome);
+            olhar(cx, cz + dz);
+            renderizado();
+            File b = captura("cratera-fill-" + nome);
+            double[] d = diferenca(a, b);
+            check(String.format(Locale.ROOT, "imagem de %s sem manchas: Terrain API igual ao setBlock em blocos de 40 px (diferença média %.2f, máxima %.1f de 255)",
+                nome, d[0], d[1]), d[0] < 3 && d[1] < 16, a.getName() + " x " + b.getName());
+        }
+        noServidor(() -> level().setDayTime(6000));
+    }
+
+    private int lightDifferences(int cx, int cz) throws Exception {
         int clienteServidor = 0;
         int[] servidor = noServidor(() -> {
             int[] out = new int[37 * 31 * 37 * 2];
@@ -206,23 +244,7 @@ final class RoteiroCliente implements Runnable {
             return out;
         });
         for (int i = 0; i < servidor.length; i++) if (servidor[i] != cliente[i]) clienteServidor++;
-        check("luz no cliente: cratera da Terrain API igual à do setBlock (" + copiados + " blocos)", entreCrateras == 0,
-            entreCrateras + " valores diferentes");
-        check("luz no cliente: igual à do servidor", clienteServidor == 0, clienteServidor + " valores diferentes");
-        for (long hora : new long[] {6000, 18000}) {
-            String nome = hora == 6000 ? "dia" : "noite";
-            noServidor(() -> level().setDayTime(hora));
-            olhar(cx, cz);
-            renderizado();
-            File a = captura("cratera-terrain-" + nome);
-            olhar(cx, cz + dz);
-            renderizado();
-            File b = captura("cratera-fill-" + nome);
-            double[] d = diferenca(a, b);
-            check(String.format(Locale.ROOT, "imagem de %s sem manchas: Terrain API igual ao setBlock em blocos de 40 px (diferença média %.2f, máxima %.1f de 255)",
-                nome, d[0], d[1]), d[0] < 3 && d[1] < 16, a.getName() + " x " + b.getName());
-        }
-        noServidor(() -> level().setDayTime(6000));
+        return clienteServidor;
     }
 
     /** Etapa 1: jogador em modo aventura não edita; em sobrevivência, edita. */
