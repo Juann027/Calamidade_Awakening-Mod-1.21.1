@@ -1,8 +1,7 @@
 package dev.calamidade_awakening.net;
 
-import cyou.rimuru.rimulib.mc1211.api.NetApi;
-import cyou.rimuru.rimulib.mc1211.net.RimuPacket;
 import dev.calamidade_awakening.CalamidadeAwakening;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
@@ -16,9 +15,11 @@ import net.minecraft.resources.ResourceLocation;
  * @param start     game time when the transition started
  * @param ticks     duration, ticks
  */
-public record SkyProfileSync(ResourceLocation dimension, String from, String to, long start, int ticks) {
-    public static final RimuPacket<SkyProfileSync> PACKET = NetApi.packet(
-        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "sky_profile_v1"), SkyProfileSync.class,
+public record SkyProfileSync(ResourceLocation dimension, String from, String to, long start, int ticks) implements CustomPacketPayload {
+    @Override public Type<SkyProfileSync> type() { return PACKET.type(); }
+
+    public static final Net.Channel<SkyProfileSync> PACKET = Net.packet(
+        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "sky_profile_v1"),
         SkyProfileSync::write, SkyProfileSync::read);
 
     public void write(FriendlyByteBuf buf) {

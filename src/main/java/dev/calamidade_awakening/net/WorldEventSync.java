@@ -1,8 +1,7 @@
 package dev.calamidade_awakening.net;
 
-import cyou.rimuru.rimulib.mc1211.api.NetApi;
-import cyou.rimuru.rimulib.mc1211.net.RimuPacket;
 import dev.calamidade_awakening.CalamidadeAwakening;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import dev.calamidade_awakening.api.v1.WorldEvents;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -25,9 +24,11 @@ import net.minecraft.world.phys.Vec3;
  * @param priority  0..100
  */
 public record WorldEventSync(long key, String effect, WorldEvents.Scope scope, ResourceLocation dimension, Vec3 origin,
-                             long tick, long seed, long released, int priority) {
-    public static final RimuPacket<WorldEventSync> PACKET = NetApi.packet(
-        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "world_event_v1"), WorldEventSync.class,
+                             long tick, long seed, long released, int priority) implements CustomPacketPayload {
+    @Override public Type<WorldEventSync> type() { return PACKET.type(); }
+
+    public static final Net.Channel<WorldEventSync> PACKET = Net.packet(
+        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "world_event_v1"),
         WorldEventSync::write, WorldEventSync::read);
 
     public void write(FriendlyByteBuf buf) {
@@ -51,7 +52,9 @@ public record WorldEventSync(long key, String effect, WorldEvents.Scope scope, R
         Vec3 origin = buf.readVec3();
         long tick = buf.readLong(), seed = buf.readLong(), released = buf.readVarLong() - 1;
         int priority = buf.readUnsignedByte();
-        return new WorldEventSync(key, effect, scope < scopes.length ? scopes[scope] : WorldEvents.Scope.SERVER, dimension,
+        if (scope >= scopes.length || !Net.finite(origin) || ResourceLocation.tryParse(effect) == null || released < -1)
+            throw new IllegalArgumentException("Malformed world event");
+        return new WorldEventSync(key, effect, scopes[scope], dimension,
             origin, tick, seed, released, Math.clamp(priority, 0, WorldEvents.MAX_PRIORITY));
     }
 }

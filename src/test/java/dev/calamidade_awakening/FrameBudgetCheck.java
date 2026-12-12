@@ -64,6 +64,7 @@ public final class FrameBudgetCheck {
         LightCheck.run();
         OrientationCheck.run();
         dev.calamidade_awakening.net.StageEventCheck.run();
+        dev.calamidade_awakening.net.ProtocolCheck.run();
         SourceCheck.run();
         TriggerCheck.run();
         TerrainCheck.run();

@@ -1,8 +1,7 @@
 package dev.calamidade_awakening.net;
 
-import cyou.rimuru.rimulib.mc1211.api.NetApi;
-import cyou.rimuru.rimulib.mc1211.net.RimuPacket;
 import dev.calamidade_awakening.CalamidadeAwakening;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
@@ -22,14 +21,15 @@ import net.minecraft.world.phys.Vec3;
  */
 public record TerrainSync(long order, int index, int state, long commitTick, Vec3 origin, float yaw, float pitch,
                           int sizeX, int sizeY, int sizeZ, int cornerX, int cornerY, int cornerZ,
-                          int[] palette, int[] positions, int[] values) {
+                          int[] palette, int[] positions, int[] values) implements CustomPacketPayload {
+    @Override public Type<TerrainSync> type() { return PACKET.type(); }
+
     public static final int COMMITTED = 1, REFUSED = 2, STRUCTURE = 3;
     /** Largest structure palette and block count accepted when reading (32 × 32 × 32 by default, 64³ at most). */
     private static final int MAX_BLOCKS = 64 * 64 * 64;
 
-    public static final RimuPacket<TerrainSync> PACKET = NetApi.packet(
-        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "terrain_v1"),
-        TerrainSync.class, TerrainSync::write, TerrainSync::read);
+    public static final Net.Channel<TerrainSync> PACKET = Net.packet(
+        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "terrain_v1"), TerrainSync::write, TerrainSync::read);
 
     private static final int[] NONE = new int[0];
 
@@ -80,9 +80,12 @@ public record TerrainSync(long order, int index, int state, long commitTick, Vec
         long order = buf.readLong();
         int index = buf.readVarInt();
         int state = buf.readByte();
+        if (index < 0 || index >= dev.calamidade_awakening.api.v1.TerrainEdit.MAX_PER_EFFECT || state < COMMITTED || state > STRUCTURE)
+            throw new IllegalArgumentException("Invalid terrain state");
         if (state == COMMITTED) {
             long tick = buf.readLong();
             Vec3 origin = buf.readVec3();
+            if (!Net.finite(origin)) throw new IllegalArgumentException("Invalid terrain origin");
             float yaw = buf.readFloat(), pitch = buf.readFloat();
             if (!Float.isFinite(yaw) || !Float.isFinite(pitch)) { yaw = 0; pitch = 0; }
             return committed(order, index, tick, origin, yaw, Math.clamp(pitch, -90f, 90f));
@@ -90,6 +93,8 @@ public record TerrainSync(long order, int index, int state, long commitTick, Vec
         if (state == STRUCTURE) {
             int sx = buf.readVarInt(), sy = buf.readVarInt(), sz = buf.readVarInt();
             int cx = buf.readInt(), cy = buf.readInt(), cz = buf.readInt();
+            if (sx < 1 || sy < 1 || sz < 1 || sx > 64 || sy > 64 || sz > 64)
+                throw new IllegalArgumentException("Invalid structure dimensions");
             int paletteSize = buf.readVarInt();
             if (paletteSize < 0 || paletteSize > MAX_BLOCKS) throw new IllegalArgumentException("Structure palette too large: " + paletteSize);
             int[] palette = new int[paletteSize];
@@ -100,6 +105,10 @@ public record TerrainSync(long order, int index, int state, long commitTick, Vec
             for (int i = 0; i < count; i++) {
                 positions[i] = buf.readVarInt();
                 values[i] = buf.readVarInt();
+                int pos = positions[i];
+                if (values[i] < 0 || values[i] >= paletteSize || (pos & 63) >= sx
+                        || ((pos >>> 6) & 63) >= sy || (pos >>> 12) >= sz)
+                    throw new IllegalArgumentException("Invalid structure entry");
             }
             return structure(order, index, sx, sy, sz, cx, cy, cz, palette, positions, values);
         }

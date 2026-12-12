@@ -1,7 +1,7 @@
 package dev.calamidade_awakening.terrain;
 
+import dev.calamidade_awakening.net.Net;
 import com.mojang.logging.LogUtils;
-import cyou.rimuru.rimulib.mc1211.api.NetApi;
 import dev.calamidade_awakening.CalamidadeAwakening;
 import dev.calamidade_awakening.api.TerrainPlan;
 import dev.calamidade_awakening.api.TerrainPlanner;
@@ -218,15 +218,15 @@ public final class TerrainWorks {
     /** Terrain state for a player that just received the instance (late arrivals included). */
     public static void sendState(ServerPlayer player, long order) {
         Instance instance = INSTANCES.get(order);
-        if (instance == null || !NetApi.canSend(player, TerrainSync.PACKET)) return;
+        if (instance == null || !Net.canSend(player, TerrainSync.PACKET)) return;
         for (Run run : instance.runs) {
             if (run == null) continue;
-            if (run.state == State.REFUSED) NetApi.send(player, TerrainSync.refused(order, run.index));
+            if (run.state == State.REFUSED) Net.send(player, TerrainSync.refused(order, run.index));
             else {
-                if (run.structureSync != null) NetApi.send(player, run.structureSync);
+                if (run.structureSync != null) Net.send(player, run.structureSync);
                 if (run.state == State.COMMITTING || run.state == State.DONE) {
-                    NetApi.send(player, TerrainSync.committed(order, run.index, run.commitTick, run.origin, run.yaw, run.pitch));
-                    if (run.progress != null && NetApi.canSend(player, TerrainProgressSync.PACKET)) NetApi.send(player, run.progress);
+                    Net.send(player, TerrainSync.committed(order, run.index, run.commitTick, run.origin, run.yaw, run.pitch));
+                    if (run.progress != null && Net.canSend(player, TerrainProgressSync.PACKET)) Net.send(player, run.progress);
                 }
             }
         }
@@ -234,7 +234,7 @@ public final class TerrainWorks {
 
     private static void broadcast(Run run, TerrainSync packet) {
         for (ServerPlayer player : StageNetwork.recipients(run.instance.event.order()))
-            if (NetApi.canSend(player, TerrainSync.PACKET)) NetApi.send(player, packet);
+            if (Net.canSend(player, TerrainSync.PACKET)) Net.send(player, packet);
     }
 
     private static Reason gate(ServerConfig.Terrain rules, ServerLevel level, EffectSource source, Entity anchor) {
@@ -625,7 +625,7 @@ public final class TerrainWorks {
         run.progressTick = level.getServer().getTickCount();
         if (!broadcast) return;
         for (ServerPlayer player : StageNetwork.recipients(run.instance.event.order()))
-            if (NetApi.canSend(player, TerrainProgressSync.PACKET)) NetApi.send(player, run.progress);
+            if (Net.canSend(player, TerrainProgressSync.PACKET)) Net.send(player, run.progress);
     }
 
     /**

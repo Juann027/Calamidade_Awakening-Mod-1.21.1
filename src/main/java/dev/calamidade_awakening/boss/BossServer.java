@@ -1,9 +1,9 @@
 package dev.calamidade_awakening.boss;
 
+import dev.calamidade_awakening.net.Net;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import cyou.rimuru.rimulib.mc1211.api.NetApi;
 import dev.calamidade_awakening.CalamidadeAwakening;
 import dev.calamidade_awakening.api.BossBarMath;
 import dev.calamidade_awakening.api.BossMachine;
@@ -400,7 +400,7 @@ public final class BossServer {
         }
 
         static void send(ServerPlayer player, BossSync packet) {
-            if (NetApi.canSend(player, BossSync.PACKET)) NetApi.send(player, packet);
+            if (Net.canSend(player, BossSync.PACKET)) Net.send(player, packet);
         }
 
         // ---- persistence and failures

@@ -1,8 +1,7 @@
 package dev.calamidade_awakening.net;
 
-import cyou.rimuru.rimulib.mc1211.api.NetApi;
-import cyou.rimuru.rimulib.mc1211.net.RimuPacket;
 import dev.calamidade_awakening.CalamidadeAwakening;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
@@ -17,7 +16,9 @@ import net.minecraft.resources.ResourceLocation;
  * <p>Run the same engine version on the server and every client: a 0.16.5 client does not register this channel and
  * simply draws the front on the uncorrected schedule.
  */
-public record TerrainProgressSync(long order, int index, int state, long tick, int clock) {
+public record TerrainProgressSync(long order, int index, int state, long tick, int clock) implements CustomPacketPayload {
+    @Override public Type<TerrainProgressSync> type() { return PACKET.type(); }
+
     /** The job clock advances from {@code clock} at {@code tick}. */
     public static final int RUNNING = 1;
     /** Paused at {@code clock}. */
@@ -27,9 +28,8 @@ public record TerrainProgressSync(long order, int index, int state, long tick, i
     /** Halted or cancelled at {@code clock}: the front stays there. */
     public static final int HALTED = 4;
 
-    public static final RimuPacket<TerrainProgressSync> PACKET = NetApi.packet(
-        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "terrain_progress_v1"),
-        TerrainProgressSync.class, TerrainProgressSync::write, TerrainProgressSync::read);
+    public static final Net.Channel<TerrainProgressSync> PACKET = Net.packet(
+        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "terrain_progress_v1"), TerrainProgressSync::write, TerrainProgressSync::read);
 
     void write(FriendlyByteBuf buf) {
         buf.writeLong(order);
@@ -45,7 +45,8 @@ public record TerrainProgressSync(long order, int index, int state, long tick, i
         int state = buf.readByte();
         long tick = buf.readLong();
         int clock = buf.readVarInt();
-        if (state < RUNNING || state > HALTED) state = RUNNING;
+        if (index < 0 || index >= dev.calamidade_awakening.api.v1.TerrainEdit.MAX_PER_EFFECT || state < RUNNING || state > HALTED)
+            throw new IllegalArgumentException("Invalid terrain progress");
         return new TerrainProgressSync(order, index, state, tick, Math.max(0, clock));
     }
 }

@@ -1,7 +1,7 @@
 package dev.calamidade_awakening.world;
 
+import dev.calamidade_awakening.net.Net;
 import com.mojang.logging.LogUtils;
-import cyou.rimuru.rimulib.mc1211.api.NetApi;
 import dev.calamidade_awakening.CalamidadeAwakening;
 import dev.calamidade_awakening.api.SkyProfileMath;
 import dev.calamidade_awakening.api.v1.SkyProfile;
@@ -120,9 +120,9 @@ public final class SkyProfileServer {
     private static void dispatch(ServerPlayer player, ResourceLocation dimension, Entry entry) {
         boolean here = player.level().dimension().location().equals(dimension);
         if (!here) { entry.recipients.remove(player); return; }
-        if (!NetApi.canSend(player, SkyProfileSync.PACKET) || !entry.recipients.add(player)) return;
+        if (!Net.canSend(player, SkyProfileSync.PACKET) || !entry.recipients.add(player)) return;
         var t = entry.transition;
-        NetApi.send(player, new SkyProfileSync(dimension, t.from(), t.to(), t.start(), t.ticks()));
+        Net.send(player, new SkyProfileSync(dimension, t.from(), t.to(), t.start(), t.ticks()));
     }
 
     private static void resend(ServerPlayer player) {

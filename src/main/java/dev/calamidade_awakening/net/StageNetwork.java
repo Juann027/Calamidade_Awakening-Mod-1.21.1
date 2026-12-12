@@ -2,7 +2,6 @@ package dev.calamidade_awakening.net;
 
 import com.mojang.logging.LogUtils;
 import cyou.rimuru.rimulib.mc1211.api.AimApi;
-import cyou.rimuru.rimulib.mc1211.api.NetApi;
 import dev.calamidade_awakening.CalamidadeAwakening;
 import dev.calamidade_awakening.api.Basis;
 import dev.calamidade_awakening.api.Cooldowns;
@@ -11,7 +10,6 @@ import dev.calamidade_awakening.api.v1.EffectSource;
 import dev.calamidade_awakening.config.ServerConfig;
 import dev.calamidade_awakening.api.VisualKind;
 import dev.calamidade_awakening.api.v1.Effects;
-import dev.calamidade_awakening.item.AwakeningSkills;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -105,8 +103,8 @@ public final class StageNetwork {
             for (ServerPlayer player : level.players()) {
                 boolean visible = player.position().distanceToSqr(center) <= kind.range * kind.range;
                 if (!visible && recipients.remove(player)) sendEnd(player, EndReason.OUT_OF_RANGE);
-                if (visible && NetApi.canSend(player, StageEvent.PACKET) && recipients.add(player)) {
-                    NetApi.send(player, event);
+                if (visible && Net.canSend(player, StageEvent.PACKET) && recipients.add(player)) {
+                    Net.send(player, event);
                     RECONCILED.add(player.getUUID()); // even short effects need a final empty list on a missed end
                     // Late arrivals of a released instance get the release right after the start.
                     if (releasedAt >= 0) sendRelease(player);
@@ -175,11 +173,11 @@ public final class StageNetwork {
         }
 
         void sendRelease(ServerPlayer player) {
-            if (NetApi.canSend(player, ReleaseEffect.PACKET)) NetApi.send(player, new ReleaseEffect(event.order(), releasedAt));
+            if (Net.canSend(player, ReleaseEffect.PACKET)) Net.send(player, new ReleaseEffect(event.order(), releasedAt));
         }
 
         void sendEnd(ServerPlayer player, EndReason reason) {
-            if (NetApi.canSend(player, EndEffect.PACKET)) NetApi.send(player, new EndEffect(event.order(), reason));
+            if (Net.canSend(player, EndEffect.PACKET)) Net.send(player, new EndEffect(event.order(), reason));
         }
 
         Info info() {
@@ -462,29 +460,9 @@ public final class StageNetwork {
     }
 
     private StageNetwork() {}
-    public static void register() {
-        NetApi.toServer(CastRequest.PACKET);
-        NetApi.toClient(StageEvent.PACKET);
-        NetApi.toClient(EndEffect.PACKET);
-        NetApi.toClient(ReleaseEffect.PACKET);
-        NetApi.toClient(TerrainSync.PACKET);
-        // 0.16.6: job clock of progressive terrain edits (state changes only).
-        NetApi.toClient(TerrainProgressSync.PACKET);
-        // 0.12.0: global events.
-        NetApi.toClient(WorldEventSync.PACKET);
-        NetApi.toClient(WorldEventEnd.PACKET);
-        NetApi.toClient(SkyProfileSync.PACKET);
-        // 0.13.0: boss bar state beyond the vanilla bar.
-        NetApi.toClient(BossSync.PACKET);
-        // 0.15.0: periodic list of the instances a player should show (reconciliation of missed ends).
-        NetApi.toClient(LiveList.PACKET);
-        NetApi.receive(CastRequest.PACKET, (request, ctx) -> ctx.server().execute(() -> {
-            if (ctx.player() != null) AwakeningSkills.cast(ctx.player(), request.visual(), request.power());
-        }));
-    }
-
     /** Authoritative origin; the client never supplies geometry, intensity or a target. */
     public static boolean request(ServerPlayer player, int visual, float power) {
+        if (!Float.isFinite(power)) return false;
         VisualKind kind = VisualKind.byId(visual);
         if (kind == null || !player.isAlive() || player.isSpectator() || ACTIVE.size() >= MAX_LIVE) return false;
         ServerLevel level = player.serverLevel();
@@ -544,8 +522,8 @@ public final class StageNetwork {
             List<Long> orders = lists.getOrDefault(player, List.of());
             boolean had = RECONCILED.contains(player.getUUID());
             if (orders.isEmpty() && !had) continue;
-            if (!NetApi.canSend(player, LiveList.PACKET)) continue;
-            NetApi.send(player, new LiveList(orders.stream().mapToLong(Long::longValue).toArray()));
+            if (!Net.canSend(player, LiveList.PACKET)) continue;
+            Net.send(player, new LiveList(orders.stream().mapToLong(Long::longValue).toArray()));
             if (orders.isEmpty()) RECONCILED.remove(player.getUUID()); else RECONCILED.add(player.getUUID());
         }
     }

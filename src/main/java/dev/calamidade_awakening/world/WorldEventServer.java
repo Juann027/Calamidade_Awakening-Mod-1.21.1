@@ -1,7 +1,7 @@
 package dev.calamidade_awakening.world;
 
+import dev.calamidade_awakening.net.Net;
 import com.mojang.logging.LogUtils;
-import cyou.rimuru.rimulib.mc1211.api.NetApi;
 import dev.calamidade_awakening.CalamidadeAwakening;
 import dev.calamidade_awakening.api.CueClock;
 import dev.calamidade_awakening.api.VisualKind;
@@ -98,7 +98,7 @@ public final class WorldEventServer {
         void dispatch(ServerPlayer player) {
             boolean sees = sees(player);
             if (!sees && recipients.remove(player)) sendEnd(player);
-            if (sees && NetApi.canSend(player, WorldEventSync.PACKET) && recipients.add(player)) NetApi.send(player, packet());
+            if (sees && Net.canSend(player, WorldEventSync.PACKET) && recipients.add(player)) Net.send(player, packet());
         }
 
         /** Forgets a player so the next dispatch sends the state again (dimension change, respawn, login). */
@@ -108,7 +108,7 @@ public final class WorldEventServer {
         }
 
         void sendEnd(ServerPlayer player) {
-            if (NetApi.canSend(player, WorldEventEnd.PACKET)) NetApi.send(player, new WorldEventEnd(key));
+            if (Net.canSend(player, WorldEventEnd.PACKET)) Net.send(player, new WorldEventEnd(key));
         }
 
         void runCues() {

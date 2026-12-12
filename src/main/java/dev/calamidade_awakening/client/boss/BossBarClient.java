@@ -1,6 +1,6 @@
 package dev.calamidade_awakening.client.boss;
 
-import cyou.rimuru.rimulib.mc1211.client.api.NetClientApi;
+import dev.calamidade_awakening.net.Net;
 import dev.calamidade_awakening.CalamidadeAwakening;
 import dev.calamidade_awakening.api.BossBarMath;
 import dev.calamidade_awakening.api.v1.Boss;
@@ -53,7 +53,7 @@ public final class BossBarClient {
     public static final class Setup {
         @SubscribeEvent
         public static void client(FMLClientSetupEvent event) {
-            NetClientApi.receive(BossSync.PACKET, (packet, context) -> Minecraft.getInstance().execute(() -> receive(packet)));
+            Net.receive(BossSync.PACKET, (packet, context) -> receive(packet));
             BossBars.style(Boss.Bar.SEGMENTED, BossBarClient::segmented);
             dev.calamidade_awakening.client.PerfOverlay.bossLine = () -> BARS.isEmpty() && AnchorCache.idle() ? null
                 : Component.translatableWithFallback("calamidade_awakening.perf.boss", "Bosses: %s bars (%s custom) · %s",

@@ -12,7 +12,17 @@
 
 ## Network channels
 
-Every channel is registered through RimuLib's `NetApi` in `net/` (no per-tick packets: clients derive everything from the instance clock). Changing or creating a packet requires a new engine version and the notice "server and clients on the same version" in [CHANGELOG.md](../CHANGELOG.md) and in the release notes.
+Since 0.19.0 each record owns its FriendlyByteBuf codec, wrapped by Net.Channel as a StreamCodec.
+The required protocol is the exact engine version. A missing channel or different version fails
+NeoForge negotiation. There is no RimuLib fallback. Net handles the only upstream request on the
+server thread. Power is finite and clamped by skill tuning. The server selects the target, checks the
+player, cooldown and limits, and decides when to run gameplay. Independent demo keys remain available.
+Downstream handlers are bound only in ClientHooks and BossBarClient on the physical client and run on
+the main thread. StageNetwork owns dimension/range membership and per-recipient order sets. A late
+start precedes any release and TerrainWorks snapshot. WorldEventServer selects by scope, SkyProfileServer
+by dimension and BossServer by bar viewers. ProtocolCheck exercises the codecs, including malformed data.
+
+Every channel uses the required NeoForge play registrar in `Net` in `net/` (no per-tick packets: clients derive everything from the instance clock). Changing or creating a packet requires a new engine version and the notice "server and clients on the same version" in [CHANGELOG.md](../CHANGELOG.md) and in the release notes.
 
 | Channel | Since | Class | Direction | Purpose |
 |---|---|---|---|---|

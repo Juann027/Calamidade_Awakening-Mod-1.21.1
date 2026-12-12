@@ -1,8 +1,7 @@
 package dev.calamidade_awakening.net;
 
-import cyou.rimuru.rimulib.mc1211.api.NetApi;
-import cyou.rimuru.rimulib.mc1211.net.RimuPacket;
 import dev.calamidade_awakening.CalamidadeAwakening;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import dev.calamidade_awakening.api.BossBarMath;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -26,9 +25,11 @@ import java.util.UUID;
  * @param vulnerable false while the phase cancels damage
  */
 public record BossSync(UUID bar, boolean removed, String style, int color, int overlay, String label, float[] marks,
-                       int phase, long phaseTick, boolean vulnerable) {
-    public static final RimuPacket<BossSync> PACKET = NetApi.packet(
-        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "boss_v1"), BossSync.class, BossSync::write, BossSync::read);
+                       int phase, long phaseTick, boolean vulnerable) implements CustomPacketPayload {
+    @Override public Type<BossSync> type() { return PACKET.type(); }
+
+    public static final Net.Channel<BossSync> PACKET = Net.packet(
+        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "boss_v1"), BossSync::write, BossSync::read);
 
     /** The removal packet of a bar. */
     public static BossSync removal(UUID bar) { return new BossSync(bar, true, "", 0, 0, "", new float[0], 0, 0, true); }
@@ -55,9 +56,13 @@ public record BossSync(UUID bar, boolean removed, String style, int color, int o
         String style = buf.readUtf(256);
         int color = buf.readUnsignedByte(), overlay = buf.readUnsignedByte();
         String label = buf.readUtf(256);
-        int n = Math.min(buf.readUnsignedByte(), BossBarMath.MAX_MARKS);
+        int n = buf.readUnsignedByte();
+        if (n > BossBarMath.MAX_MARKS) throw new IllegalArgumentException("Too many phase marks");
         float[] marks = new float[n];
-        for (int i = 0; i < n; i++) marks[i] = buf.readFloat();
+        for (int i = 0; i < n; i++) {
+            marks[i] = buf.readFloat();
+            if (!Float.isFinite(marks[i])) throw new IllegalArgumentException("Malformed boss mark");
+        }
         int phase = buf.readVarInt();
         long phaseTick = buf.readLong();
         boolean vulnerable = buf.readBoolean();

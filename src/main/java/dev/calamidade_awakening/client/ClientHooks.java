@@ -1,8 +1,8 @@
 package dev.calamidade_awakening.client;
 
+import dev.calamidade_awakening.net.Net;
 import dev.calamidade_awakening.net.EndReason;
 import cyou.rimuru.rimulib.mc1211.client.api.FilmApi;
-import cyou.rimuru.rimulib.mc1211.client.api.NetClientApi;
 import cyou.rimuru.rimulib.mc1211.client.api.MenuApi;
 import cyou.rimuru.rimulib.mc1211.api.SkillApi;
 import dev.calamidade_awakening.CalamidadeAwakening;
@@ -220,34 +220,34 @@ public final class ClientHooks {
                 .ifPresent(container -> container.registerExtensionPoint(
                     net.neoforged.neoforge.client.gui.IConfigScreenFactory.class,
                     net.neoforged.neoforge.client.gui.ConfigurationScreen::new));
-            NetClientApi.receive(dev.calamidade_awakening.net.EndEffect.PACKET, (packet, context) ->
-                Minecraft.getInstance().execute(() -> terminate(packet.order(), packet.reason())));
-            NetClientApi.receive(dev.calamidade_awakening.net.LiveList.PACKET, (packet, context) ->
-                Minecraft.getInstance().execute(() -> {
+            Net.receive(dev.calamidade_awakening.net.EndEffect.PACKET, (packet, context) ->
+                terminate(packet.order(), packet.reason()));
+            Net.receive(dev.calamidade_awakening.net.LiveList.PACKET, (packet, context) ->
+                {
                     var gone = SCENE.reconcile(packet.orders());
                     for (long order : gone) terminate(order, EndReason.RECONCILED);
                     if (!gone.isEmpty()) {
                         LOGGER.warn("Dropped {} effect instance(s) the server no longer has: {}", gone.size(), gone);
                         COORDINATOR.invalidate();
                     }
-                }));
-            NetClientApi.receive(dev.calamidade_awakening.net.TerrainSync.PACKET, (packet, context) ->
-                Minecraft.getInstance().execute(() -> TERRAIN.receive(packet)));
-            NetClientApi.receive(dev.calamidade_awakening.net.TerrainProgressSync.PACKET, (packet, context) ->
-                Minecraft.getInstance().execute(() -> TERRAIN.receive(packet)));
-            NetClientApi.receive(dev.calamidade_awakening.net.ReleaseEffect.PACKET, (packet, context) ->
-                Minecraft.getInstance().execute(() -> {
+                });
+            Net.receive(dev.calamidade_awakening.net.TerrainSync.PACKET, (packet, context) ->
+                TERRAIN.receive(packet));
+            Net.receive(dev.calamidade_awakening.net.TerrainProgressSync.PACKET, (packet, context) ->
+                TERRAIN.receive(packet));
+            Net.receive(dev.calamidade_awakening.net.ReleaseEffect.PACKET, (packet, context) ->
+                {
                     SCENE.release(packet.order(), packet.age());
                     COORDINATOR.invalidate();
-                }));
-            NetClientApi.receive(dev.calamidade_awakening.net.WorldEventSync.PACKET, (packet, context) ->
-                Minecraft.getInstance().execute(() -> WORLD.receive(packet)));
-            NetClientApi.receive(dev.calamidade_awakening.net.SkyProfileSync.PACKET, (packet, context) ->
-                Minecraft.getInstance().execute(() -> PROFILES.receive(packet)));
-            NetClientApi.receive(dev.calamidade_awakening.net.WorldEventEnd.PACKET, (packet, context) ->
-                Minecraft.getInstance().execute(() -> WORLD.end(packet.key())));
-            NetClientApi.receive(StageEvent.PACKET, (packet, context) ->
-                Minecraft.getInstance().execute(() -> receive(packet)));
+                });
+            Net.receive(dev.calamidade_awakening.net.WorldEventSync.PACKET, (packet, context) ->
+                WORLD.receive(packet));
+            Net.receive(dev.calamidade_awakening.net.SkyProfileSync.PACKET, (packet, context) ->
+                PROFILES.receive(packet));
+            Net.receive(dev.calamidade_awakening.net.WorldEventEnd.PACKET, (packet, context) ->
+                WORLD.end(packet.key()));
+            Net.receive(StageEvent.PACKET, (packet, context) ->
+                receive(packet));
             event.enqueueWork(() -> {
                 BACKEND.install();
                 cyou.rimuru.rimulib.mc1211.client.api.UiApi.onMenuDraw((graphics,partial) -> {
@@ -875,10 +875,10 @@ public final class ClientHooks {
         if (!event.isUseItem() || event.isCanceled() || dev.calamidade_awakening.client.holo.AtlasWorld.isOpen() || mc.player == null || mc.screen != null
             || FilmApi.active() || MenuApi.capturesInput() || !mc.player.getItemInHand(event.getHand()).is(AwakeningSkills.FOCUS.get())) return;
         var selected = cyou.rimuru.rimulib.mc1211.client.magic.ClientSkills.selected(AwakeningSkills.SET);
-        if (selected instanceof AwakeningSkill skill && NetClientApi.canSend(CastRequest.PACKET)) {
+        if (selected instanceof AwakeningSkill skill && ClientNet.canSend(CastRequest.PACKET)) {
             event.setCanceled(true);
             event.setSwingHand(false);
-            NetClientApi.send(request(skill.visual));
+            ClientNet.send(request(skill.visual));
         }
     }
 
@@ -896,8 +896,8 @@ public final class ClientHooks {
     private static void poll(Minecraft mc, KeyMapping key, VisualKind kind) {
         while (key.consumeClick()) {
             if (mc.player != null && mc.level != null && mc.screen == null
-                && !dev.calamidade_awakening.client.holo.AtlasWorld.isOpen() && !FilmApi.active() && !MenuApi.capturesInput() && NetClientApi.canSend(CastRequest.PACKET)) {
-                NetClientApi.send(request(kind));
+                && !dev.calamidade_awakening.client.holo.AtlasWorld.isOpen() && !FilmApi.active() && !MenuApi.capturesInput() && ClientNet.canSend(CastRequest.PACKET)) {
+                ClientNet.send(request(kind));
             }
         }
     }

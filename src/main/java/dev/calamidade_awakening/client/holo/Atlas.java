@@ -1,6 +1,6 @@
 package dev.calamidade_awakening.client.holo;
 
-import cyou.rimuru.rimulib.mc1211.client.api.NetClientApi;
+import dev.calamidade_awakening.client.ClientNet;
 import dev.calamidade_awakening.api.QualityMode;
 import dev.calamidade_awakening.api.QualityProfile;
 import dev.calamidade_awakening.api.VisualKind;
@@ -594,8 +594,8 @@ final class Atlas {
         right(g, hover ? t("cast.hot", "▶ Cast") : t("cast", "Cast"), p.w - 8, p.h - 12, p.w / 2 - 12, .7F,
             hover ? style.accent() : style.sub());
         p.zone(0, 0, p.w, p.h).click = () -> {
-            if (!NetClientApi.canSend(CastRequest.PACKET)) return;
-            NetClientApi.send(ClientHooks.castRequest(kind));
+            if (!ClientNet.canSend(CastRequest.PACKET)) return;
+            ClientNet.send(ClientHooks.castRequest(kind));
             world.cast();
         };
     }

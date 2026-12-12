@@ -1,8 +1,7 @@
 package dev.calamidade_awakening.net;
 
-import cyou.rimuru.rimulib.mc1211.api.NetApi;
-import cyou.rimuru.rimulib.mc1211.net.RimuPacket;
 import dev.calamidade_awakening.CalamidadeAwakening;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import dev.calamidade_awakening.api.Basis;
 import dev.calamidade_awakening.api.VisualKind;
 import dev.calamidade_awakening.api.v1.EffectSource;
@@ -20,7 +19,9 @@ import java.util.UUID;
  */
 public record StageEvent(int visual, long order, long tick, UUID caster,
                          ResourceLocation dimension, Vec3 center, long seed, int entityId, UUID anchorUuid, Vec3 offset,
-                         float yaw, float pitch, boolean followBody, EffectSource.Kind source) {
+                         float yaw, float pitch, boolean followBody, EffectSource.Kind source) implements CustomPacketPayload {
+    @Override public Type<StageEvent> type() { return PACKET.type(); }
+
     public StageEvent(int visual, long order, long tick, UUID caster, ResourceLocation dimension, Vec3 center, long seed) {
         this(visual, order, tick, caster, dimension, center, seed, -1, null, Vec3.ZERO);
     }
@@ -32,9 +33,8 @@ public record StageEvent(int visual, long order, long tick, UUID caster,
     public StageEvent {
         java.util.Objects.requireNonNull(source, "source");
     }
-    public static final RimuPacket<StageEvent> PACKET = NetApi.packet(
-        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "event_v2"),
-        StageEvent.class, StageEvent::write, StageEvent::read);
+    public static final Net.Channel<StageEvent> PACKET = Net.packet(
+        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "event_v2"), StageEvent::write, StageEvent::read);
 
     /** Fixed orientation of the instance (for {@link #followBody()} instances, the yaw is an offset to the body yaw). */
     public Basis basis() { return Basis.of(yaw, pitch); }
@@ -62,7 +62,9 @@ public record StageEvent(int visual, long order, long tick, UUID caster,
     }
 
     private static StageEvent read(FriendlyByteBuf buf) {
-        return readBody(VisualKind.localId(buf.readUtf()), buf);
+        String id = buf.readUtf();
+        if (ResourceLocation.tryParse(id) == null) throw new IllegalArgumentException("Invalid effect id");
+        return readBody(VisualKind.localId(id), buf);
     }
 
     static StageEvent readBody(int visual, FriendlyByteBuf buf) {
@@ -75,6 +77,8 @@ public record StageEvent(int visual, long order, long tick, UUID caster,
         UUID anchorUuid = entityId >= 0 ? buf.readUUID() : null;
         Vec3 offset = entityId >= 0 ? buf.readVec3() : Vec3.ZERO;
         float yaw = buf.readFloat(), pitch = buf.readFloat();
+        if (entityId < -1 || !Net.finite(center) || !Net.finite(offset))
+            throw new IllegalArgumentException("Invalid effect anchor");
         int flags = buf.readUnsignedByte();
         int kind = buf.readUnsignedByte();
         var kinds = EffectSource.Kind.values();

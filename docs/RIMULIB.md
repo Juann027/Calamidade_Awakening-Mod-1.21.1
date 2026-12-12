@@ -1,5 +1,11 @@
 # RimuLib dependency: boundaries and migration plan
 
+## Native infrastructure
+
+Since 0.19.0 all eleven play channels use NeoForge. See [protocol](systems/INTEGRATION.md#network-channels).
+
+## Historical audit at 0.17.2
+
 Calamidade runs on **RimuLib 1.3.0** (downloaded by the `rimulib` task, SHA-256 in `gradle.properties`, never tracked
 or redistributed). This page records, as of 0.17.2 (engine code at 0.17.1 behaviour), exactly where the engine and its
 addons touch RimuLib, which adapters and native paths already exist, and how the dependency could be reduced
