@@ -9,6 +9,35 @@ binds addon namespaces. The original bootstrap handle remains available to exist
 Since 0.19.2 CameraBackend owns playback and exposes an engine pose. PostBackend receives pass submissions
 with callback-scoped uniform writers. StageFilms and RimuStageBackend adapt these contracts to the active driver.
 
+### 0.19.3 driver inventory
+
+RimuLib **remains required**. ArchitectureCheck runs in checkBudget. It limits explicit driver references
+(including fully qualified calls), rejects client imports in common packages and checks the required registrar
+and transport ownership. This is a source check. Runtime side isolation still needs a dedicated server.
+
+| Commit or line | Files mentioning cyou.rimuru | Import lines | Explicit occurrences |
+|---|---:|---:|---:|
+| d315130 and c6f1fbe | 38 | 60 | 75 |
+| 31583c1 | 21 | 30 | 45 |
+| 62969ca | 21 | 28 | 44 |
+| 0.19.3 | 9 | 16 | 30 |
+
+Use `git grep -l 'cyou\.rimuru' HEAD -- src/main/java`, repeat with `-o` for occurrences and
+`git grep '^import cyou\.rimuru' HEAD -- src/main/java` for import lines. Count each with `wc -l`.
+These are coupling measures, not a measure of runtime cost.
+
+- CalamidadeAwakening retains the bootstrap RimuMod handle. ResourcePublisher binds addon resource owners.
+- AwakeningSkills implements AbilityBackend and handles the skill set, tuning and aim. AwakeningSkill
+  and AwakeningFocus implement the RimuLib skill and holder contracts. RimuAbilityMenu provides UI integration.
+- StageFilms owns FilmApi and conversion from the engine pose. RimuStageBackend owns FxApi and deferred uniforms.
+- AddonLayers intentionally exposes existing Film and Post types. Preserve its binary signatures.
+
+For 0.20.x first record matched camera poses, restoration, input arbitration, screen history, depth and pass
+budgets. Define a migration path for the public Shot, Subject and Uniforms types before replacing either driver.
+Exercise shaderpacks, renderer coexistence, reload and mixed addon stacks on real hardware. No alternate driver
+is selected in this line. Enable `-Dcalamidade.traceCamera=true` or `-Dcalamidade.traceNetwork=true` only for
+diagnosis. The latter logs play channel identifiers and orders with no additional network traffic.
+
 ## Historical audit at 0.17.2
 
 Calamidade runs on **RimuLib 1.3.0** (downloaded by the `rimulib` task, SHA-256 in `gradle.properties`, never tracked

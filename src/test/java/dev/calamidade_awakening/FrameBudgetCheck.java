@@ -13,6 +13,7 @@ import java.util.List;
 /** Executável sem framework de testes, incluído em gradle check. */
 public final class FrameBudgetCheck {
     public static void main(String[] args) {
+        ArchitectureCheck.run();
         var marks = List.of(
             new FrameBudget.Candidate<>("far", 100, 1, 1),
             new FrameBudget.Candidate<>("nearSecond", 12, 1, 3),

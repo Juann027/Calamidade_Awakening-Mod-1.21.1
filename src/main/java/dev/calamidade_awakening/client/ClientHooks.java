@@ -358,6 +358,8 @@ public final class ClientHooks {
         var cinematicCamera = kind.cinematic() == null ? null : kind.cinematic().camera();
         boolean audience = caster || cinematicCamera != null
             && cinematicCamera.audience() == dev.calamidade_awakening.api.v1.CinematicCamera.Audience.EVERYONE;
+        if (cinematicCamera != null && Boolean.getBoolean("calamidade.traceCamera"))
+            LOGGER.info("Camera candidate {} age {} audience {} active {}", packet.order(), age, audience, FILMS.active());
         // Late recipients receive effects at their actual age, but never a delayed film.
         if ((kind.film || customFilm || cinematicCamera != null || kind.addon() != null && !kind.addon().card().camera().isEmpty())
             && audience && Math.abs(age) <= 8) FILMS.start(packet.center(), kind, packet.order());

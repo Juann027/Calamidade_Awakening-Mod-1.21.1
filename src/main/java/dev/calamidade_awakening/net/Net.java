@@ -15,9 +15,27 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 /** Required NeoForge play channels. Only client setup supplies the client callbacks. */
 public final class Net {
+    private static final boolean TRACE = Boolean.getBoolean("calamidade.traceNetwork");
+
     private Net() {}
 
-    static final String PROTOCOL = "0.19.2";
+    /** Log identifiers and order only, never player names or addon payloads. */
+    private static void trace(String direction, CustomPacketPayload packet) {
+        long order = switch (packet) {
+            case StageEvent p -> p.order();
+            case EndEffect p -> p.order();
+            case ReleaseEffect p -> p.order();
+            case TerrainSync p -> p.order();
+            case TerrainProgressSync p -> p.order();
+            case WorldEventSync p -> p.key();
+            case WorldEventEnd p -> p.key();
+            default -> -1;
+        };
+        com.mojang.logging.LogUtils.getLogger().info("Play {} {} #{}", direction, packet.type().id(), order);
+    }
+
+
+    static final String PROTOCOL = "0.19.3";
 
     public static final class Channel<T extends CustomPacketPayload> {
         private final CustomPacketPayload.Type<T> type;
@@ -36,6 +54,7 @@ public final class Net {
             registrar.playToClient(type, codec, (message, context) -> {
                 var handler = receiver;
                 if (handler == null) throw new IllegalStateException("Missing client receiver " + type.id());
+                if (TRACE) trace("receive", message);
                 handler.handle(message, context);
             });
         }
@@ -81,6 +100,7 @@ public final class Net {
     }
 
     public static void send(ServerPlayer player, CustomPacketPayload packet) {
+        if (TRACE) trace("send", packet);
         PacketDistributor.sendToPlayer(player, packet);
     }
 }

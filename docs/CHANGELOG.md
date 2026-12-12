@@ -7,6 +7,11 @@ now a short redirect). Engine releases are published only from explicitly author
 
 Older entries are in Portuguese and are kept as written (language policy).
 
+# 0.19.3 — Infrastructure hardening (experimental)
+
+Use server and clients on the same version. Pair with sample 1.19.3. RimuLib 1.3.0 remains required.
+Enforce the driver boundary, common-side isolation, channel directions and protocol version in checkBudget.
+
 # 0.19.2 — Camera and post interfaces (experimental)
 
 Use server and clients on the same version. Pair with sample 1.19.2. RimuLib 1.3.0 remains required.

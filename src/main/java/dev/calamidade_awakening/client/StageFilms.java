@@ -21,6 +21,8 @@ public final class StageFilms implements CameraBackend {
     public void end(long instance) { if (subject != null && instance == order) cancel(); }
     public void start(Vec3 center, VisualKind selected, long instance) {
         Minecraft mc = Minecraft.getInstance();
+        if (Boolean.getBoolean("calamidade.traceCamera"))
+            LOGGER.info("Film request {} automatic {} active {}", instance, FilmApi.automatic(), FilmApi.active());
         if (mc.player == null || mc.level == null || FilmApi.active() || !FilmApi.automatic()) return;
         order = instance;
         subject = FilmApi.follow(mc.player, center);
@@ -120,7 +122,10 @@ public final class StageFilms implements CameraBackend {
     }
 
     @Override public void tick() {
-        if (subject != null && !FilmApi.active()) cancel();
+        if (subject != null && !FilmApi.active()) {
+            if (Boolean.getBoolean("calamidade.traceCamera")) LOGGER.info("Film inactive {}", order);
+            cancel();
+        }
     }
 
     @Override public String owner() { return subject == null ? "-" : kind.networkKey() + "#" + order; }
