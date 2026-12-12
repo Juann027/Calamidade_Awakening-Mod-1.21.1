@@ -474,10 +474,21 @@ final class RoteiroBackdrop implements Runnable {
             String.format(Locale.ROOT, "diferença média %.2f, pior %d", soma / (double) n, pior));
     }
 
+    static boolean horizonReady(Minecraft client, int x, int z) {
+        for (int dx = -7; dx <= 7; dx++)
+            for (int dz = -7; dz <= 7; dz++)
+                if (dx * dx + dz * dz <= 49 && client.level.getBlockState(
+                    new net.minecraft.core.BlockPos(x + 16 * dx, 0, z + 16 * dz)).isAir()) return false;
+        return client.levelRenderer.hasRenderedAllSections();
+    }
+
     private int[] fotoOverworld(String nome) throws Exception {
         hora(6000);
         olhar(30, -20);
-        ticks(20);
+        // The render queue can be empty while the far chunks are still in flight.
+        boolean ready = aguardar(() -> noClienteSemErro(() -> RoteiroBackdrop.horizonReady(mc, X, Z)), 600);
+        check("flat world horizon ready for " + nome, ready, "8 chunk render distance");
+        esperarTerreno();
         return foto(nome);
     }
 
