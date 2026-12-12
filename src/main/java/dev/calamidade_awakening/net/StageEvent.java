@@ -13,9 +13,9 @@ import java.util.UUID;
 /**
  * Start of an instance, sent once to each player in range (and to late arrivals). Since 0.10.0 it travels on the
  * {@code event_v2} channel and carries the instance orientation (yaw and pitch in degrees and whether the yaw follows
- * the anchor's body) and the kind of its source (player, entity, block or script, for F7). An engine older than 0.10.0
- * does not register {@code event_v2}, so mixed versions fail cleanly (no instances) instead of misreading the packet:
- * run the same engine version on the server and every client.
+ * the anchor's body) and the kind of its source (player, entity, block or script, for F7). Since 0.19.0 NeoForge
+ * requires the same engine protocol on every peer.
+ * There is no RimuLib fallback.
  */
 public record StageEvent(int visual, long order, long tick, UUID caster,
                          ResourceLocation dimension, Vec3 center, long seed, int entityId, UUID anchorUuid, Vec3 offset,

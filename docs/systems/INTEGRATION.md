@@ -40,6 +40,29 @@ Every channel uses the required NeoForge play registrar in `Net` in `net/` (no p
 
 `terrain_v1`, `world_event_v1`, `sky_profile_v1` and `boss_v1` are sent once per state change and to whoever arrives later.
 
+
+### WorldForge Studio 1.2.0 consumer check
+
+From this repository with a read-only sibling checkout at 5857cf2, run
+
+```bash
+./gradlew checkWorldForge -PworldforgeDir=../WORLDFORGE-STUDIO
+python3 scripts/worldforge_fixture.py ../WORLDFORGE-STUDIO
+python3 scripts/worldforge_fixture.py ../WORLDFORGE-STUDIO --retarget
+```
+
+The first command compiles WorldForgeScenes.java against the engine JAR. The two local fixtures in
+`build/worldforge-probe/` use the exporter's precompiled runtime.json classes and a synthetic scene.
+Use just one fixture at a time, on server and clients, in a disposable flat world with no other
+Overworld sky profile. The original manifest is a negative control. Its exact [0.17.1] must fail for
+both later lines. The other fixture edits only that dependency in memory for the current engine version.
+Use `/wfscene probe play`, `/wfscene probe event` and `/wfscene probe boss <target>` as an operator.
+The manifest requests a 120-tick scene, midpoint crater, light, fog, dimension sky and boss definition.
+The terrain guard can reject the crater. Check server permission and terrain stats. Do not distribute the
+fixture. Existing exports require a Studio exporter metadata change and re-export. Do not widen the range
+until testing the target stack. The runtime also supports a geometry resource and texture for SkyModel or
+CinematicObject. Compiling these paths is separate from loading a real model, texture or complete project.
+
 ## Agent notes
 
 Task guidance moved here from `AGENTS.md` and the `calamidade-efeitos` skill in 0.17.2 (load it only when working on this system).

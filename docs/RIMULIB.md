@@ -4,7 +4,7 @@
 
 Since 0.19.0 all eleven play channels use NeoForge. See [protocol](systems/INTEGRATION.md#network-channels).
 Since 0.19.1 AbilityBackend owns registration, server casting and targeting. AbilityMenu provides bindings,
-selection and panel presentation. ClientHooks alone consumes keys and sends requests. ResourcePublisher
+selection and panel presentation. ClientHooks consumes demo keys. Focus and Atlas send via ClientNet. ResourcePublisher
 binds addon namespaces. The original bootstrap handle remains available to existing binary consumers.
 Since 0.19.2 CameraBackend owns playback and exposes an engine pose. PostBackend receives pass submissions
 with callback-scoped uniform writers. StageFilms and RimuStageBackend adapt these contracts to the active driver.

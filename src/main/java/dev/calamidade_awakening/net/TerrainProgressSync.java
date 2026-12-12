@@ -13,8 +13,8 @@ import net.minecraft.resources.ResourceLocation;
  * (backpressure; at most one correction per second), it finished, or it was halted or cancelled. It carries the job
  * clock at a game tick; while {@link #RUNNING}, the client advances it from there. Also sent to late arrivals.
  *
- * <p>Run the same engine version on the server and every client: a 0.16.5 client does not register this channel and
- * simply draws the front on the uncorrected schedule.
+ * <p>Since 0.19.0 this channel is mandatory on every peer.
+ * Install matching engine builds on the server and clients.
  */
 public record TerrainProgressSync(long order, int index, int state, long tick, int clock) implements CustomPacketPayload {
     @Override public Type<TerrainProgressSync> type() { return PACKET.type(); }

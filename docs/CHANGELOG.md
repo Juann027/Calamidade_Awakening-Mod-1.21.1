@@ -9,6 +9,8 @@ Older entries are in Portuguese and are kept as written (language policy).
 
 # 0.19.3 — Infrastructure hardening (experimental)
 
+- Keep a queued film until first playback. Add a WorldForge binary fixture with an optional test-only version pin.
+
 Use server and clients on the same version. Pair with sample 1.19.3. RimuLib 1.3.0 remains required.
 Enforce the driver boundary, common-side isolation, channel directions and protocol version in checkBudget.
 

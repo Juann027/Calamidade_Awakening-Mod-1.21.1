@@ -10,8 +10,8 @@ import net.minecraft.world.phys.Vec3;
 /**
  * State of a global event (0.12.0, channel {@code world_event_v1}): sent on start, on release and to every player
  * who starts receiving it (login, dimension change, respawn). The client derives everything else from the clock
- * ({@code tick} is the server's game time at the start, shared by every dimension), so nothing is sent per tick. An
- * engine without this channel does not see global events: run the same version on the server and every client.
+ * ({@code tick} is the server's game time at the start, shared by every dimension), so nothing is sent per tick.
+ * The required NeoForge protocol must match on the server and every client.
  *
  * @param key       event key on this server (not kept across restarts)
  * @param effect    network key of the effect

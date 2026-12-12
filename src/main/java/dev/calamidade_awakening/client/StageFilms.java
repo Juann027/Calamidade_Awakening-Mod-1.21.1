@@ -14,6 +14,7 @@ public final class StageFilms implements CameraBackend {
     @Override public void enableKey() { FilmApi.enableKey(); }
 
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+    private final PlaybackState playback = new PlaybackState();
     private Subject subject;
     private VisualKind kind;
 
@@ -24,6 +25,9 @@ public final class StageFilms implements CameraBackend {
         if (Boolean.getBoolean("calamidade.traceCamera"))
             LOGGER.info("Film request {} automatic {} active {}", instance, FilmApi.automatic(), FilmApi.active());
         if (mc.player == null || mc.level == null || FilmApi.active() || !FilmApi.automatic()) return;
+        // A second request can arrive before the queued film reaches its first frame.
+        if (subject != null) cancel();
+        playback.reset();
         order = instance;
         subject = FilmApi.follow(mc.player, center);
         kind = selected;
@@ -122,7 +126,7 @@ public final class StageFilms implements CameraBackend {
     }
 
     @Override public void tick() {
-        if (subject != null && !FilmApi.active()) {
+        if (subject != null && playback.finished(FilmApi.active())) {
             if (Boolean.getBoolean("calamidade.traceCamera")) LOGGER.info("Film inactive {}", order);
             cancel();
         }
@@ -133,6 +137,7 @@ public final class StageFilms implements CameraBackend {
     public void cancel() {
         if (subject != null) {
             FilmApi.stop(subject);
+            playback.reset();
             subject = null;
             kind = null;
         }
