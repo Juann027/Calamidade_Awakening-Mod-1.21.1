@@ -17,6 +17,18 @@ No timing threshold changed. See [TESTE-REAL](TESTE-REAL.md) for hardware gates.
 | Oculus for Forge 1.20.1 | NOT APPLICABLE | Different loader and Minecraft target. |
 | C2ME, ScalableLux, Distant Horizons, Moonrise | NOT TESTED | Retest individually, particularly the historical mixin conflict. |
 | Fabulous, physical GPU, art direction | NOT TESTED | Approval required. |
+### Regression record
+
+- c6f1fbe compiled and passed the build, shader, sample and consumer checks. WebGL matched 47/47 references
+  plus 9/9 backdrop and 43/43 object probes. Dedicated server under contention passed 92/98 including 8/8
+  restart checks. Three crater timings exceeded 50 ms, two checks sampled an unloaded outer ring, one phase
+  clock crossed a tick between sampling and freezing. Wait for the outer ring without forcing it and take
+  the frozen snapshot on the same server task. Keep all six assertions and their limits.
+- The first Xvfb space run passed 60/67. The cube had zero shake over 13 live samples, but several films
+  never became active. Later play tracing caught cleanup before the first active frame. PlaybackState now
+  waits for an active-to-inactive transition. Explicit stop, replacement and world exit still cancel immediately.
+  No hardware or artistic sign-off. See the native branch validation ledger for the reruns.
+
 
 ## 0.17.3 cloud execution
 

@@ -11,6 +11,7 @@ import java.util.List;
 /** Camera adapter. RimuLib owns playback, skip, input and restoration. */
 public final class StageFilms {
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+    private final PlaybackState playback = new PlaybackState();
     private Subject subject;
     private VisualKind kind;
 
@@ -19,6 +20,9 @@ public final class StageFilms {
     public void start(Vec3 center, VisualKind selected, long instance) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || FilmApi.active() || !FilmApi.automatic()) return;
+        // A second request can arrive before the queued film reaches its first frame.
+        if (subject != null) cancel();
+        playback.reset();
         order = instance;
         subject = FilmApi.follow(mc.player, center);
         kind = selected;
@@ -114,7 +118,7 @@ public final class StageFilms {
     }
 
     void tick() {
-        if (subject != null && !FilmApi.active()) cancel();
+        if (subject != null && playback.finished(FilmApi.active())) cancel();
     }
 
     String owner() { return subject == null ? "-" : kind.networkKey() + "#" + order; }
@@ -122,6 +126,7 @@ public final class StageFilms {
     public void cancel() {
         if (subject != null) {
             FilmApi.stop(subject);
+            playback.reset();
             subject = null;
             kind = null;
         }

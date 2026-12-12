@@ -12,6 +12,14 @@ public final class StabilityCheck {
     }
 
     public static void run() {
+        PlaybackState playback = new PlaybackState();
+        // Several ticks can precede the first rendered frame on a busy client.
+        check(!playback.finished(false) && !playback.finished(false));
+        check(!playback.finished(true) && !playback.finished(true));
+        check(playback.finished(false) && !playback.finished(false));
+        check(!playback.finished(true));
+        playback.reset();
+        check(!playback.finished(false));
         CameraMotion motion = new CameraMotion();
         float peak = (float) dev.calamidade_awakening.client.geometry.Timeline.envelope(.61, .58, .60, .625, .75);
         check(peak == 1 && peak * .22f > .001f); // old unconditional impulse exceeds compositor threshold

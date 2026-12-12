@@ -9,6 +9,8 @@ Older entries are in Portuguese and are kept as written (language policy).
 
 # 0.18.0 — Unified release candidate (unpublished)
 
+- Preserve queued films until playback starts. Fix test synchronization for outer chunks and boss freeze.
+
 Includes the experimental 0.15–0.17.3 line. Use **server and clients on the same version**.
 Upgrade engine and sample together (1.18.0). Keep RimuLib installed. Rebuild exact-version addon manifests.
 The cost report adds nearest-rank p99. Release gates and compatibility are tracked in [validation](VALIDACAO.md).

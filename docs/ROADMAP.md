@@ -25,7 +25,9 @@ Last published release: **v0.14.0** (engine 0.14.0, VFX Sample 1.11.0). In the b
 | 0.16.9 | Advanced Celestial Rendering | implemented, awaiting approval | [Celestial](systems/CELESTIAL.md) |
 | 0.17.0 | Sky Objects & Blockbench Integration | **manually approved** | [Models](systems/MODELS.md) |
 | 0.17.1 | Synthetic Space & Cinematics | implemented, awaiting approval | [Cinematics](systems/CINEMATICS.md) |
-| 0.17.2 | Consolidation & Repository Health (docs, AI context, hygiene, release infrastructure; no behaviour change) | implemented (this version) | [CHANGELOG](CHANGELOG.md) |
+| 0.17.2 | Consolidation & Repository Health (docs, AI context, hygiene, release infrastructure; no behaviour change) | implemented | [CHANGELOG](CHANGELOG.md) |
+| 0.17.3 | Stability, lifecycle and receiver fixes | implemented | [Validation](VALIDACAO.md) |
+| 0.18.0 | Unified candidate | unpublished, gates open | [Release checklist](RELEASING.md) |
 
 The status text recorded before 0.17.2, kept for reference:
 
@@ -55,7 +57,7 @@ test.
 - **0.16.8 Particle Engine** — implemented, awaiting manual approval. See [PARTICLES-0.16.8.md](systems/PARTICLES.md#part-1--particle-engine-0168-experimental).
 - **0.16.9 Advanced Celestial Rendering** — implemented, awaiting manual approval. See [CELESTIAL-0.16.9.md](systems/CELESTIAL.md#part-2--advanced-celestial-rendering-0169-experimental).
 - **0.17.0 Sky Objects & Blockbench Integration** — done and **manually approved by the maintainer**. See [MODELS-0.17.0.md](systems/MODELS.md#part-1--sky-objects--blockbench-integration-0170-experimental).
-- **0.17.1 Synthetic Space & Cinematics** — implemented (this version), awaiting manual approval.
+- **0.17.1 Synthetic Space & Cinematics** — implemented, awaiting manual approval.
 
 **Next (not started):** to be chosen by the maintainer after the 0.17.1 review. Candidates recorded in [CINEMATIC-0.17.1.md](systems/CINEMATICS.md#10-limitations): shaped portal masks (the frame's silhouette instead of a disc), images and bodies in the near-world stage, Fabulous-mode windows, run-time impostors of models. Each reuses the shared infrastructure (trail lane batches and rows, materials,
 primitives, beam paths, budgets with HERO priority) instead of parallel systems, with selective quality scaling and
@@ -123,13 +125,6 @@ Kept from earlier phases and the 0.16.8 review; none is scheduled yet and none i
   beams** ([BEAM-0.16.5.md](systems/BEAMS.md#8-limitations)).
 - **Remaining Terrain optimization** beyond the 0.16.6 fast path (planner and writer cost of the largest edits).
 - **Decal receiver precision for partial blocks** (slabs, stairs, paths, snow layers: receivers are block cells today).
-- **Decal mask revalidation after chunk reload** (masks of a decal whose chunk unloads and reloads are not rebuilt).
-- **SURFACE_LOCKED decals must not silently revert to PROJECTED** when the receiver-mask budget is exhausted: today a
-  locked decal over budget falls back to projected behaviour. Prefer bounded degradation (fewer or coarser masks) or
-  rejection of the decal, reported in F7.
-- **Explicit natural-end vs cancellation semantics** for every system at once (an end reason carried with the instance
-  end). Decals approximate it from timing (an end near the natural end counts as natural); particles deliberately do
-  not (one explicit policy for every end). A real end reason would let both behave exactly.
 - Particle follow-ups considered for later: reconstruction of integrated and pre-arrival burst particles for late
   joiners, GPU-side simulation (not required by the design), per-emitter sorting for translucent particles.
 
@@ -169,7 +164,7 @@ Deferred from 0.14 (planned for it, not delivered in 0.14.0; version to be set):
 Each milestone starts only with the maintainer's authorisation.
 
 - **0.17.2 — Consolidation & Repository Health.** Documentation by system, repository hygiene, AI context
-  optimisation and release infrastructure. *Done (this version).*
+  optimisation and release infrastructure. *Done.*
 - **0.17.3 — Stability & Regression Fixes.** Unintended screen shaking, effect lifecycle issues, the decal
   receiver-budget fallback, chunk reload revalidation of decal receivers and other confirmed regressions.
 - **0.18.0 — Unified Stable Release.** Physical GPU validation, multiplayer validation, compatibility testing (Iris/Oculus,

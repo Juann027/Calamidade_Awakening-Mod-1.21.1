@@ -425,6 +425,8 @@ final class Roteiro implements Runnable {
         int fx = 160, fz = 0;   // chunk forçado; x de 2560 a 2575
         no(() -> server.overworld().setChunkForced(fx, fz, true));
         aguardar(() -> chunk(fx, fz) != null, 400);
+        // The outer ring completes asynchronously. Never load the chunk just to observe it.
+        aguardar(() -> chunk(fx + 2, fz) != null, 400);
         ticks(20);
         int cx = ((fx + 3) << 4) - 4, cz = 8;   // no chunk fx + 2 (FULL), a 4 blocos do fx + 3: a cratera passa para ele
         boolean full2 = no(() -> chunk(fx + 2, fz) != null), full3 = no(() -> chunk(fx + 3, fz) != null);
@@ -678,8 +680,11 @@ final class Roteiro implements Runnable {
         boolean andou = hq.isPresent() && aguardar(() -> hq.get().phase().equals("b"), 120);
         check("chefe: o mesmo chefe volta a andar quando o chunk passa a processar entidades", andou,
             hq.map(x -> x.phase() + " " + x.phaseTicks()).orElse("sem chefe"));
-        long antesFreeze = hq.isPresent() ? no(() -> hq.get().phaseTicks()) : -1;
-        no(() -> { server.tickRateManager().setFrozen(true); });
+        // Snapshot and freeze in the same main-thread task. A tick could slip between two submissions.
+        long antesFreeze = no(() -> {
+            server.tickRateManager().setFrozen(true);
+            return hq.isPresent() ? hq.get().phaseTicks() : -1L;
+        });
         ticks(30);
         long duranteFreeze = hq.isPresent() ? no(() -> hq.get().phaseTicks()) : -2;
         no(() -> { server.tickRateManager().setFrozen(false); });
