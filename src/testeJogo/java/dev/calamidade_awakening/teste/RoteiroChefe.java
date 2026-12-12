@@ -110,7 +110,11 @@ final class RoteiroChefe implements Runnable {
         });
         noCliente(() -> { mc.options.pauseOnLostFocus = false; mc.options.hideGui = false; return null; });
         ticks(20);
-        aguardar(() -> noClienteSemErro(() -> mc.levelRenderer.hasRenderedAllSections()), 1200);
+        // An empty render list just after teleport can also report all sections complete.
+        boolean ground = aguardar(() -> noClienteSemErro(() ->
+            !mc.level.getBlockState(new net.minecraft.core.BlockPos(X, 0, Z + 7)).isAir()
+                && mc.levelRenderer.hasRenderedAllSections()), 1200);
+        check("boss site reached the client before spawning the golem", ground, "x=" + X);
         ticks(20);
     }
 
@@ -137,6 +141,9 @@ final class RoteiroChefe implements Runnable {
             h[1] = Effects.follow(ChefesTeste.BRILHO, g, Vec3.ZERO).orElseThrow();
         });
         ticks(30);
+        // Socket demand, capture and published statistics span separate render frames.
+        // Bound the wait well inside the effect's 400-tick lifetime.
+        aguardar(() -> noClienteSemErro(() -> AnchorCache.stats()[0] > 0), 100);
         int[] visto = noCliente(AnchorCache::stats);
         var cliente = noCliente(() -> mc.level.getEntity(g.getId()));
         double[] dif = noCliente(() -> {

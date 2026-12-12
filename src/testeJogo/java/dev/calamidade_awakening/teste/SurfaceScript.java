@@ -144,25 +144,33 @@ final class SurfaceScript implements Runnable {
     private void demo(String demo) throws Exception {
         onClient(() -> { SurfaceDecals.clear(); return null; });   // aftermath of the previous case
         float[] before = grab();
-        int t0 = onServer(() -> server().getTickCount());
+        long start = onServer(() -> overworld().getGameTime());
         command("vfxsample surface " + demo);
-        ticks(demo.equals("runes") || demo.equals("frost") ? 70 : demo.equals("shockwave") ? 14 : 30);   // the ring is gone by tick 60
+        ticks(demo.equals("runes") || demo.equals("frost") ? 70 : demo.equals("shockwave") ? 24 : 30);
+        // Hold the requested timeline frame across the five render samples. With a software renderer
+        // multiple client submissions can outlast the entire slash or the 60-tick expanding ring.
         int drawn = 0, textured = 0, passes = 0;
-        for (int i = 0; i < 5; i++) {
-            ticks(2);
-            drawn = Math.max(drawn, counts()[2]);
-            textured = Math.max(textured, stat("textured"));
-            passes = Math.max(passes, field("lastPasses"));
+        float[] image;
+        onServer(() -> { server().tickRateManager().setFrozen(true); });
+        try {
+            for (int i = 0; i < 5; i++) {
+                ticks(2);
+                drawn = Math.max(drawn, counts()[2]);
+                textured = Math.max(textured, stat("textured"));
+                passes = Math.max(passes, field("lastPasses"));
+            }
+            image = grabNow();
+            capture("surface-" + demo);
+        } finally {
+            onServer(() -> { server().tickRateManager().setFrozen(false); });
         }
-        float[] image = grabNow();
-        capture("surface-" + demo);
         check(demo + ": decals drawn", drawn > 0, "drawn " + drawn + "; " + summary());
         check(demo + ": one shared pass at most", passes >= 1, "passes " + passes);
         double d = diff(before, image);
         check(demo + ": the decals change the image", d > .002, "mean diff " + fmt(d));
         if (demo.equals("runes") || demo.equals("slash"))
             check(demo + ": addon textures resolved from the atlas", textured > 0, "textured " + textured);
-        int age = onServer(() -> server().getTickCount()) - t0;
+        long age = onServer(() -> overworld().getGameTime()) - start;
         command("vfxsample surface stop");
         ticks(10);
         int[] c = counts();
@@ -315,6 +323,16 @@ final class SurfaceScript implements Runnable {
         await(() -> onClientQuiet(() -> mc.levelRenderer.hasRenderedAllSections()), 1200);
         ticks(10);
 
+        // hasRenderedAllSections can be true for an empty view before the platform arrives.
+        boolean ready = await(() -> onClientQuiet(() -> {
+            for (int x : new int[] {PX - 10, PX, PX + 10})
+                for (int z : new int[] {PZ - 10, PZ, PZ + 10})
+                    if (!mc.level.getBlockState(new net.minecraft.core.BlockPos(x, PY, z))
+                            .is(net.minecraft.world.level.block.Blocks.STONE)) return false;
+            return mc.levelRenderer.hasRenderedAllSections();
+        }), 600);
+        check("receiver platform present on the client", ready, "before receiver capture");
+
         // 1 + 5: a mob crossing an existing decal (locked: occludes only; projected: painted unless entities are off).
         double lockedMob = mob(LOCKED), projectedMob = mob(PROJECTED), blocksOnlyMob = mob(PROJECTED_NO_ENTITIES);
         check("receivers 1: a mob crossing a surface-locked decal is not painted", lockedMob >= 0 && lockedMob < .05,
@@ -374,7 +392,17 @@ final class SurfaceScript implements Runnable {
     /** Magenta share of the pixels a NoAI cow changes while it stands in the middle of a decal of {@code id}. */
     private double mob(net.minecraft.resources.ResourceLocation id) throws Exception {
         start(id);
+        // Require a visible control disk and two stable frames before introducing the entity.
         float[] before = grabFine();
+        boolean stable = false;
+        for (int i = 0; i < 30; i++) {
+            ticks(3);
+            float[] next = grabFine();
+            stable = magenta(next) > next.length / 60 && diff(before, next) < .001;
+            before = next;
+            if (stable) break;
+        }
+        check("visible stable control disk for " + id.getPath(), stable, "magenta pixels " + magenta(before));
         capture("surface-receivers-mob-" + id.getPath() + "-before");
         onServer(() -> {
             cow = net.minecraft.world.entity.EntityType.COW.create(overworld());
