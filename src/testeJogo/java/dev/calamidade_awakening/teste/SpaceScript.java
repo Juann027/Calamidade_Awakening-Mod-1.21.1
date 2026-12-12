@@ -10,6 +10,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import dev.calamidade_awakening.net.StageNetwork;
+import dev.calamidade_awakening.api.VisualKind;
+import dev.calamidade_awakening.client.ClientNet;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -104,6 +107,7 @@ final class SpaceScript implements Runnable {
             dimension();
             stress(base);
             idle("after the lab");
+            upstream();
             write("END space", true);
         } catch (Throwable failure) {
             check("space script without exception", false, failure.toString());
@@ -320,6 +324,38 @@ final class SpaceScript implements Runnable {
         command("vfxsample space stop");
         profile(QualityMode.HIGH);
         await(() -> onClientQuiet(() -> ClientHooks.cinematicCounters()[0] == 0), 300);
+    }
+
+    /** Exercise the real request and return channels after the visual measurements, with no visual lab running. */
+    private void upstream() throws Exception {
+        check("network starts idle", onServer(StageNetwork::liveCount) == 0, "");
+        onServer(() -> { player().setGameMode(GameType.SPECTATOR); });
+        try {
+            onClient(() -> { ClientNet.send(ClientHooks.castRequest(VisualKind.LATTICE)); return null; });
+            ticks(10);
+            check("spectator request rejected", onServer(StageNetwork::liveCount) == 0, "");
+        } finally {
+            onServer(() -> { player().setGameMode(GameType.CREATIVE); });
+        }
+        onClient(() -> {
+            var request = ClientHooks.castRequest(VisualKind.LATTICE);
+            ClientNet.send(request);
+            ClientNet.send(request);
+            return null;
+        });
+        boolean visible = await(() -> onClientQuiet(() -> ClientHooks.activeInstances() == 1), 60);
+        ticks(5);
+        var live = onServer(StageNetwork::describe);
+        check("two casts during one cooldown yield one server instance and one client instance",
+            visible && live.size() == 1 && live.getFirst().effect().equals(VisualKind.LATTICE.networkKey())
+                && onClient(ClientHooks::activeInstances) == 1, live.toString());
+        if (live.size() == 1) {
+            long id = live.getFirst().order();
+            check("stop consumes the order once", onServer(() -> StageNetwork.act(id, true)
+                && !StageNetwork.act(id, true)), "");
+        }
+        check("client receives authoritative stop", await(() -> onClientQuiet(
+            () -> ClientHooks.activeInstances() == 0), 40), "");
     }
 
     private void noImplicitMotion() throws Exception {

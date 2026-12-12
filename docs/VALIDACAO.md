@@ -1,5 +1,59 @@
 # Validação, medições e limites
 
+## Native line and RC replay (2026-12-12, cloud)
+
+Progress chain: 5f50422 audit → 8cb9398 stability → aa1efb3 tests → c6f1fbe candidate.
+The independent candidate now includes a837414. Native work continued from c6f1fbe through
+31583c1 networking → 62969ca abilities → 8da2476 camera and post → bc64f2d architecture guards →
+0e57e60 playback correction and exporter fixture. v0.14.0 remains the last release.
+
+All six engine/sample pairs (0.17.3, 0.18.0, 0.19.0–3) built. The two final lines passed
+build dist, checkWorldForge against Studio 5857cf2, compileTesteJogoJava, testImpactShaders and
+the matching sample build. API baselines: 89 classes / 1,038 members (0.12), 113 / 1,242 (0.13),
+147 / 1,731 (0.14), 7 compatibility checker self-tests. Existing external example compiled at its
+own published dependency pin. No new baseline. 36 shaders, 4,000 frustum cases, API reference,
+version, recipes, links and shader copies checked. Native ArchitectureCheck counted 30 direct uses
+in nine files. ProtocolCheck passed 11 codecs, 9 malformed inputs and two simulated peers
+(657 bytes of test payloads excluding framing). These byte totals are not a bandwidth benchmark.
+WebGL: 173/173 and later 47/47 sky references, 9/9 backdrop and 43/43 object probes. No GLSL edits.
+
+Initial c6f1fbe server result under contention: 92/98 including 8/8 restart. Large crater 94.6 ms,
+undo 57.2 ms, progressive 184.7 vs classic 922.2 ms, two FULL ring failures and a one-tick
+freeze race. Now wait for the observed ring without loading chunks and freeze and read the clock on
+one server task. All thresholds preserved. Initial space results: 60/67 on c6f1fbe, 65/67 on
+bc64f2d. Traces for battle and dimension change showed age 0 and 2 then inactive in the same second.
+Cancelling during the queued phase was an introduced regression. PlaybackState now requires an observed
+active-to-inactive transition. Stop and world exit remain immediate. StabilityCheck now runs 33,018
+assertions. The corrected RC passed 67/67 under Xvfb, including ten live samples at zero cube shake,
+intentional camera motion, natural restoration, stop, dimension transition and stress at all four presets.
+The exact original maintainer report remains unconfirmed. The cube regression and the queued film failure
+are independently reproducible. Space replays used the Gradle-generated spaceGame JVM and program
+arguments with separate working directories, the same copied server world and version-matched sample.
+
+### Dedicated native multiplayer and consumer evidence
+
+Loopback only, dev profiles, two independent windowed Minecraft clients (480×270, Xvfb, llvmpipe)
+against a separate NeoForge 21.1.267 JVM on 127.0.0.1. Engine 0.19.3, sample 1.19.3, RimuLib 1.3.0,
+WorldForge Scenes 1.0.0 fixture. Authentication services were unreachable in this offline development
+environment. The client rejected simulation distance 3 and used its fallback. The launcher now requests 5.
+
+- Both clients joined. Peer 2 arrived 44 s after beacon #0. Each received its start, release and end
+  once, with profile, world event, boss, terrain and live-list traffic. The boss reached combate.
+  End packets followed the matching starts. The second beacon #9 reached only the Overworld observer,
+  while the other was in the Nether. Peer 2 was kicked, reconnected, returned and received play traffic.
+  Three benchmark instances stopped. Two non-benchmark instances remained in status. No assertion that
+  these were orphans. All 12 replay checks passed. 138 sends matched 85 + 36 + 17 client receives
+  by channel and order across the three sessions. No per-pixel multiplayer comparison.
+- Simple crater: 2,414 planned, 1,136 written, 11.94 ms commit over two ticks, 7.57 ms worst commit
+  tick, 2.40 ms reported MSPT. Two total commits and 1,149 blocks including the probe. A 12.26 s
+  overload during first Nether traversal under three JVMs is a separate stall. This run does not measure
+  hardware performance or prove long-session stability.
+- WorldForge Studio 1.2.0 unmodified exporter metadata explicitly failed at ModSorter, expected
+  [0.17.1,0.17.1], actual 0.19.3. With only the fixture metadata retargeted, the original runtime.json
+  class files loaded on all three JVMs. The synthetic scene played, synchronized terrain and appeared as
+  event #2 in the Overworld. This covers the binary path beyond the independent source compilation.
+  Studio was not edited. A complete real exported project with Blockbench textures, cinematic objects and
+  an attached Studio boss still needs a separate run. See [fixture](systems/INTEGRATION.md).
 ## 0.18.0 candidate gates (unpublished)
 
 Same cloud environment as 0.17.3 below. Rebuild from dev/rc-0.18.0 using [RELEASING](RELEASING.md).

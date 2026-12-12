@@ -444,3 +444,29 @@ Keep the 0.18.0 and 0.19.x captures in separate folders.
 4. Cycle every 60 s for 30 min, including resource reload, reconnect and 10 idle seconds after each stop.
    Compare F7 instances, textures, particles, grids and memory after cooldown. Archive logs, CSV, captures,
    visual approval or defects and hardware details. Test Sodium and Embeddium in separate installations.
+
+## Native protocol replay (0.19.3)
+
+Use a clean checkout, a JDK 21 shell, Python 3 and an X display. Allow memory for three Minecraft
+processes. Run the server lab first to generate its flat-world template. It replaces its disposable
+world. The paired test creates a separate directory under build/mp-dev and binds only 127.0.0.1:25589.
+It uses the offline development server and local test profiles. No external account is needed.
+
+```bash
+./gradlew build dist
+./gradlew -p examples/vfx-sample build
+./gradlew testGame
+./gradlew -I scripts/multiplayer.gradle prepareMultiplayerProbe
+# Optional Studio 1.2.0 binary fixture (same test version on all three processes)
+python3 scripts/worldforge_fixture.py ../WORLDFORGE-STUDIO --retarget
+xvfb-run -a python3 scripts/multiplayer.py
+xvfb-run -a ./gradlew testSpaceGame
+```
+
+The launcher prints the log directory. Compare server.txt with CloudOne.txt, CloudTwoFirst.txt and
+CloudTwo.txt. Look for the same order on event_v2, release and end_effect_v2. The second peer joins after
+the first beacon. A second beacon runs while that peer is in the Nether. Global eclipse and dimension
+profiles use separate channels. Confirm the boss update, terrain commit or refusal, kick, second login,
+and final bench stop. A successful connection alone cannot validate visual isolation or art direction.
+The space lab separately exercises upstream spectator rejection, duplicate cast cooldown and stop.
+Do not use the paired launcher for performance measurements.
