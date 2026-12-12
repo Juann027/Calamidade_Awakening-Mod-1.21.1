@@ -209,15 +209,29 @@ final class RoteiroImagens implements Runnable {
     /** Fotos a cada 20 ticks, alinhadas ao meio de um quadro de 1 s pelo relógio do jogo, e o quadro de cada uma. */
     private List<Integer> sequencia(int n, int[] cores) throws Exception {
         // O quadro troca a cada 20 ticks de idade; espera o meio (10 ticks depois de uma troca) pela cor do miolo.
-        int inicio = quadro(pixel(foto(null), 640, 360), cores);
-        for (int i = 0; i < 25 && quadro(pixel(foto(null), 640, 360), cores) == inicio; i++) ticks(1);
-        ticks(8);
+        int inicio = centerFrame(cores, false);
+        for (int i = 0; i < 25 && centerFrame(cores, false) == inicio; i++) ticks(1);
+        // Use absolute client game times. Reading and converting a full 720p image after each
+        // 17+3 tick sleep added a variable number of ticks to every interval on software GL.
+        long first = noCliente(() -> mc.level.getGameTime()) + 10;
         List<Integer> out = new ArrayList<>();
         for (int i = 0; i < n; i++) {
-            out.add(quadro(pixel(foto(i == 0 ? "imagens-flipbook" : null), 640, 360), cores));
-            ticks(17);
+            long target = first + 20L * i;
+            if (!aguardar(() -> noClienteSemErro(() -> mc.level.getGameTime() >= target), 100))
+                throw new IllegalStateException("Timed out waiting for flipbook tick " + target);
+            out.add(centerFrame(cores, i == 0));
         }
         return out;
+    }
+
+    private int centerFrame(int[] colors, boolean save) throws Exception {
+        return noCliente(() -> {
+            if (save) Screenshot.grab(mc.gameDirectory, "imagens-flipbook.png", mc.getMainRenderTarget(), (Component c) -> {});
+            try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+                int v = image.getPixelRGBA(640, 360);
+                return quadro((v & 255) << 16 | (v & 0xff00) | (v >> 16 & 255), colors);
+            }
+        });
     }
 
     private static int quadro(int cor, int[] cores) {
