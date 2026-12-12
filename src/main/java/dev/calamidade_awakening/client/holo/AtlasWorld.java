@@ -1,6 +1,5 @@
 package dev.calamidade_awakening.client.holo;
 
-import cyou.rimuru.rimulib.mc1211.client.api.FilmApi;
 import dev.calamidade_awakening.client.AbilityMenu;
 import dev.calamidade_awakening.CalamidadeAwakening;
 import dev.calamidade_awakening.api.holo.HoloGeometry;
@@ -166,7 +165,7 @@ public final class AtlasWorld {
 
     private static boolean canSummon(Minecraft mc) {
         LocalPlayer player = mc.player;
-        return player != null && mc.level != null && player.isAlive() && !player.isSpectator() && !FilmApi.active()
+        return player != null && mc.level != null && player.isAlive() && !player.isSpectator() && !dev.calamidade_awakening.client.ClientHooks.cameraActive()
             && !AbilityMenu.INSTANCE.capturesInput();
     }
 
@@ -214,7 +213,7 @@ public final class AtlasWorld {
     }
 
     /** Hidden without closing during a cinematic film and with F1. */
-    private boolean hidden() { return FilmApi.active() || mc.options.hideGui; }
+    private boolean hidden() { return dev.calamidade_awakening.client.ClientHooks.cameraActive() || mc.options.hideGui; }
 
     // ================================================================ frame
 

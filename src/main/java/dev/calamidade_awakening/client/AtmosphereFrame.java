@@ -1,6 +1,5 @@
 package dev.calamidade_awakening.client;
 
-import cyou.rimuru.rimulib.mc1211.client.api.FxApi;
 import dev.calamidade_awakening.api.AtmosphereMath;
 import dev.calamidade_awakening.api.v1.Atmosphere;
 import dev.calamidade_awakening.config.ClientConfig;
@@ -135,7 +134,7 @@ final class AtmosphereFrame {
     }
 
     /** Queues the atmosphere pass when needed. Returns true when a pass was queued. */
-    boolean draw(FxApi.Frame frame, Vec3 camera, float partial) {
+    boolean draw(PostBackend.Frame frame, Vec3 camera, float partial) {
         var s = state(camera, partial);
         if (!needsPass()) return false;
         Minecraft mc = Minecraft.getInstance();

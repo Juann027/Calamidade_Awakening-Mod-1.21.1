@@ -1,6 +1,5 @@
 package dev.calamidade_awakening.client;
 
-import cyou.rimuru.rimulib.mc1211.client.api.FxApi;
 import dev.calamidade_awakening.api.Basis;
 import dev.calamidade_awakening.api.CookieAtlas;
 import dev.calamidade_awakening.api.CoverageBudget;
@@ -504,7 +503,7 @@ final class LightFrame {
     }
 
     /** Uploads the lights and queues the pass. Call only when the pass was paid for, before the effect passes. */
-    void queue(FxApi.Frame frame) {
+    void queue(PostBackend.Frame frame) {
         int count = Math.min(lights.size(), ROWS);
         textured = fallbacks = large = 0;
         cookieRequests = overBudget = notReady = blendsDropped = criticalCookies = criticalSampled = 0;

@@ -1,6 +1,5 @@
 package dev.calamidade_awakening.client;
 
-import cyou.rimuru.rimulib.mc1211.client.api.FxApi;
 import dev.calamidade_awakening.api.BeamPathMath;
 import dev.calamidade_awakening.api.EmissionMath;
 import dev.calamidade_awakening.api.EnginePasses;
@@ -269,7 +268,7 @@ final class BeamFrame {
     // ------------------------------------------------------------------------------------------- upload
 
     /** Uploads the beams and queues the pass. Call only when the pass was paid for. */
-    void queue(FxApi.Frame frame) {
+    void queue(PostBackend.Frame frame) {
         int classicCount = Math.min(classic.size(), ROWS);
         int count = Math.min(classicCount + pathRows.size(), ROWS);
         float access = ClientConfig.screenEffects();

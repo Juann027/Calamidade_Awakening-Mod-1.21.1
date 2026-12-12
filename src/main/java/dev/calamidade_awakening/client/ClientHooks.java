@@ -2,7 +2,6 @@ package dev.calamidade_awakening.client;
 
 import dev.calamidade_awakening.net.Net;
 import dev.calamidade_awakening.net.EndReason;
-import cyou.rimuru.rimulib.mc1211.client.api.FilmApi;
 import dev.calamidade_awakening.CalamidadeAwakening;
 import dev.calamidade_awakening.api.VisualKind;
 import dev.calamidade_awakening.net.CastRequest;
@@ -34,7 +33,7 @@ public final class ClientHooks {
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
     private static final StageScene SCENE = new StageScene();
     private static final FrameCoordinator COORDINATOR = new FrameCoordinator(SCENE);
-    private static final StageFilms FILMS = new StageFilms();
+    private static final CameraBackend FILMS = new StageFilms();
     /** Global events (0.12.0). */
     private static final WorldEventsClient WORLD = new WorldEventsClient();
     /** Dimension skies (0.12.0). */
@@ -66,7 +65,7 @@ public final class ClientHooks {
     private static final CelestialFrame CELESTIAL = new CelestialFrame(SCENE, WORLD, PROFILES);
     /** Surface decals (0.16.7): resolved per frame, drawn in the terrain surface pass, textures in the cookie atlas. */
     private static final DecalFrame DECALS = new DecalFrame(SCENE, LIGHTS.cookies());
-    private static final RimuStageBackend BACKEND = new RimuStageBackend(COORDINATOR, FILMS, ATMOSPHERE, BEAMS, LIGHTS,
+    private static final PostBackend BACKEND = new RimuStageBackend(COORDINATOR, FILMS, ATMOSPHERE, BEAMS, LIGHTS,
         TERRAIN_FRAME, SKY, SCENE, DECALS);
     private static final MeshRenderer GEOMETRY = new MeshRenderer();
     /** Native trails and ribbons (0.16.0): own lane, batched world geometry after the meshes. */
@@ -247,7 +246,7 @@ public final class ClientHooks {
             event.enqueueWork(() -> {
                 BACKEND.install();
                 AbilityMenu.INSTANCE.install();
-                FilmApi.enableKey();
+                FILMS.enableKey();
             });
         }
 
@@ -623,9 +622,10 @@ public final class ClientHooks {
     }
 
     /** 0.17.1: the world camera pose of an instance's cinematic scene camera (called by its film), or null. */
-    static cyou.rimuru.rimulib.mc1211.client.cinematic.CameraPose cinematicPose(long order,
-            cyou.rimuru.rimulib.mc1211.client.cinematic.Subject subject, float partial) {
-        return SKY_OBJECTS.cinematic().film(order, subject, partial);
+    public static boolean cameraActive() { return FILMS.active(); }
+
+    static CameraBackend.CameraPose cinematicPose(long order, Vec3 eye, float partial) {
+        return SKY_OBJECTS.cinematic().film(order, eye, partial);
     }
 
     /**
@@ -855,7 +855,7 @@ public final class ClientHooks {
     @SubscribeEvent public static void useFocus(net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {
         Minecraft mc = Minecraft.getInstance();
         if (!event.isUseItem() || event.isCanceled() || dev.calamidade_awakening.client.holo.AtlasWorld.isOpen() || mc.player == null || mc.screen != null
-            || FilmApi.active() || AbilityMenu.INSTANCE.capturesInput() || !AbilityMenu.INSTANCE.focus(mc.player.getItemInHand(event.getHand()))) return;
+            || FILMS.active() || AbilityMenu.INSTANCE.capturesInput() || !AbilityMenu.INSTANCE.focus(mc.player.getItemInHand(event.getHand()))) return;
         var selected = AbilityMenu.INSTANCE.selected();
         if (selected != null && ClientNet.canSend(CastRequest.PACKET)) {
             event.setCanceled(true);
@@ -874,7 +874,7 @@ public final class ClientHooks {
     private static void poll(Minecraft mc, KeyMapping key, VisualKind kind) {
         while (key.consumeClick()) {
             if (mc.player != null && mc.level != null && mc.screen == null
-                && !dev.calamidade_awakening.client.holo.AtlasWorld.isOpen() && !FilmApi.active() && !AbilityMenu.INSTANCE.capturesInput() && ClientNet.canSend(CastRequest.PACKET)) {
+                && !dev.calamidade_awakening.client.holo.AtlasWorld.isOpen() && !FILMS.active() && !AbilityMenu.INSTANCE.capturesInput() && ClientNet.canSend(CastRequest.PACKET)) {
                 ClientNet.send(request(kind));
             }
         }

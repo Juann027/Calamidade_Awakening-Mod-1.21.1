@@ -1,6 +1,5 @@
 package dev.calamidade_awakening.client;
 
-import cyou.rimuru.rimulib.mc1211.client.api.FxApi;
 import dev.calamidade_awakening.api.FrameLimits;
 import dev.calamidade_awakening.api.SkyMath;
 import dev.calamidade_awakening.api.v1.Sky;
@@ -180,7 +179,7 @@ final class SkyFrame {
     }
 
     /** Queues the sky pass when needed. Returns true when a pass was queued. */
-    boolean draw(FxApi.Frame frame, Vec3 camera, float partial, FrameLimits limits, AtmosphereFrame atmosphere) {
+    boolean draw(PostBackend.Frame frame, Vec3 camera, float partial, FrameLimits limits, AtmosphereFrame atmosphere) {
         if (!needsPass()) return false;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return false;

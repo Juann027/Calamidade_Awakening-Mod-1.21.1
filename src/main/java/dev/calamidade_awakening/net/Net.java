@@ -17,7 +17,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class Net {
     private Net() {}
 
-    static final String PROTOCOL = "0.19.1";
+    static final String PROTOCOL = "0.19.2";
 
     public static final class Channel<T extends CustomPacketPayload> {
         private final CustomPacketPayload.Type<T> type;

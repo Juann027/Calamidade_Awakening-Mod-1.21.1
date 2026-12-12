@@ -7,8 +7,7 @@ import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import cyou.rimuru.rimulib.mc1211.client.cinematic.CameraPose;
-import cyou.rimuru.rimulib.mc1211.client.cinematic.Subject;
+import dev.calamidade_awakening.client.CameraBackend.CameraPose;
 import dev.calamidade_awakening.api.CinematicMath;
 import dev.calamidade_awakening.api.ModelMath;
 import dev.calamidade_awakening.api.SkyMotionMath;
@@ -404,9 +403,8 @@ final class CinematicFrame {
      * path): an anchored scene moves the real camera to the shot's world position; a detached one keeps it at the
      * player's eye and takes only the direction, roll and field of view. Null when the instance or its camera is gone.
      */
-    CameraPose film(long order, Subject subject, float partial) {
+    CameraPose film(long order, Vec3 eyeV, float partial) {
         Minecraft mc = Minecraft.getInstance();
-        Vec3 eyeV = subject.eye(partial);
         StageScene.Cine c = scene.cinematic(order, eyeV, partial);
         if (c == null || c.kind().cinematic().camera() == null) return null;
         Eval e = new Eval();

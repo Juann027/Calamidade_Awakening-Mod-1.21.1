@@ -1,6 +1,5 @@
 package dev.calamidade_awakening.client;
 
-import cyou.rimuru.rimulib.mc1211.client.api.FxApi;
 import dev.calamidade_awakening.api.Quality;
 import dev.calamidade_awakening.api.v1.Distortion;
 import dev.calamidade_awakening.api.v1.ImpactFrame;
@@ -84,7 +83,7 @@ final class NativeScreenFrame {
         return new Region(region.kind(),a,b,radius,region.softness(),coverage);
     }
 
-    boolean queue(FxApi.Frame frame) {
+    boolean queue(PostBackend.Frame frame) {
         if (distortions.isEmpty() && impacts.isEmpty()) return false;
         distortions.sort(PRIORITY); impacts.sort(PRIORITY);
         drawnDistortions=Math.min(distortions.size(), quality==Quality.LOW?4:quality==Quality.BALANCED?8:MAX_DISTORTIONS);

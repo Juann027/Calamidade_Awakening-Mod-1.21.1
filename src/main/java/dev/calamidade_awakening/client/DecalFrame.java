@@ -295,7 +295,7 @@ final class DecalFrame {
      * Writes the admitted decals into the data texture (textures resolved through the shared cookie atlas) and returns
      * the uniforms for the terrain surface pass.
      */
-    void bind(cyou.rimuru.rimulib.mc1211.client.render.Uniforms u, Vec3 camera, boolean flashAllowed) {
+    void bind(PostBackend.Uniforms u, Vec3 camera, boolean flashAllowed) {
         int k, rows = 0;
         boolean anyTexture = false;
         List<Item> items = new ArrayList<>(drawn.size());
@@ -376,7 +376,7 @@ final class DecalFrame {
     }
 
     /** Uniforms of a terrain pass with no decals (the shader skips the decal code). */
-    static void none(cyou.rimuru.rimulib.mc1211.client.render.Uniforms u, int dataTexture) {
+    static void none(PostBackend.Uniforms u, int dataTexture) {
         u.glTexture("CaDecalData", dataTexture);
         u.glTexture("CaDecalAtlas", dataTexture);
         u.glTexture("CaDecalMask", dataTexture);

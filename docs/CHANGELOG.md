@@ -7,6 +7,11 @@ now a short redirect). Engine releases are published only from explicitly author
 
 Older entries are in Portuguese and are kept as written (language policy).
 
+# 0.19.2 — Camera and post interfaces (experimental)
+
+Use server and clients on the same version. Pair with sample 1.19.2. RimuLib 1.3.0 remains required.
+Keep the RimuLib film player, addon hooks, uniform semantics and pass order. No renderer replacement.
+
 # 0.19.1 — Ability and menu adapters (experimental)
 
 Use server and clients on the same version. Pair with sample 1.19.1. RimuLib 1.3.0 remains required.

@@ -1,6 +1,5 @@
 package dev.calamidade_awakening.client;
 
-import cyou.rimuru.rimulib.mc1211.client.api.FxApi;
 import dev.calamidade_awakening.api.Basis;
 import dev.calamidade_awakening.api.EnginePasses;
 import dev.calamidade_awakening.api.Quality;
@@ -165,7 +164,7 @@ final class TerrainFrame {
     }
 
     /** Uploads the zones and stand-ins and queues the pass. Call only when the pass was paid for, after the lights pass. */
-    void queue(FxApi.Frame frame, Quality quality, float seconds, boolean flashAllowed) {
+    void queue(PostBackend.Frame frame, Quality quality, float seconds, boolean flashAllowed) {
         queue(frame, quality, seconds, flashAllowed, null, true, Vec3.ZERO);
     }
 
@@ -173,7 +172,7 @@ final class TerrainFrame {
      * Same, sharing the pass with the frame's surface decals (0.16.7). {@code withTerrain} false queues the pass for
      * the decals alone (the terrain pool was not paid): hot zones and stand-ins are left out, their budget unchanged.
      */
-    void queue(FxApi.Frame frame, Quality quality, float seconds, boolean flashAllowed, DecalFrame decals,
+    void queue(PostBackend.Frame frame, Quality quality, float seconds, boolean flashAllowed, DecalFrame decals,
                boolean withTerrain, Vec3 camera) {
         int k = 0;
         int zoneCount = withTerrain ? Math.min(zones.size(), 8) : 0;

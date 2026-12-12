@@ -7,7 +7,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import cyou.rimuru.rimulib.mc1211.client.render.Uniforms;
+import dev.calamidade_awakening.client.PostBackend.Uniforms;
 import dev.calamidade_awakening.api.BackdropMath;
 import dev.calamidade_awakening.api.v1.Backdrop;
 import dev.calamidade_awakening.config.ClientConfig;

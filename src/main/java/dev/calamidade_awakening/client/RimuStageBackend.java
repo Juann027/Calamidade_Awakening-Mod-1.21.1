@@ -16,9 +16,23 @@ import java.util.List;
  * effects, the common pool for the others; the engine passes are paid first (beams, terrain, lights), because one pass
  * serves every drawn effect.
  */
-public final class RimuStageBackend {
+public final class RimuStageBackend implements PostBackend {
+    /** No retained Frame/Uniforms references. The driver can defer a pass until the composition phase. */
+    private record Bindings(cyou.rimuru.rimulib.mc1211.client.render.Uniforms target) implements Uniforms {
+        public void f1(String name, float x) { target.f1(name, x); }
+        public void f3(String name, float x, float y, float z) { target.f3(name, x, y, z); }
+        public void f4(String name, float x, float y, float z, float w) { target.f4(name, x, y, z, w); }
+        public void glTexture(String name, int texture) { target.glTexture(name, texture); }
+    }
+
+    private record Submission(FxApi.Frame target) implements Frame {
+        public void pass(String program, java.util.function.Consumer<Uniforms> bind) {
+            target.pass(program, raw -> bind.accept(new Bindings(raw)));
+        }
+    }
+
     private final FrameCoordinator coordinator;
-    private final StageFilms films;
+    private final CameraBackend films;
     private final AtmosphereFrame atmosphere;
     private final BeamFrame beams;
     private final LightFrame lights;
@@ -28,8 +42,8 @@ public final class RimuStageBackend {
     /** 0.16.7: surface decals, drawn in the terrain surface pass. */
     private final DecalFrame decals;
     private final CameraMotion motion = new CameraMotion();
-    float shake() { return motion.amount(); }
-    String shakeSource() { return motion.summary(); }
+    @Override public float shake() { return motion.amount(); }
+    @Override public String shakeSource() { return motion.summary(); }
 
     private boolean historyActive;
     private Object historyLevel;
@@ -42,7 +56,7 @@ public final class RimuStageBackend {
     /** Lens uniforms without lenses (0.12.0). */
     private static final float[] NO_LENSES = new float[12];
 
-    RimuStageBackend(FrameCoordinator coordinator, StageFilms films, AtmosphereFrame atmosphere, BeamFrame beams,
+    RimuStageBackend(FrameCoordinator coordinator, CameraBackend films, AtmosphereFrame atmosphere, BeamFrame beams,
                      LightFrame lights, TerrainFrame terrain, SkyFrame sky, StageScene scene, DecalFrame decals) {
         this.decals = decals;
         this.sky = sky;
@@ -55,7 +69,7 @@ public final class RimuStageBackend {
         this.nativeScreen = new NativeScreenFrame(scene);
     }
 
-    public void install() {
+    @Override public void install() {
         if (stage != null) return;
         stage = FxApi.stage(CalamidadeAwakening.ID);
         stage.add(layer);
@@ -77,7 +91,8 @@ public final class RimuStageBackend {
         // 0.12.0: the sky pass first, so lights, effects, beams and the atmosphere stay in front of the sky layers and
         // the eclipse darkens the world under them. Outside the addon budget and independent of the frustum.
         sky.collect(camera, frame.partial(), plan.limits());
-        boolean skyQueued = sky.draw(frame, camera, frame.partial(), plan.limits(), atmosphere);
+        Frame submission = new Submission(frame);
+        boolean skyQueued = sky.draw(submission, camera, frame.partial(), plan.limits(), atmosphere);
         atmosphere.skyPass(skyQueued, skyQueued ? sky.lenses() : NO_LENSES);
         PerfOverlay.sky(skyQueued ? Math.min(sky.layers().size(), SkyFrame.ROWS) : 0, sky.candidates(), skyQueued);
         beams.collect(plan, camera, frame.partial());
@@ -86,17 +101,17 @@ public final class RimuStageBackend {
         // 0.16.7: surface decals of every resident instance and the detached aftermath (own caps, no pass of their own).
         decals.collect(camera, frame.partial(), plan.limits().name());
         int effectPasses=0;
-        if (!plan.effects().isEmpty() || orbit > .001f) effectPasses=drawEffects(frame, plan, orbit);
+        if (!plan.effects().isEmpty() || orbit > .001f) effectPasses=drawEffects(frame, submission, plan, orbit);
         else {
             // Fase 4: light-only instances light the world even when no instance is drawn (the engine pays the pass).
             var pool = lights.pay(new dev.calamidade_awakening.api.PassBudget(0, 0));
-            if (pool.drawn()) lights.queue(frame);
+            if (pool.drawn()) lights.queue(submission);
             effectPasses=pool.drawn()?1:0;
             PerfOverlay.lights(pool.drawn() ? Math.min(lights.lights().size(), LightFrame.ROWS) : 0, pool);
             lights.report(pool.drawn());
             // 0.16.7: aftermath decals outlive their instances; the engine pays their shared surface pass.
             if (decals.any()) {
-                terrain.queue(frame, plan.quality(), films.seconds(frame.partial()), !mc.options.hideLightningFlash().get(),
+                terrain.queue(submission, plan.quality(), films.seconds(frame.partial()), !mc.options.hideLightningFlash().get(),
                     decals, false, camera);
                 effectPasses++;
                 PerfOverlay.terrain(0, 0, dev.calamidade_awakening.api.EnginePasses.Pool.ENGINE);
@@ -107,10 +122,10 @@ public final class RimuStageBackend {
         PerfOverlay.coverage(plan.coverage(), lights.coverageCounters());
         // 0.8.0: one engine pass for the mixed atmosphere, last, so exposure and tint cover the whole scene.
         // Not charged to the addon budget and independent of the frustum (the sky stays when you turn away).
-        boolean queued = atmosphere.draw(frame, camera, frame.partial());
+        boolean queued = atmosphere.draw(submission, camera, frame.partial());
         PerfOverlay.atmosphere(atmosphere.active(), queued);
         // A single shared native pass after the atmosphere; optional and independently bounded.
-        boolean nativeQueued=nativeScreen.queue(frame);
+        boolean nativeQueued=nativeScreen.queue(submission);
         PerfOverlay.screenEffects(nativeScreen.distortions(),nativeScreen.impacts());
         boolean historyQueued=afterimage(frame,mc,camera);
         if(nativeQueued) effectPasses++;
@@ -124,7 +139,7 @@ public final class RimuStageBackend {
         PerfOverlay.passes(effectPasses);
     }
 
-    private int drawEffects(FxApi.Frame frame, StageScene.Plan plan, float orbit) {
+    private int drawEffects(FxApi.Frame frame, Frame submission, StageScene.Plan plan, float orbit) {
         Minecraft mc = Minecraft.getInstance();
         List<StageScene.Sample> marks = plan.volumes();
         float time = films.seconds(frame.partial());
@@ -136,14 +151,14 @@ public final class RimuStageBackend {
         var terrainPool = terrain.pay(budget);
         var lightPool = lights.pay(budget);
         if (lightPool.drawn()) {
-            lights.queue(frame);
+            lights.queue(submission);
             passes++;
         }
         // 0.16.7: the decals ride the terrain surface pass; when the terrain pool did not pay (no heat, or its pool is
         // spent) the engine pays one pass for the decals alone, bounded by the decal caps (like the coverage lights).
         boolean decalsOnly = !terrainPool.drawn() && decals.any();
         if (terrainPool.drawn() || decalsOnly) {
-            terrain.queue(frame, plan.quality(), time, !mc.options.hideLightningFlash().get(), decals, terrainPool.drawn(),
+            terrain.queue(submission, plan.quality(), time, !mc.options.hideLightningFlash().get(), decals, terrainPool.drawn(),
                 Minecraft.getInstance().gameRenderer.getMainCamera().getPosition());
             passes++;
         }
@@ -210,7 +225,7 @@ public final class RimuStageBackend {
             passes += context.used();
         }
         if (beamPool.drawn()) {
-            beams.queue(frame);
+            beams.queue(submission);
             passes++;
         }
         PerfOverlay.beams(beamPool.drawn() ? beams.rows() : 0, beamPool);
@@ -285,7 +300,7 @@ public final class RimuStageBackend {
         return valid;
     }
 
-    void releaseScreen() {
+    @Override public void releaseScreen() {
         beams.releaseData();
         terrain.releaseData();
         lights.releaseData();

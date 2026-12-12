@@ -9,7 +9,10 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 
 /** Camera adapter. RimuLib owns playback, skip, input and restoration. */
-public final class StageFilms {
+public final class StageFilms implements CameraBackend {
+    @Override public boolean active() { return FilmApi.active(); }
+    @Override public void enableKey() { FilmApi.enableKey(); }
+
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
     private Subject subject;
     private VisualKind kind;
@@ -29,8 +32,11 @@ public final class StageFilms {
             String tier = addon != null ? addon.card().tier() : "AWAKENING";
             long id = instance;
             var shot = FilmApi.cut(0, Math.max(1, selected.duration), (s, partial, k) -> {
-                var pose = ClientHooks.cinematicPose(id, s, partial);
-                return pose != null ? pose : FilmApi.pose(s.eye(partial), s.target(), Minecraft.getInstance().options.fov().get());
+                var eye = s.eye(partial);
+                var pose = ClientHooks.cinematicPose(id, eye, partial);
+                return pose != null ? new cyou.rimuru.rimulib.mc1211.client.cinematic.CameraPose(
+                    pose.position(), pose.look(), pose.fov(), pose.roll())
+                    : FilmApi.pose(eye, s.target(), Minecraft.getInstance().options.fov().get());
             });
             FilmApi.play(FilmApi.film(subject, tier, kind.localizedTitle(), kind.color, List.of(shot)));
             return;
@@ -113,11 +119,11 @@ public final class StageFilms {
         return subject == null ? 0 : FilmApi.time(subject, partial) / 20f;
     }
 
-    void tick() {
+    @Override public void tick() {
         if (subject != null && !FilmApi.active()) cancel();
     }
 
-    String owner() { return subject == null ? "-" : kind.networkKey() + "#" + order; }
+    @Override public String owner() { return subject == null ? "-" : kind.networkKey() + "#" + order; }
 
     public void cancel() {
         if (subject != null) {
