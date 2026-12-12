@@ -18,6 +18,11 @@ keeps its own detailed limitations section (links at the end). Deferred features
 
 ## Validation gaps
 
+The native 720p trail run missed seven checks on short-lived motion and simultaneous effects.
+A reduced resolution control cannot qualify the standard run. Recheck the sword sweep, projectile,
+examples and integration scene with enough rendered samples on real hardware. Keep publication on hold.
+
+
 For the current measurements and failures see [VALIDACAO](VALIDACAO.md). Follow [TESTE-REAL](TESTE-REAL.md)
 to close these gaps before publication.
 

@@ -1,5 +1,34 @@
 # Validação, medições e limites
 
+## Final cloud artifacts and open gates
+
+Java 21, NeoForge 21.1.267 and RimuLib 1.3.0. The following local outputs are unpublished.
+
+```text
+fcc85b3feff69e97498695071b1cf2a873a8a4a57415b15af584d3f02c8b8647  calamidade_awakening-0.19.3.jar
+561e70dcb7b1858f800e8b9599a6d40f2443d40bbcea92004cab52c96fcbfcc5  vfx-sample-1.19.3.jar
+```
+
+### Trail gate stays open
+
+The first default run timed out on disconnect after Nether traversal. A JVM thread dump showed
+the integrated server in ChunkMap.processUnloads during shutdown. No proof of the underlying cause.
+A subsequent launch did save and reopen the world, but passed 84/102. Reading an incomplete PNG
+as a white frame caused twelve false luminance failures. Wait for a complete image or fail explicitly.
+Also wait for the clear packet and camera turn before reading the rendered geometry counters.
+
+The next default 1280×720 run completed **96/103**. All twelve night-sky checks passed. Failures
+were the two swing assertions, the projectile demo, projectile, timeline and weapon examples and
+the simultaneous trail/beam/light assertion. Reload, dimension cleanup, logout and reopening passed.
+HIGH clustered stress reported 192 trails, 8,880 segments, one draw, 17.25 ms preparation and a rough
+225 ms total frame estimate. An eight-tick swing lasts 400 ms. A sparse renderer can miss most of
+the motion. The short-lived samples need investigation on real hardware before any release.
+Do not infer a networking regression or certify a renderer from this run.
+
+The 640×360 control passed **101/103**. The sword produced two segments against a requirement of
+more than eight. Integration showed two trails but zero beams and lights in the sampled frame.
+These failures remain unresolved. Reproduce both runs with [TESTE-REAL](TESTE-REAL.md).
+
 ## Native line and RC replay (2026-12-12, cloud)
 
 Progress chain: 5f50422 audit → 8cb9398 stability → aa1efb3 tests → c6f1fbe candidate.
