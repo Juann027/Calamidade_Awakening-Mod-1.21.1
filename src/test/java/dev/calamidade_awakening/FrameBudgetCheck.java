@@ -56,6 +56,7 @@ public final class FrameBudgetCheck {
         cues();
         rangeAndDuration();
         TimelineCheck.run();
+        dev.calamidade_awakening.client.StabilityCheck.run();
         ImpactDistortionCheck.run();
         AtmosphereCheck.run();
         PriorityCheck.run();

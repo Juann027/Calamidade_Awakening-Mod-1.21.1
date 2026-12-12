@@ -1,5 +1,29 @@
 # Validação, medições e limites
 
+## 0.17.3 cloud execution
+
+Base d31513047bf4df96da7a96e2574dbc44a15cbfd0, audit 5f50422, implementation 8cb9398.
+Debian 13, OpenJDK 21.0.13, MC 1.21.1, NeoForge 21.1.267, RimuLib 1.3.0, two CPUs, 8 GiB cgroup.
+Cloud setup: source /workspace/.minecraft-dev/activate.sh, Xvfb 1280×800×24, LIBGL_ALWAYS_SOFTWARE=true.
+The system JRE lacks javac. The provided JDK works. Checked ChunkEvent.Load/Unload, getLevel, getChunk,
+ChunkAccess.getPos, ChunkPos.x/z and byte codecs with javap. RimuLib signatures only, no implementation copied.
+
+- 0.17.2 clean build dist and sample reproduced the engine hash below. Initial standalone checkShaders
+  raced client-extra generation (fog.glsl unavailable). Fixed task dependency. Chromium WebGL 173/173.
+- 0.17.3 build dist testImpactShaders passed, llvmpipe LLVM 19.1.7. All 36 shaders compiled. Same three
+  published API checks and 7 self tests as the baseline, now using one javap scan. Budget and frustum passed.
+  StabilityCheck ran 33,013 assertions, including 10,000 repeated motion frames and 1,000 grid changes.
+  These are logic loops, not distinct in-game cases. The exact original camera report is unconfirmed.
+- The server already suppressed later cues after stop. Retained release scheduling and independent terrain
+  jobs. World events and profiles retain their own scopes. Effects share scene selection. Trails use explicit
+  stop policies, particles retain CLEAR/DRAIN for compatibility. Decals await authoritative completion.
+  The shared level transition now also clears terrain meshes, rig captures, trails, particles and screen
+  history on a start packet before the next tick. Reload and disconnect release beam, light, terrain and sky
+  data textures. Existing sprite generations, cookie cancellation, model disposal and bloom cleanup remain.
+- Sample 1.17.3 built. Dedicated testGame started with concurrent graphics checks. Two large-crater
+  tick-cost failures (107.3 ms write, 147.8 ms undo). Preserve thresholds and rerun in isolation on RC.
+  Remaining work: candidate, runtime fixture, hardware gates, networking and provider boundaries.
+
 ## Engine 0.17.2 Consolidation & Repository Health (English)
 
 Infrastructure and documentation only: no engine or sample code behaviour changed (only version strings, the `BUILD`

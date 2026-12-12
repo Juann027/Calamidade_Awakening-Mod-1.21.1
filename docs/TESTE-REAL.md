@@ -406,3 +406,19 @@ Native trails (Combat VFX phase 1). Full chapter and the reasoning behind each s
    record 20 s per profile.
 6. Record per run: p50/p95 frame time, F7 trail CPU ms, segments, draw calls, simplified/rejected, and whether any
    trail flickered, popped or changed reach between profiles (expected: LOW simpler, never empty; no oscillation).
+
+## 0.17.3 and later — camera and lifecycle replay
+
+Use the matching sample in a disposable flat world. Stand still, disable view bobbing, point at a high contrast
+edge and record F7 with the effect clock. Use `/vfxsample recipe cube` alone. Its 200 ticks have no film or
+shake. At ticks 116–150 the old compositor applied a nonzero displacement (peak near tick 122). The new
+shake source should stay empty. Compare with the built-in Prism (K) and `/vfxsample impact compositor`.
+Repeat with screen effects at zero, camera shake disabled and motion disabled separately. Observe the
+film owner, distortion count and peak source independently. A flash is not evidence of camera movement.
+
+Repeat `/vfxsample space station`, O, `/vfxsample space stop`, death, respawn, portal travel and reconnect.
+Do not interrupt a different mod's film. Stop the cube early and in the last three ticks with
+`/vfxsample recipe stop`. Compare `/vfxsample surface scorch` with `/vfxsample surface stop`, natural
+completion and `/calamidade_client decals clear`. Change blocks across a chunk seam, leave and return,
+reload with F3+T, then repeat on stairs, snow, paths and slabs. F7 should show no unmasked locked row,
+no lingering owner and no growth in resident grids after cleanup. Record shaders, mod list and FOV.
