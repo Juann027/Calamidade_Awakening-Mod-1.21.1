@@ -7,6 +7,14 @@ now a short redirect). Engine releases are published only from explicitly author
 
 Older entries are in Portuguese and are kept as written (language policy).
 
+# 0.19.4 — Sparse frame stability (experimental)
+
+Sample both edges between rig captures, with up to eight steps per frame. Check the original jump before
+subdivision. Evaluate fixed procedural blades across phase boundaries and respect clear markers.
+Test the beam, light and trail overlap in one client frame within the authored interval.
+
+Use server and clients on the same version. Pair with sample 1.19.4. RimuLib 1.3.0 remains required.
+
 # 0.19.3 — Infrastructure hardening (experimental)
 
 - Keep a queued film until first playback. Add a WorldForge binary fixture with an optional test-only version pin.

@@ -73,6 +73,28 @@ public final class TrailHistory {
         pendingCut = true;
     }
 
+    /** Subdivide sparse rig captures only after testing the entire observed jump. */
+    public void sweepFrame(double time, double x, double y, double z, double u, double v, double w, Rules r) {
+        double dt = time - pt;
+        if (r.sweep && hasLast && size > 0 && dt > .25 && finite(x, y, z) && finite(u, v, w)
+                && Double.isFinite(time) && !discontinuous(x, y, z, u, v, w, dt, r)) {
+            int steps = (int) Math.min(8, Math.ceil(dt * 4));
+            for (int remaining = steps; remaining > 1; remaining--) {
+                // offer updates the previous position even when a sample stays uncommitted.
+                offer(pt + (time - pt) / remaining, pax + (x - pax) / remaining, pay + (y - pay) / remaining,
+                    paz + (z - paz) / remaining, pbx + (u - pbx) / remaining, pby + (v - pby) / remaining,
+                    pbz + (w - pbz) / remaining, r);
+            }
+        }
+        offer(time, x, y, z, u, v, w, r);
+    }
+
+    private boolean discontinuous(double x, double y, double z, double u, double v, double w, double dt, Rules r) {
+        double jump = Math.sqrt(d2(x, y, z, pax, pay, paz));
+        if (r.sweep) jump = Math.max(jump, Math.sqrt(d2(u, v, w, pbx, pby, pbz)));
+        return jump > r.breakDistance || jump > .5 && jump > r.breakSpeed * Math.max(dt, .05);
+    }
+
     /**
      * Offers the current position at {@code time}: edge A {@code (ax, ay, az)} and edge B {@code (bx, by, bz)} (sweeps;
      * ignored by motion trails without a transported frame). Returns true when a sample was committed.
@@ -84,13 +106,7 @@ public final class TrailHistory {
         }
         if (hasLast) {
             double dt = time - pt;
-            if (dt < -1e-6) { interrupt(); }
-            else {
-                double jump = Math.sqrt(d2(ax, ay, az, pax, pay, paz));
-                if (r.sweep) jump = Math.max(jump, Math.sqrt(d2(bx, by, bz, pbx, pby, pbz)));
-                boolean fast = jump > .5 && jump > r.breakSpeed * Math.max(dt, .05);
-                if (jump > r.breakDistance || fast) interrupt();
-            }
+            if (dt < -1e-6 || discontinuous(ax, ay, az, bx, by, bz, dt, r)) interrupt();
         }
         hasLast = true;
         pt = time; pax = ax; pay = ay; paz = az; pbx = bx; pby = by; pbz = bz;

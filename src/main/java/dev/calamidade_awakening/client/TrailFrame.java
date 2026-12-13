@@ -366,6 +366,7 @@ final class TrailFrame {
                 int tick = inst.kind.timeline().tick(tr.clearMarker());
                 if (e.lastLocal < tick && local >= tick) {
                     if (e.history != null) e.history.clear();
+                    e.lastTime = Double.NaN;
                     stats.cut++;
                 }
             }
@@ -375,7 +376,11 @@ final class TrailFrame {
                 continue;
             }
             boolean emit = st.emit() && center != null;
-            if (!emit) {
+            // A sparse frame can cross either end of a procedural swing. Replay only a fixed blade.
+            boolean blade = center != null && tr.kind() == Trail.Kind.SWEEP && tr.motionFunction() != null
+                && tr.tipMotionFunction() != null && tr.head().source() == Point.Source.CENTER
+                && tr.tip().source() == Point.Source.CENTER && event.entityId() < 0;
+            if (!emit && !blade) {
                 if (e.emitting) e.history.interrupt();
                 e.emitting = false;
             } else if (tr.kind() == Trail.Kind.SWEEP) {
@@ -383,8 +388,8 @@ final class TrailFrame {
                 Vec3 b = scene.point(event, center, basis, tr.tip(), partial);
                 if (a == null || b == null) { e.history.interrupt(); e.emitting = false; }
                 else {
-                    sweep(e, a, b, basis, now, local, inst.kind, rules(tr, basis));
-                    e.emitting = true;
+                    sweep(e, a, b, basis, now, local, inst.kind, rules(tr, basis), blade);
+                    e.emitting = emit;
                 }
             } else {
                 Vec3 base = scene.point(event, center, basis, tr.head(), partial);
@@ -426,20 +431,26 @@ final class TrailFrame {
     }
 
     /** Sweep: the two points, plus procedural base and tip offsets at exact sub-steps when the trail has them. */
-    private void sweep(Emitter e, Vec3 a, Vec3 b, Basis basis, double now, double local, VisualKind kind, TrailHistory.Rules rules) {
+    private void sweep(Emitter e, Vec3 a, Vec3 b, Basis basis, double now, double local, VisualKind kind, TrailHistory.Rules rules, boolean blade) {
         Trail.Motion fa = e.trail.motionFunction(), fb = e.trail.tipMotionFunction();
         if (fa == null && fb == null) {
-            e.history.offer(now, a.x, a.y, a.z, b.x, b.y, b.z, rules);
+            e.history.sweepFrame(now, a.x, a.y, a.z, b.x, b.y, b.z, rules);
             return;
         }
         int steps = 1;
-        boolean continuous = e.emitting && !Double.isNaN(e.lastTime) && now > e.lastTime && local >= e.lastLocal;
+        boolean continuous = (blade || e.emitting) && !Double.isNaN(e.lastTime) && now > e.lastTime && local >= e.lastLocal;
         if (continuous) steps = (int) Math.clamp(Math.ceil((now - e.lastTime) / .25), 1, MAX_SUBSTEPS);
         for (int k = 1; k <= steps; k++) {
             double f = k / (double) steps;
             double t = continuous ? e.lastTime + (now - e.lastTime) * f : now;
             double l = continuous ? e.lastLocal + (local - e.lastLocal) * f : local;
             var sampler = kind.clock().at(l);
+            if (blade && !e.trail.sample(sampler).emit()) {
+                if (e.emitting) e.history.interrupt();
+                e.emitting = false;
+                continue;
+            }
+            e.emitting = true;
             double ax = a.x, ay = a.y, az = a.z, bx = b.x, by = b.y, bz = b.z;
             if (fa != null) {
                 tmp[0] = tmp[1] = tmp[2] = 0;

@@ -40,6 +40,20 @@ public final class TrailCheck {
         group("geometry.taper", TrailCheck::taper);
         group("geometry.path", TrailCheck::path);
         group("sampling.framerate", TrailCheck::framerate);
+        group("sampling.sparse", () -> {
+            var h = new TrailHistory(32);
+            var rules = new TrailHistory.Rules(.05, 0, 0, 4, 2, true, false, 0, 1, 0);
+            h.sweepFrame(0, 0, 0, 0, 0, 1, 0, rules);
+            h.sweepFrame(4, 1, 0, 0, 2, 1, 0, rules);
+            require(h.count() == 9 && h.bx(4) == 1 && h.time(4) == 2, "bounded sparse sweep");
+            h.sweepFrame(8, 1, 0, 0, 7, 1, 0, rules);
+            require(h.count() == 10 && h.cut(9), "tip teleport");
+            h.sweepFrame(9, 4, 0, 0, 7, 1, 0, rules);
+            require(h.count() == 11 && h.cut(10), "base speed");
+            h.interrupt();
+            h.sweepFrame(12, 5, 0, 0, 7, 1, 0, rules);
+            require(h.count() == 12 && h.cut(11), "phase gap");
+        });
         group("sampling.speed", TrailCheck::speed);
         group("sampling.adaptive", TrailCheck::adaptive);
         group("sampling.limits", TrailCheck::limits);

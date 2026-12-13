@@ -451,14 +451,20 @@ final class TrailScript implements Runnable {
         place(-1, 1, -4, 0, -10);
         command("vfxsample trail integration");
         int t0 = onServer(() -> server().getTickCount());
-        until(t0 + 31); // swing 20..29, glow (beam, cookie) from 27
-        long[] c = onClient(() -> {
-            long[] snapshot = ClientHooks.trailCounters();
-            long[] result = Arrays.copyOf(snapshot, snapshot.length + 2);
-            result[snapshot.length] = frameField("lastBeams");
-            result[snapshot.length + 1] = frameField("lastLights");
-            return result;
-        });
+        until(t0 + 27);
+        // Client and server can differ by several ticks. Require all three lanes in ONE rendered frame.
+        long[] c;
+        do {
+            c = onClient(() -> {
+                long[] snapshot = ClientHooks.trailCounters();
+                long[] result = Arrays.copyOf(snapshot, snapshot.length + 2);
+                result[snapshot.length] = frameField("lastBeams");
+                result[snapshot.length + 1] = frameField("lastLights");
+                return result;
+            });
+            if (c[RENDERED] >= 2 && c[c.length - 2] >= 1 && c[c.length - 1] >= 1) break;
+            ticks(1);
+        } while (server().getTickCount() < t0 + 42);
         int beams = (int) c[c.length - 2], lights = (int) c[c.length - 1];
         capture("trail_integration");
         check("integration: trails with beams and lights in the same frame", c[RENDERED] >= 2 && beams >= 1 && lights >= 1,
