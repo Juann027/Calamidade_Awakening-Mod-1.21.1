@@ -8,9 +8,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 import java.util.List;
 
-/** Camera adapter. RimuLib owns playback, skip, input and restoration. */
+/** Arbitrate one scene shot or a compatibility film. */
 public final class StageFilms implements CameraBackend {
-    @Override public boolean active() { return FilmApi.active(); }
+    @Override public boolean active() { return NativeShot.active() || FilmApi.active(); }
     @Override public void enableKey() { FilmApi.enableKey(); }
 
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
@@ -19,18 +19,21 @@ public final class StageFilms implements CameraBackend {
     private VisualKind kind;
 
     private long order;
-    public void end(long instance) { if (subject != null && instance == order) cancel(); }
+    public void end(long instance) { if (kind != null && instance == order) cancel(); }
     public void start(Vec3 center, VisualKind selected, long instance) {
         Minecraft mc = Minecraft.getInstance();
         if (Boolean.getBoolean("calamidade.traceCamera"))
             LOGGER.info("Film request {} automatic {} active {}", instance, FilmApi.automatic(), FilmApi.active());
-        if (mc.player == null || mc.level == null || FilmApi.active() || !FilmApi.automatic()) return;
+        if (mc.player == null || mc.level == null || active() || !FilmApi.automatic()) return;
         // A second request can arrive before the queued film reaches its first frame.
         if (subject != null) cancel();
         playback.reset();
         order = instance;
-        subject = FilmApi.follow(mc.player, center);
+
         kind = selected;
+        if (selected.cinematic() != null && selected.cinematic().camera() != null
+            && NativeShot.start(mc, order, Math.max(1, selected.duration))) return;
+        subject = FilmApi.follow(mc.player, center);
         var addon = selected.addon();
         // 0.17.1: a cinematic scene's camera, evaluated every frame by the scene (RimuLib plays, blends and restores it).
         var scene = selected.cinematic();
@@ -112,7 +115,7 @@ public final class StageFilms implements CameraBackend {
 
     /** 0.17.1: true while the playing film is a cinematic scene camera. */
     public boolean cinematic() {
-        return subject != null && kind != null && kind.cinematic() != null && kind.cinematic().camera() != null && FilmApi.active();
+        return NativeShot.active() || subject != null && kind != null && kind.cinematic() != null && kind.cinematic().camera() != null && FilmApi.active();
     }
 
     public float orbitalMix(float partial) {
@@ -126,20 +129,26 @@ public final class StageFilms implements CameraBackend {
     }
 
     @Override public void tick() {
+        if (NativeShot.active()) {
+            NativeShot.tick(Minecraft.getInstance());
+            if (!NativeShot.active() || FilmApi.active() || !FilmApi.automatic()) cancel();
+            return;
+        }
         if (subject != null && playback.finished(FilmApi.active())) {
             if (Boolean.getBoolean("calamidade.traceCamera")) LOGGER.info("Film inactive {}", order);
             cancel();
         }
     }
 
-    @Override public String owner() { return subject == null ? "-" : kind.networkKey() + "#" + order; }
+    @Override public String owner() { return kind == null ? "-" : kind.networkKey() + "#" + order; }
 
     public void cancel() {
+        NativeShot.stop();
+        kind = null;
         if (subject != null) {
             FilmApi.stop(subject);
             playback.reset();
             subject = null;
-            kind = null;
         }
     }
 }

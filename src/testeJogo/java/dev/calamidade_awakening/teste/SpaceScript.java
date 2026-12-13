@@ -189,6 +189,7 @@ final class SpaceScript implements Runnable {
         ticks(10);
         if (camera) await(() -> onClientQuiet(() -> !cyou.rimuru.rimulib.mc1211.client.api.FilmApi.active()), 200);
         float[] before = grab();
+        long nativeBefore = onClient(ClientHooks::nativeCameraFrames);
         Vec3 eye = onClient(() -> mc.gameRenderer.getMainCamera().getPosition());
         command("vfxsample space " + demo);
         await(() -> onClientQuiet(() -> ClientHooks.cinematicCounters()[0] >= 1 && ClientHooks.skyModels()[5] == 0), 300);
@@ -203,7 +204,11 @@ final class SpaceScript implements Runnable {
             c[2] + c[3] + c[4] >= drawn && c[3] >= near && (window ? c[7] >= 1 : c[7] == 0), counters(c));
         check(demo + ": no hierarchy fallback", c[8] == 0, counters(c));
         if (camera) {
-            check(demo + ": the scene camera plays through RimuLib", film, "");
+            if (Boolean.getBoolean("calamidade.nativeCamera")) {
+                check(demo + ": native scene camera owns the view", film && onClient(() ->
+                    ClientHooks.nativeCameraFrames() > nativeBefore && mc.gameRenderer.getMainCamera().isDetached()
+                    && !cyou.rimuru.rimulib.mc1211.client.api.FilmApi.active()), "");
+            } else check(demo + ": the scene camera plays through RimuLib", film, "");
         } else check(demo + ": no scene camera", !film, "");
         double d = diff(before, after);
         check(demo + ": the scene changes the image", d > .0005, "mean diff " + String.format(Locale.ROOT, "%.5f", d));

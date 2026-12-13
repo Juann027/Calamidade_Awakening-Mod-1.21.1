@@ -7,6 +7,16 @@ now a short redirect). Engine releases are published only from explicitly author
 
 Older entries are in Portuguese and are kept as written (language policy).
 
+# 0.20.0 — Native scene and grade pilots (experimental)
+
+The two client switches are independent and off by default. Use `-Dcalamidade.nativeCamera=true`
+for scene tracks and `-Dcalamidade.nativePost=true` for isolated screen-space impact grades.
+Streaks retain the compatibility shader because their procedural noise differs.
+Legacy films, mixed passes, depth effects and history retain the compatibility driver.
+See docs/RIMULIB.md for limits and tests.
+
+Use server and clients on the same version. Pair with sample 1.20.0. RimuLib 1.3.0 remains required.
+
 # 0.19.4 — Sparse frame stability (experimental)
 
 Sample both edges between rig captures, with up to eight steps per frame. Check the original jump before

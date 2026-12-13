@@ -83,7 +83,7 @@ final class NativeScreenFrame {
         return new Region(region.kind(),a,b,radius,region.softness(),coverage);
     }
 
-    boolean queue(PostBackend.Frame frame) {
+    boolean queue(PostBackend.Frame frame, boolean isolated) {
         if (distortions.isEmpty() && impacts.isEmpty()) return false;
         distortions.sort(PRIORITY); impacts.sort(PRIORITY);
         drawnDistortions=Math.min(distortions.size(), quality==Quality.LOW?4:quality==Quality.BALANCED?8:MAX_DISTORTIONS);
@@ -95,13 +95,17 @@ final class NativeScreenFrame {
             world|=request.region().kind().ordinal()>=ScreenRegion.Kind.SPHERE.ordinal();
             pack(row++,request);
         }
+        boolean streaks = false;
         // Strongest grades apply last, so an admitted HERO remains the protagonist.
         for(int i=drawnImpacts-1;i>=0;i--) {
             var request=impacts.get(i);
+            streaks |= motion && request.impact().streaks() > .001f;
             world|=request.region().kind().ordinal()>=ScreenRegion.Kind.SPHERE.ordinal();
             pack(row++,request);
         }
         int id=texture.upload(data,row);
+        if (isolated && !world && !streaks && drawnDistortions == 0 && ImpactPass.draw(id, drawnImpacts, quality.ordinal()))
+            return true;
         final boolean needsDepth=world;
         frame.pass("native_screen",u->{
             u.glTexture("CaScreenData",id);
@@ -112,7 +116,7 @@ final class NativeScreenFrame {
 
     int distortions() { return drawnDistortions; }
     int impacts() { return drawnImpacts; }
-    void release() { texture.release(); distortions.clear(); impacts.clear(); }
+    void release() { ImpactPass.release(); texture.release(); distortions.clear(); impacts.clear(); }
 
     private void pack(int row, Request r) {
         int i=row*TEXELS*4;

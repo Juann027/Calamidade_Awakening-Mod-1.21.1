@@ -44,6 +44,13 @@ public final class ImpactShaderCheck {
             int baseline=program(common+fallback);
             int composite=program(common+Files.readString(Path.of(ROOT+"composite.fsh")));
             int nativeFx=program(common+Files.readString(Path.of(ROOT+"native_screen.fsh")));
+            String core = Files.readString(Path.of(ROOT+"../core/impact_grade.fsh")).replace(
+                "#moj_import <calamidade_awakening:calamidade_common.glsl>",
+                Files.readString(Path.of(ROOT+"../include/calamidade_common.glsl")));
+            String fx = Files.readString(Path.of(ROOT+"native_screen.fsh"));
+            require(core.contains(fx.substring(fx.indexOf("vec3 grade("), fx.indexOf("void main()")).strip()),
+                "shared grade formula");
+            int pilot=program(core);
             int history=program(common+Files.readString(Path.of(ROOT+"afterimage.fsh")));
             program(common+Files.readString(Path.of(ROOT+"composite_wake.fsh")));
             byte[] copy=render(baseline,()->{});
@@ -95,6 +102,30 @@ public final class ImpactShaderCheck {
             uploadRows(data);
             require(diff(copy,render(nativeFx,()->nativeUniforms(nativeFx,0,2,2)))>1000,"palette overlap");
             require(diff(copy,render(nativeFx,()->nativeUniforms(nativeFx,0,0,2)))==0,"no native entries");
+            byte[] reference=render(nativeFx,()->nativeUniforms(nativeFx,0,2,2));
+            byte[] result=render(pilot,()->pilotUniforms(pilot,2));
+            int different=diff(reference,result);
+            System.out.println("Native grades: "+different+" / "+(W*H)+" pixels differ by >1 RGB level");
+            require(diff(copy,result)>1000,"native grades visible");
+            require(diff(copy,render(pilot,()->pilotUniforms(pilot,0)))==0,"native idle identity");
+            float[] overlap = data.clone();
+            for (int mask=0; mask<3; mask++) {
+                setRow(data,0,8,(mask&1)*.5f,(mask>>1)*.5f,0,4);
+                uploadRows(data);
+                int changed=diff(render(nativeFx,()->nativeUniforms(nativeFx,0,2,2)),
+                    render(pilot,()->pilotUniforms(pilot,2)));
+                if (mask < 2) require(changed == 0, "grade parity, halftone " + (mask == 1));
+                System.out.println("Native pattern "+mask+" differs at "+changed+" pixels");
+            }
+            Arrays.fill(data,0);
+            setRow(data,0,0,0,1,.1f,.75f);
+            setRow(data,0,1,.5f,.5f,0,1);
+            setRow(data,0,3,.3f,.7f,.9f,1);
+            setRow(data,0,9,0,0,1,0);
+            uploadRows(data);
+            require(diff(render(nativeFx,()->nativeUniforms(nativeFx,0,1,2)),
+                render(pilot,()->pilotUniforms(pilot,1)))==0,"flat grade parity");
+            uploadRows(overlap);
             // Short, isolated shader timings: CPU wall including glFinish, not game frametime.
             System.out.printf(java.util.Locale.ROOT,"copy %.3f ms / composite idle %.3f ms / 2 grades %.3f ms%n",
                 benchmark(baseline,()->{}),benchmark(composite,()->{}),
@@ -165,6 +196,9 @@ public final class ImpactShaderCheck {
     private static void uploadRows(float[] data) {
         FloatBuffer buffer=BufferUtils.createFloatBuffer(data.length);buffer.put(data).flip();
         glBindTexture(GL_TEXTURE_2D,rows);glTexSubImage2D(GL_TEXTURE_2D,0,0,0,11,16,GL_RGBA,GL_FLOAT,buffer);
+    }
+    private static void pilotUniforms(int p,int count) {
+        bind(p,"Sampler0",scene,0);bind(p,"Sampler1",rows,1);v4(p,"CaScreenInfo",0,count,2,0);
     }
     private static void nativeUniforms(int p,int d,int i,int quality) {
         bind(p,"CaScreenData",rows,3);v4(p,"CaScreenInfo",d,i,quality,d>0?1:0);

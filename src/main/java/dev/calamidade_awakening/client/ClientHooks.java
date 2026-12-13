@@ -286,6 +286,16 @@ public final class ClientHooks {
 
         @SubscribeEvent
         public static void shaders(RegisterShadersEvent event) throws IOException {
+            ImpactPass.shader(null);
+            if (Boolean.getBoolean("calamidade.nativePost")) {
+                try {
+                    event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "impact_grade"),
+                        DefaultVertexFormat.POSITION), ImpactPass::shader);
+                } catch (IOException | RuntimeException failure) {
+                    LOGGER.warn("Native grades unavailable, using compatibility pass", failure);
+                }
+            }
             GEOMETRY.shader(null);
             // 0.16.0: native trails.
             TRAILS.shader(null);
@@ -398,6 +408,8 @@ public final class ClientHooks {
 
     @SubscribeEvent
     public static void frame(RenderFrameEvent.Pre event) {
+        NativeShot.beginFrame();
+        ImpactPass.idleFrame();
         PerfOverlay.frameStart(SCENE.size(), SCENE.sizeBySource(), COORDINATOR.limits());
         int[] sustained = SCENE.sustained();
         PerfOverlay.lifecycle(sustained[0], sustained[1], SCENE.reconciled());
@@ -624,6 +636,14 @@ public final class ClientHooks {
     }
 
     /** 0.17.1: the world camera pose of an instance's cinematic scene camera (called by its film), or null. */
+    public static long nativeCameraFrames() { return NativeShot.frames(); }
+    public static long nativeGradeFrames() { return ImpactPass.draws(); }
+
+    @SubscribeEvent
+    public static void sceneFov(net.neoforged.neoforge.client.event.ViewportEvent.ComputeFov event) {
+        NativeShot.fov(event);
+    }
+
     public static boolean cameraActive() { return FILMS.active(); }
 
     static CameraBackend.CameraPose cinematicPose(long order, Vec3 eye, float partial) {

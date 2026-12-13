@@ -6,8 +6,8 @@ kept below; none is assigned a date unless a milestone says so. Known problems a
 
 ## Current implementation status
 
-Last published release: **v0.14.0** (engine 0.14.0, VFX Sample 1.11.0). In the build: engine **0.19.3**, VFX Sample
-**1.19.3**, experimental, not published. The line 0.15.0–0.19.3 lives on development branches and is not merged into
+Last published release: **v0.14.0** (engine 0.14.0, VFX Sample 1.11.0). In the build: engine **0.20.0**, VFX Sample
+**1.20.0**, experimental, not published. The line 0.15.0–0.20.0 lives on development branches and is not merged into
 `main` (merging needs the maintainer's authorisation).
 
 | Version | Content | Status | Chapter |
@@ -29,6 +29,8 @@ Last published release: **v0.14.0** (engine 0.14.0, VFX Sample 1.11.0). In the b
 | 0.17.3 | Stability, lifecycle and receiver fixes | implemented | [Validation](VALIDACAO.md) |
 | 0.18.0 | Unified candidate | unpublished, gates open | [Release checklist](RELEASING.md) |
 | 0.19.0–3 | Native networking and internal adapters | experimental | [Boundaries](RIMULIB.md) |
+| 0.19.4 | Sparse sweep sampling and phase boundaries | experimental | [Validation](VALIDACAO.md) |
+| 0.20.0 | Opt-in scene camera and impact grades | experimental | [Drivers](RIMULIB.md) |
 
 The status text recorded before 0.17.2, kept for reference:
 
@@ -174,6 +176,8 @@ Each milestone starts only with the maintainer's authorisation.
   interfaces (post-processing, camera, skills and menus), without behaviour change. See [RIMULIB.md](RIMULIB.md).
 - **0.20.x — Native Rendering & Cinematics.** Progressive reduction of the RimuLib dependency in camera and
   post-processing infrastructure, subject to feasibility and compatibility. See [RIMULIB.md](RIMULIB.md).
+  The 0.20.0 checkpoint adds independent experimental switches for scene playback and isolated
+  colour grades. Mixed passes, depth, history, addon shot migration and hardware parity remain open.
 
 ### Rebranding (name not chosen)
 

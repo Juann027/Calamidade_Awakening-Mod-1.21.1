@@ -125,7 +125,7 @@ public final class RimuStageBackend implements PostBackend {
         boolean queued = atmosphere.draw(submission, camera, frame.partial());
         PerfOverlay.atmosphere(atmosphere.active(), queued);
         // A single shared native pass after the atmosphere; optional and independently bounded.
-        boolean nativeQueued=nativeScreen.queue(submission);
+        boolean nativeQueued=nativeScreen.queue(submission, !skyQueued && effectPasses == 0 && !queued);
         PerfOverlay.screenEffects(nativeScreen.distortions(),nativeScreen.impacts());
         boolean historyQueued=afterimage(frame,mc,camera);
         if(nativeQueued) effectPasses++;

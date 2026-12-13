@@ -65,6 +65,7 @@ final class ImpactScript implements Runnable {
             if (on.test("idle")) idle();
             if (on.test("compositor")) compositor();
             if (on.test("anime")) anime();
+            if (on.test("native") && Boolean.getBoolean("calamidade.nativePost")) nativeGrade();
             if (on.test("shockwave")) shockwave();
             if (on.test("occlusion")) occlusion();
             if (on.test("hero")) hero();
@@ -118,8 +119,8 @@ final class ImpactScript implements Runnable {
         int maxPasses = 0, maxNative = 0;
         for (int i = 0; i < 8; i++) {
             ticks(5);
-            maxPasses = Math.max(maxPasses, field("lastPasses"));
-            maxNative = Math.max(maxNative, field("lastNativeDistortions") + field("lastNativeImpacts"));
+            maxPasses = Math.max(maxPasses, field("passes"));
+            maxNative = Math.max(maxNative, field("nativeDistortions") + field("nativeImpacts"));
         }
         check("idle: no native screen entries", maxNative == 0, "max " + maxNative);
         check("idle: no post pass queued", maxPasses == 0, "max " + maxPasses);
@@ -147,18 +148,41 @@ final class ImpactScript implements Runnable {
         ticks(10);
     }
 
+    private void nativeGrade() throws Exception {
+        boolean motion = ClientConfig.motionEffects();
+        try {
+            onClient(() -> { ClientConfig.motionEffects(false); return null; });
+            long before = onClient(ClientHooks::nativeGradeFrames);
+            command("vfxsample impact anime");
+            ticks(90);
+            long draws = onClient(ClientHooks::nativeGradeFrames) - before;
+            check("native: screen grades without motion drew", draws > 0, "draws " + draws);
+            command("vfxsample impact stop");
+            ticks(10);
+            long stopped = onClient(ClientHooks::nativeGradeFrames);
+            ticks(10);
+            check("native: idle has no draws", stopped == onClient(ClientHooks::nativeGradeFrames), "");
+        } finally {
+            onClient(() -> { ClientConfig.motionEffects(motion); return null; });
+        }
+    }
+
     private void anime() throws Exception {
         float[] before = grab();
         int start = onServer(() -> server().getTickCount());
+        long nativeBefore = onClient(ClientHooks::nativeGradeFrames);
         command("vfxsample impact anime");
         // The "grade" track is 1 on ticks 29..31: watch every rendered frame of that window.
-        Watch cut = watch("lastNativeImpacts", start + 28, start + 33);
+        Watch cut = watch("nativeImpacts", start + 28, start + 33);
         capture("impact-anime-cut");
+        if (Boolean.getBoolean("calamidade.nativePost"))
+            check("anime: streaks stay on the compatibility path",
+                onClient(ClientHooks::nativeGradeFrames) == nativeBefore, "");
         check("anime: the cut admits an impact grade", cut.max >= 1, "impacts " + cut.max);
         double d = diff(before, cut.image);
         check("anime: the cut changes the image strongly", d > .05, "mean diff " + fmt(d));
         until(start + 50);
-        int between = field("lastNativeImpacts");
+        int between = field("nativeImpacts");
         check("anime: no grade between cuts (zero track)", between == 0, "impacts " + between);
         command("vfxsample impact stop");
         ticks(10);
@@ -171,14 +195,14 @@ final class ImpactScript implements Runnable {
         int start = onServer(() -> server().getTickCount());
         command("vfxsample impact shockwave");
         // Radius ~6.4 blocks at tick 26 (ease-out 0.5 -> 27 over ticks 20..95): well in front of the camera.
-        Watch wave = watch("lastNativeDistortions", start + 24, start + 28);
+        Watch wave = watch("nativeDistortions", start + 24, start + 28);
         capture("impact-shockwave");
         check("shockwave: one distortion admitted", wave.max == 1, "distortions " + wave.max);
         double d = diff(before, wave.image);
         check("shockwave: visible displacement on the wall behind", d > .003, "mean diff " + fmt(d));
         command("vfxsample impact stop");
         ticks(10);
-        int after = field("lastNativeDistortions") + field("lastPasses");
+        int after = field("nativeDistortions") + field("passes");
         check("shockwave: stop leaves no entry and no pass", after == 0, "remaining " + after);
         wall(-24, "minecraft:air");
     }
@@ -191,7 +215,7 @@ final class ImpactScript implements Runnable {
         float[] before = grab();
         int start = onServer(() -> server().getTickCount());
         command("vfxsample impact shockwave");
-        Watch hidden = watch("lastNativeDistortions", start + 22, start + 26);
+        Watch hidden = watch("nativeDistortions", start + 22, start + 26);
         capture("impact-occlusion");
         double d = diff(before, hidden.image);
         check("occlusion: the hidden shockwave is still admitted", hidden.max == 1, "distortions " + hidden.max);
@@ -212,19 +236,19 @@ final class ImpactScript implements Runnable {
     private void hero() throws Exception {
         int start = onServer(() -> server().getTickCount());
         command("vfxsample impact hero");
-        Watch charge = watch("lastNativeDistortions", start + 20, start + 40);
+        Watch charge = watch("nativeDistortions", start + 20, start + 40);
         capture("impact-hero-charge");
         // Timed cuts: ticks 64..66 and 67..71.
-        Watch cuts = watch("lastNativeImpacts", start + 63, start + 73);
+        Watch cuts = watch("nativeImpacts", start + 63, start + 73);
         capture("impact-hero-cut");
-        Watch shock = watch("lastNativeDistortions", start + 74, start + 110);
+        Watch shock = watch("nativeDistortions", start + 74, start + 110);
         capture("impact-hero-shock");
         check("hero: charge vortex admitted", charge.max >= 1, "distortions " + charge.max);
         check("hero: timed impact cuts admitted", cuts.max >= 1, "max impacts " + cuts.max);
         check("hero: shockwave and heat column admitted together", shock.max >= 2, "max distortions " + shock.max);
         until(start + 200);
         ticks(20);
-        int left = field("lastNativeImpacts") + field("lastNativeDistortions") + field("lastPasses");
+        int left = field("nativeImpacts") + field("nativeDistortions") + field("passes");
         check("hero: natural end leaves no native entry and no pass", left == 0, "remaining " + left);
     }
 
@@ -233,7 +257,7 @@ final class ImpactScript implements Runnable {
         int start = onServer(() -> server().getTickCount());
         command("vfxsample impact stress 8");
         until(start + 40);
-        int distortions = field("lastNativeDistortions");
+        int distortions = field("nativeDistortions");
         double loaded = frameMs(30);
         capture("impact-stress-8");
         check("stress: 8 overlapping shockwaves admitted at HIGH", distortions == 8, "distortions " + distortions);
@@ -245,7 +269,7 @@ final class ImpactScript implements Runnable {
         command("vfxsample impact stress 8");
         ticks(40);
         // LOW also lowers the engine's drawn-effect cap, so fewer instances may reach the native pass.
-        int low = field("lastNativeDistortions");
+        int low = field("nativeDistortions");
         check("stress: LOW admits at most 4 distortions", low >= 1 && low <= 4, "distortions " + low);
         onClient(() -> { ClientHooks.coordinator().select(QualityMode.HIGH); return null; });
         command("vfxsample impact stop");
@@ -259,7 +283,7 @@ final class ImpactScript implements Runnable {
             int start = onServer(() -> server().getTickCount());
             command("vfxsample impact shockwave");
             until(start + 45);
-            int distortions = field("lastNativeDistortions");
+            int distortions = field("nativeDistortions");
             check("accessibility: motion off disables distortion", distortions == 0, "distortions " + distortions);
             command("vfxsample impact stop");
             ticks(10);
@@ -278,14 +302,17 @@ final class ImpactScript implements Runnable {
      */
     private Watch watch(String name, int from, int to) throws Exception {
         until(from);
-        int best = 0;
-        float[] image = null;
+        Watch best = new Watch(0, null);
         while (server().getTickCount() < to && !server().isStopped()) {
-            int value = field(name);
-            if (value > best || image == null) { best = Math.max(best, value); image = grabNow(); }
+            Watch previous = best;
+            best = onClient(() -> {
+                int value = frameField(name);
+                return value > previous.max || previous.image == null
+                    ? new Watch(value, framePixels()) : previous;
+            });
             Thread.sleep(2);
         }
-        return new Watch(best, image);
+        return best;
     }
 
     private float[] grab() throws Exception {
@@ -295,21 +322,23 @@ final class ImpactScript implements Runnable {
 
     /** Current main target as RGB floats (downsampled by 4 for speed). */
     private float[] grabNow() throws Exception {
-        return onClient(() -> {
-            try (NativeImage image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
-                int w = image.getWidth() / 4, h = image.getHeight() / 4;
-                float[] out = new float[w * h * 3];
-                int k = 0;
-                for (int y = 0; y < h; y++)
-                    for (int x = 0; x < w; x++) {
-                        int abgr = image.getPixelRGBA(x * 4, y * 4);
-                        out[k++] = (abgr & 255) / 255f;
-                        out[k++] = ((abgr >> 8) & 255) / 255f;
-                        out[k++] = ((abgr >> 16) & 255) / 255f;
-                    }
-                return out;
-            }
-        });
+        return onClient(this::framePixels);
+    }
+
+    private float[] framePixels() {
+        try (NativeImage image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+            int w = image.getWidth() / 4, h = image.getHeight() / 4;
+            float[] out = new float[w * h * 3];
+            int k = 0;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    int abgr = image.getPixelRGBA(x * 4, y * 4);
+                    out[k++] = (abgr & 255) / 255f;
+                    out[k++] = ((abgr >> 8) & 255) / 255f;
+                    out[k++] = ((abgr >> 16) & 255) / 255f;
+                }
+            return out;
+        }
     }
 
     private static double diff(float[] a, float[] b) {
@@ -322,13 +351,16 @@ final class ImpactScript implements Runnable {
     private static String fmt(double v) { return String.format(java.util.Locale.ROOT, "%.4f", v); }
 
     private int field(String name) throws Exception {
-        return onClient(() -> {
-            try {
-                var f = Class.forName("dev.calamidade_awakening.client.PerfOverlay").getDeclaredField(name);
-                f.setAccessible(true);
-                return ((Number) f.get(null)).intValue();
-            } catch (ReflectiveOperationException e) { throw new IllegalStateException(name, e); }
-        });
+        return onClient(() -> frameField(name));
+    }
+
+    // Read the completed frame, before the next RenderFrameEvent.Pre copies counters to last*.
+    private int frameField(String name) {
+        try {
+            var f = Class.forName("dev.calamidade_awakening.client.PerfOverlay").getDeclaredField(name);
+            f.setAccessible(true);
+            return ((Number) f.get(null)).intValue();
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(name, e); }
     }
 
     private double frameMs(int ticks) throws Exception {

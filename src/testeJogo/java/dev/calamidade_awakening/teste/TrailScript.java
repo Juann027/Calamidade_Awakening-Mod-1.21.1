@@ -163,7 +163,7 @@ final class TrailScript implements Runnable {
         command("vfxsample trail projectile");
         ticks(9);
         place(-16, 1, 14, -90, -4);
-        c = counters();
+        c = observeTrails(14, frame -> frame[RENDERED] >= 2 && frame[TEXTURES] >= 2);
         capture("trail_projectile");
         check("projectile: fire and smoke trails drawn", c[RENDERED] >= 2 && c[TEXTURES] >= 2, info(c));
         info("projectile", c);
@@ -230,12 +230,12 @@ final class TrailScript implements Runnable {
                     else check("emission " + demo + ": no bloom asked, no glow pass", c[BLOOMING] == 0 && c[COMPOSITES] == 0, info(c));
                 }
                 if (night && demo.equals("combined")) {
-                    int beams = field("lastBeams"), lights = field("lastLights");
+                    int beams = field("beams"), lights = field("lights");
                     check("emission combined: emissive trail, emissive beam and environmental lights in one frame",
                         c[EMISSIVE] >= 1 && beams >= 1 && lights >= 2, info(c) + " beams " + beams + " lights " + lights);
                 }
-                if (night && demo.equals("beam")) check("emission beam: three beams drawn", field("lastBeams") >= 3, "beams " + field("lastBeams"));
-                if (night && demo.equals("cookie")) check("emission cookie: three projectors drawn", field("lastLights") >= 3, "lights " + field("lastLights"));
+                if (night && demo.equals("beam")) check("emission beam: three beams drawn", field("beams") >= 3, "beams " + field("beams"));
+                if (night && demo.equals("cookie")) check("emission cookie: three projectors drawn", field("lights") >= 3, "lights " + field("lights"));
                 command("vfxsample emission stop");
                 ticks(5);
             }
@@ -338,9 +338,11 @@ final class TrailScript implements Runnable {
         String[][] cases = {{"projectile", "6"}, {"ribbon", "6"}, {"timeline", "15"}, {"weapon", "40"}};
         for (String[] c : cases) {
             place(0, 1, -2, 0, c[0].equals("projectile") ? -4 : 2);
+            if (!await(() -> onClientQuiet(() -> ClientHooks.trailCounters()[RESIDENT] == 0), 200))
+                throw new IllegalStateException("previous trail still resident before " + c[0]);
             command("vfxsample trail example " + c[0]);
-            ticks(Integer.parseInt(c[1]));
-            long[] k = counters();
+            long[] k = observeTrails(Integer.parseInt(c[1]) + 12,
+                frame -> frame[RENDERED] >= 1 && frame[SEGMENTS] > 0);
             capture("trail_example_" + c[0]);
             check("example " + c[0] + ": registered and drawn", k[RENDERED] >= 1 && k[SEGMENTS] > 0, info(k));
             command("kill @e[type=minecraft:iron_golem]");
@@ -366,7 +368,7 @@ final class TrailScript implements Runnable {
         boolean decayed = await(() -> onClientQuiet(() -> ClientHooks.trailCounters()[SEGMENTS] == 0), 6);
         long[] gone = counters();
         until(t0 + 100); // second phase cleared at 95, emitting again
-        long[] cut = counters();
+        long[] cut = observeTrails(10, frame -> frame[CUT] > a[CUT] && frame[SEGMENTS] > 0);
         check("fade: emitting phase draws", a[SEGMENTS] > 10, info(a));
         check("fade: after emission stops the history decays (fewer segments)", b[SEGMENTS] < a[SEGMENTS], a[SEGMENTS] + " -> " + b[SEGMENTS]);
         check("fade: fully decayed one lifetime after emission stopped", decayed, info(gone));
@@ -458,8 +460,8 @@ final class TrailScript implements Runnable {
             c = onClient(() -> {
                 long[] snapshot = ClientHooks.trailCounters();
                 long[] result = Arrays.copyOf(snapshot, snapshot.length + 2);
-                result[snapshot.length] = frameField("lastBeams");
-                result[snapshot.length + 1] = frameField("lastLights");
+                result[snapshot.length] = frameField("beams");
+                result[snapshot.length + 1] = frameField("lights");
                 return result;
             });
             if (c[RENDERED] >= 2 && c[c.length - 2] >= 1 && c[c.length - 1] >= 1) break;
@@ -587,6 +589,18 @@ final class TrailScript implements Runnable {
 
     // -------------------------------------------------------------------------------------------- support
 
+    /** Watch a bounded interval of the same instance, without combining counters from different frames. */
+    private long[] observeTrails(int duration, java.util.function.Predicate<long[]> ready) throws Exception {
+        int end = server().getTickCount() + duration;
+        long[] frame;
+        do {
+            frame = counters();
+            if (ready.test(frame)) break;
+            ticks(1);
+        } while (server().getTickCount() < end);
+        return frame;
+    }
+
     private long[] counters() throws Exception { return onClient(ClientHooks::trailCounters); }
 
     private static String info(long[] c) {
@@ -605,6 +619,7 @@ final class TrailScript implements Runnable {
         return onClient(() -> frameField(name));
     }
 
+    // Between renders, last* belongs to the previous F7 snapshot, one frame behind the live trail counters.
     private static int frameField(String name) {
         try {
             var f = Class.forName("dev.calamidade_awakening.client.PerfOverlay").getDeclaredField(name);

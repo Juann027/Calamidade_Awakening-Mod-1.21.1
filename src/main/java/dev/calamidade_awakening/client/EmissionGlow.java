@@ -153,7 +153,7 @@ final class EmissionGlow {
      * Full-screen quad with {@code source} as Sampler0. {@code drawWithShader} resets Sampler0..11 from RenderSystem's
      * shader textures ({@code setDefaultUniforms}), so the texture goes through {@code setShaderTexture(0)}, restored after.
      */
-    private static void fullscreen(ShaderInstance shader, int source) {
+    static void fullscreen(ShaderInstance shader, int source) {
         int previous = RenderSystem.getShaderTexture(0);
         RenderSystem.setShaderTexture(0, source);
         try {

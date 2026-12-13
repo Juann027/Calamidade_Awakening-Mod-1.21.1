@@ -1,5 +1,8 @@
 # Development branches and remote inventory
 
+The 0.19.4 stability checkpoint is on `dev/stability-0.19.4`. Native camera and impact experiments
+continue from that checkpoint on `dev/render-0.20.x`.
+
 Keep both development branches. They share the 0.18.0 preparation commit c6f1fbe. The independent
 candidate `dev/rc-0.18.0` received the queued camera correction and test fixes without the native migration.
 The experimental `dev/native-0.19.x` contains the network migration and adapters. Use version-matched

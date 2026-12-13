@@ -1,8 +1,14 @@
 # Limitations and known problems
 
-Current technical limits, known problems and validation gaps of the engine, in one place (0.19.3). Each system chapter
+Current technical limits, known problems and validation gaps of the engine, in one place (0.20.0). Each system chapter
 keeps its own detailed limitations section (links at the end). Deferred features and planned fixes are in
 [ROADMAP.md](ROADMAP.md); measured results in [VALIDACAO.md](VALIDACAO.md).
+
+## Native experiments
+
+Both [0.20.0 switches](RIMULIB.md) are opt-in. The scene camera leaves player controls active.
+The native colour pass covers isolated screen grades only. Streaks require the compatibility path. Neither
+path has hardware or shader-pack approval. RimuLib 1.3.0 is still required.
 
 ## Known problems
 

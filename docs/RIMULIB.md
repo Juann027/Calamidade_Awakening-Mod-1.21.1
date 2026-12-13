@@ -1,5 +1,31 @@
 # RimuLib dependency: boundaries and migration plan
 
+## 0.20.0 experimental drivers
+
+Keep RimuLib 1.3.0 installed on every peer. These client JVM properties default to false.
+Omit them and restart to return to the previous rendering paths.
+
+* `-Dcalamidade.nativeCamera=true` routes cinematic scene tracks through NativeShot. The main
+  camera is detached after vanilla placement. Position, shortest yaw, pitch, roll and world FOV
+  blend over up to four ticks. The player transform, perspective and saved FOV are untouched.
+  The existing automatic playback setting and audience rules still apply. The cancel binding
+  (O by default), death, a competing film, a scene stop and level exit release the shot.
+  Vanilla placement resumes on the next setup. No input lock, title overlay or new film API.
+  Addon shot builders and non-scene films stay on FilmApi.
+* `-Dcalamidade.nativePost=true` enables a colour-only snapshot and full-screen quad for up to
+  four impact grades, including screen circles. It runs inside the existing stage callback only
+  when no earlier engine pass is queued and the main target matches the viewport. Streaks, distortions,
+  world regions, mixed passes, missing shaders, scissoring and targets over 8,847,360 pixels use
+  the compatibility path. The extra RGBA8 texture uses four bytes per pixel and is released on
+  session reset or after 120 idle frames. No new depth or history buffer. The small native
+  shader library covers only this pass. Streak noise differs and stays on the compatibility path.
+
+Run `./gradlew testImpactShaders` for the synthetic comparison. With the lab world and matching
+sample built, use `./gradlew testSpaceGame -PnativeCamera=true` and
+`./gradlew testImpactGame -PnativePost=true`. The scripts check that the native hook actually
+ran. Repeat without the switches for the compatibility path. GPU and shader-pack review,
+full mixed-pass equivalence and addon migration remain open before considering a default change.
+
 ## Native infrastructure
 
 Since 0.19.0 all eleven play channels use NeoForge. See [protocol](systems/INTEGRATION.md#network-channels).

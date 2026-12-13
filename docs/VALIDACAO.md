@@ -1,6 +1,40 @@
 # Validação, medições e limites
 
-## Final cloud artifacts and open gates
+## 0.19.4 to 0.20.0 cloud checkpoints
+
+The base was 291b000 on dev/native-0.19.x. Commit 851c395 on dev/stability-0.19.4
+passed build, dist, checkWorldForge, compileTesteJogoJava, testImpactShaders, the 832 trail
+checks and the sample build. The 0.18.0 candidate and the published line were left untouched.
+
+### First 0.20.0 in-game pass
+
+The first development run used Xvfb, Mesa llvmpipe, two virtual CPUs and 1280 × 720.
+These are the results before the last grading guard, pose cache and test timing corrections.
+
+* Scene camera enabled, 72/72. Station, battle and hero used the native hook with FilmApi
+  inactive. Natural release, explicit stop, dimension change, cube stability and the quality
+  profiles passed. Allocation counters on the render thread include the game and all mods.
+  Idle samples before and after were 519,956 and 294,250 bytes/frame over just 5 and 14
+  frames. This is insufficient for a leak or hardware-performance conclusion.
+* Trails, 98/103. The rig sweep produced 52 segments and returned to zero. Projectile,
+  projectile and weapon examples, the clear marker and simultaneous light/beam/trail checks
+  failed. The example probes now isolate previous instances and observe a bounded interval.
+* Impact, 18/28. The colour pass ran, but the short cuts, shell, occlusion and hero timings
+  missed checks. The stress probe estimated 792 ms per frame against 231 ms idle.
+  F7's last* fields are copied at the start of the following frame. Reading them between
+  frames paired a stale count with the current image. Read the completed frame directly
+  and grab the image on the same client task. The original image thresholds still apply.
+
+### Pixel comparison
+
+The independent halftone rotation initially differed. With the orientation corrected, the
+synthetic 640 × 360 two-grade probe matched within one RGB level per channel without streaks,
+including halftones. With streaks alone, 97,368 pixels exceeded tolerance. With streaks and
+halftones, 113,754 did. The runtime now keeps any admitted streak request on the existing
+driver. The synthetic probe deliberately bypasses this guard to track the remaining gap.
+No RimuLib code was copied into the native shader.
+
+## 0.19.3 cloud artifacts and open gates
 
 Java 21, NeoForge 21.1.267 and RimuLib 1.3.0. The following local outputs are unpublished.
 

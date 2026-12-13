@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.calamidade_awakening'
-version = '0.19.4'
+version = '0.20.0'
 base { archivesName = 'calamidade_awakening' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -119,9 +119,12 @@ neoForge {
             sourceSet = sourceSets.testeJogo
             gameDirectory = layout.projectDirectory.dir('run/test-impact').asFile
             systemProperty 'calamidade.teste', 'impact'
+            systemProperty 'calamidade.nativePost', providers.gradleProperty('nativePost').getOrElse('false')
             systemProperty 'calamidade.impact.cases', providers.gradleProperty('impact.cases').getOrElse('')
             programArgument '--quickPlaySingleplayer'; programArgument 'teste'
-            programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
+            def half = providers.gradleProperty('labHalfResolution').getOrElse('false').toBoolean()
+            programArgument '--width'; programArgument (half ? '640' : '1280')
+            programArgument '--height'; programArgument (half ? '360' : '720')
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
         }
         // 0.16.4: Material & Emission in game (Material Laboratory of the vfx-sample in mods/), one client launch.
@@ -160,9 +163,12 @@ neoForge {
             sourceSet = sourceSets.testeJogo
             gameDirectory = layout.projectDirectory.dir('run/test-space').asFile
             systemProperty 'calamidade.teste', 'space'
+            systemProperty 'calamidade.nativeCamera', providers.gradleProperty('nativeCamera').getOrElse('false')
             systemProperty 'calamidade.spaceReplays', providers.gradleProperty('spaceReplays').getOrElse('1')
             programArgument '--quickPlaySingleplayer'; programArgument 'teste'
-            programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
+            def half = providers.gradleProperty('labHalfResolution').getOrElse('false').toBoolean()
+            programArgument '--width'; programArgument (half ? '640' : '1280')
+            programArgument '--height'; programArgument (half ? '360' : '720')
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
         }
         // 0.16.8: Particle Engine in game (Particle Laboratory of the vfx-sample in mods/), one client launch.
