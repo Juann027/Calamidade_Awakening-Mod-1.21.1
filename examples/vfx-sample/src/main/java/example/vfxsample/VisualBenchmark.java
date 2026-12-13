@@ -51,7 +51,7 @@ public final class VisualBenchmark {
         Files.createDirectories(root);
         String date = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
         folder = Files.createTempDirectory(root, "vfx-" + date + "-");
-        report.add("VFX Sample 1.21.0 | " + mc.getMainRenderTarget().viewWidth + "x" + mc.getMainRenderTarget().viewHeight
+        report.add("VFX Sample 1.21.1 | " + mc.getMainRenderTarget().viewWidth + "x" + mc.getMainRenderTarget().viewHeight
             + " | FPS cap " + mc.options.framerateLimit().get() + " | VSync " + mc.options.enableVsync().get());
         report.add("Requested native camera=" + Boolean.getBoolean("calamidade.nativeCamera")
             + " post=" + Boolean.getBoolean("calamidade.nativePost"));

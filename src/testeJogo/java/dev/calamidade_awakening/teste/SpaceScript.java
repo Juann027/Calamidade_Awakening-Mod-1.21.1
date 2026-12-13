@@ -91,6 +91,11 @@ final class SpaceScript implements Runnable {
         try {
             write("# Calamidade_Awakening Synthetic Space & Cinematics in game, " + java.time.LocalDateTime.now(), false);
             prepare();
+            if (Boolean.getBoolean("calamidade.baconOnly")) {
+                throne();
+                write("END space", true);
+                return;
+            }
             Window base = idle("before the lab");
             commands();
             noImplicitMotion();
@@ -105,6 +110,7 @@ final class SpaceScript implements Runnable {
             demo("battle", 3, 0, false, true, 140);
             demo("hero", 2, 0, true, true, 120);
             cameraLab();
+            throne();
             freeLook();
             dimension();
             int repeats = Math.clamp(Integer.getInteger("calamidade.spaceReplays", 1), 1, 5);
@@ -133,6 +139,27 @@ final class SpaceScript implements Runnable {
     private ServerPlayer player() { return server().getPlayerList().getPlayers().get(0); }
 
     private static final int X = -26000, Z = 0;
+    private void throne() throws Exception {
+        onClient(() -> { mc.options.hideGui = false; return null; });
+        System.out.println("[TEST] preparing throne");
+        ticks(50);
+        command("vfxsample camera bacon");
+        int start = server().getTickCount();
+        check("throne starts", await(() -> onClientQuiet(ClientHooks::cinematicCamera), 100), "");
+        for (int time : new int[]{35, 49, 72, 90, 97, 114, 149, 155, 174, 206, 225, 256, 285}) {
+            ticks(Math.max(0, start + time - server().getTickCount()));
+            capture("throne-" + time);
+            if (time == 256) {
+                int[] c = onClient(ClientHooks::cinematicCounters);
+                check("throne has crown, king and eclipse", c[4] >= 3 && c[7] == 1, counters(c));
+                check("throne models loaded", onClient(ClientHooks::skyModels)[0] >= 1, "");
+            }
+        }
+        check("throne restores camera and window", await(() -> onClientQuiet(() ->
+            !ClientHooks.cinematicCamera() && ClientHooks.cinematicCounters()[0] == 0), 240), "");
+        onClient(() -> { mc.options.hideGui = true; return null; });
+    }
+
 
     private void prepare() throws Exception {
         ticks(40);

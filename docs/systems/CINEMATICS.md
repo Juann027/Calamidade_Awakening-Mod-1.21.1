@@ -51,11 +51,32 @@ The bars follow HUD visibility. Shake respects motion and screen effect settings
 - `collision()` tests one block ray from player eye to the final anchored position with a quarter-block margin.
   It does not sweep a near-plane volume. Detached scenes leave the world camera in place.
 
+### The Bacon Throne (VFX Sample 1.21.1)
+
+Run `/vfxsample camera bacon` in a solo world with automatic films and the HUD enabled.
+The crowned pig, animated head, rotating aureole and eclipse are synthetic objects.
+The camera follows the caster's film. Nearby clients within the effect range (32 blocks)
+can see the effect. The demo creates no mob, damage or block edits.
+Stop early with `/vfxsample camera stop`. The normal duration is 320 ticks.
+
+| Local ticks | Direction |
+| --- | --- |
+| 0–51 | Low tracking shot with two heartbeats |
+| 52–111 | Eye close-up, red contour and halftone afterimage |
+| 112–147 | Low angle ascent and dark anticipation |
+| 148–194 | Sonic boom, monochrome strike, gold streaks, recoil and expanding halo |
+| 195–221 | Orbit before the final cut |
+| 222–319 | Gold accent, title, pig grunt and fade |
+
+The seven impact grades are staggered. The post layer adds bloom, shake and radial blur.
+The title uses the GUI and follows the local language. For a focused capture run
+`./gradlew testSpaceGame -PbaconOnly=true` after building the sample and preparing the test world.
+
 ### Camera laboratory
 
 Install the matching sample and enable automatic films. Use an open space facing north.
 Run `/vfxsample camera <name>` and use `/vfxsample camera stop` before switching.
-The laboratory shares the celestial demo slot. Each sequence lasts 240 ticks (12 seconds at 20 TPS).
+The laboratory shares the celestial demo slot. The following sequences last 240 ticks (12 seconds at 20 TPS).
 
 | Command suffix | Demonstration |
 | --- | --- |

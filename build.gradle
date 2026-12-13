@@ -164,6 +164,7 @@ neoForge {
             gameDirectory = layout.projectDirectory.dir('run/test-space').asFile
             systemProperty 'calamidade.teste', 'space'
             systemProperty 'calamidade.nativeCamera', providers.gradleProperty('nativeCamera').getOrElse('false')
+            systemProperty 'calamidade.baconOnly', providers.gradleProperty('baconOnly').getOrElse('false')
             systemProperty 'calamidade.spaceReplays', providers.gradleProperty('spaceReplays').getOrElse('1')
             programArgument '--quickPlaySingleplayer'; programArgument 'teste'
             def half = providers.gradleProperty('labHalfResolution').getOrElse('false').toBoolean()

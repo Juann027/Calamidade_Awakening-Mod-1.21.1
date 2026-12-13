@@ -7,6 +7,12 @@ now a short redirect). Engine releases are published only from explicitly author
 
 Older entries are in Portuguese and are kept as written (language policy).
 
+# VFX Sample 1.21.1 — The Bacon Throne (experimental)
+
+The sample adds `/vfxsample camera bacon`, a synthetic boss opening with original geometry,
+seven impact grades and six shots. Keep engine 0.21.0 and RimuLib 1.3.0.
+See [Cinematics](systems/CINEMATICS.md#the-bacon-throne-vfx-sample-1211).
+
 # 0.21.0 — Advanced cinematic camera (experimental)
 
 Use engine 0.21.0 with RimuLib 1.3.0 and optional VFX Sample 1.21.0.

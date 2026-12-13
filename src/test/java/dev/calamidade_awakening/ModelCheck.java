@@ -541,7 +541,15 @@ public final class ModelCheck {
                 String name = p.getFileName().toString().replace(".geo.json", "");
                 require(mesh.quads() > 0 && mesh.quads() <= ModelMath.caps("LOW").quads(), name + ": quads " + mesh.quads());
                 require(g.warnings().isEmpty(), name + ": no warnings " + g.warnings());
-                require(Files.exists(root.resolve("textures/sky/models/" + name + ".png")), name + ": texture");
+                // The two imperial meshes share one pixel atlas. Check the actual resource and UV dimensions.
+                boolean imperial = name.equals("diadem") || name.equals("sovereign");
+                Path texture = root.resolve("textures/sky/models/" + (imperial ? "imperial" : name) + ".png");
+                require(Files.isRegularFile(texture), name + ": texture");
+                if (imperial) {
+                    var atlas = javax.imageio.ImageIO.read(texture.toFile());
+                    require(atlas != null && atlas.getWidth() == g.textureWidth() && atlas.getHeight() == g.textureHeight(),
+                        name + ": imperial atlas dimensions");
+                }
                 Path anim = root.resolve("animations/sky/" + name + ".animation.json");
                 if (Files.exists(anim)) {
                     Map<String, ModelClips.Clip> clips = ModelClips.parse(Files.readString(anim));

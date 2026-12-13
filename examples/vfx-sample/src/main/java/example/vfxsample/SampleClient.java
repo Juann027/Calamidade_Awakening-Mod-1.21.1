@@ -26,6 +26,39 @@ public final class SampleClient {
 
     @SubscribeEvent public static void setup(FMLClientSetupEvent e) {
         example.vfxsample.impact.ImpactLab.Client.setup();
+        var throne = example.vfxsample.space.BaconThrone.ID;
+        AddonLayers.post(throne, post -> {
+            var clock = post.timeline();
+            float quake = clock.weight("quake"), gaze = clock.weight("gaze"), seal = clock.weight("seal");
+            post.vignette(0xff1d0012, .54f * clock.weight("omen") + .24f * clock.weight("halo"));
+            post.bloom(.26f * clock.weight("halo") + .45f * quake + .34f * gaze);
+            post.shake(.19f * gaze + .63f * quake + .15f * seal);
+            post.zoomBlur(.36f * quake + .23f * seal);
+            post.aberration(.42f * quake + .22f * gaze);
+            post.afterimage(.18f * quake);
+        });
+        AddonLayers.hud(throne, hud -> {
+            float k = hud.timeline().weight("title");
+            if (k < .04f) return;
+            var g = hud.graphics();
+            var font = net.minecraft.client.Minecraft.getInstance().font;
+            int x = g.guiWidth()/2, y = (int)(g.guiHeight()*.79), width = Math.min(x-5, 106);
+            int span = (int)(width*k), alpha = (int)(255*k) << 24;
+            for (int i = -15; i <= 15; i++) {
+                int shade = (int)((1 - Math.abs(i)/16f)*185*k) << 24;
+                g.fill(x-width,y+i,x+width,y+i+1,shade | 0x120617);
+            }
+            for (int sign : new int[]{-1,1}) {
+                int edge = y + sign*11;
+                g.fill(x-span,edge,x+span,edge+1,alpha | 0xd98c38);
+                for (int i=-2; i<=2; i++) {
+                    int half = 2-Math.abs(i);
+                    g.fill(x-half,edge+i,x+half+1,edge+i+1,alpha | 0xffe19a);
+                }
+            }
+            g.drawCenteredString(font,net.minecraft.network.chat.Component.translatable("boss.vfxsample.bacon"),
+                x,y-4,alpha | 0xffe5a3);
+        });
         example.vfxsample.material.MaterialLab.Client.setup();
         example.vfxsample.beam.BeamLab.Client.setup();
         example.vfxsample.terrain.TerrainLab.Client.setup();

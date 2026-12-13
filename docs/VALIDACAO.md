@@ -2411,3 +2411,10 @@ remain the compatibility playback surface. NeoForge 21.1.267 merged classes expo
 GuiGraphics.guiWidth/guiHeight/fill, HitResult.getLocation and Vec3.distanceTo.
 The anchored ray uses the existing ClipContext.COLLIDER pattern. JOML 1.10.5 exposes
 Quaterniond.rotationYXZ, slerp and getEulerAnglesYXZ for local rotation interpolation.
+
+## VFX Sample 1.21.1
+
+Verified Minecraft 1.21.1 SoundEvents fields for heartbeat, dragon growl, beacon activation,
+sonic boom, amethyst resonance and pig ambient audio with javap against the NeoForge
+21.1.267 merged JAR. Checked the Component overload of GuiGraphics.drawCenteredString,
+Minecraft.font and Component.translatable for the localized title.
