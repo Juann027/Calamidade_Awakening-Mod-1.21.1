@@ -10,7 +10,9 @@ repo = Path(__file__).resolve().parents[1]
 args_dir = repo / "build/mp-dev"
 template = repo / "run/teste-jogo"
 version = re.search(r"^version = '([^']+)'", (repo / "build.gradle").read_text(), re.M)[1]
-sample = repo / "examples/vfx-sample/build/libs" / ("vfx-sample-1" + version[1:] + ".jar")
+sample_project = repo / "examples/vfx-sample"
+sample_version = re.search(r"^version = '([^']+)'", (sample_project / "build.gradle").read_text(), re.M)[1]
+sample = sample_project / "build/libs" / f"vfx-sample-{sample_version}.jar"
 fixture = repo / "build/worldforge-probe" / ("wf-probe-" + version + ".jar")
 root = Path(tempfile.mkdtemp(prefix="pair-", dir=args_dir))
 print(root, flush=True)
