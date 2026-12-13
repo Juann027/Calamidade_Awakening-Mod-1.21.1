@@ -146,6 +146,17 @@ public final class CinematicCheck {
         vec(smooth.at(999), new double[] {0, 10, 0}, 1e-9, "clamped after the last key");
         CinematicPath linear = CinematicPath.linear().key(0, 0, 0, 0).key(10, 10, 20, 30).build();
         vec(linear.at(5), new double[] {5, 10, 15}, 1e-9, "linear midpoint");
+        var clock = Timeline.builder(30).track("move", Timeline.keyframe(0, 0), Timeline.keyframe(10, 10),
+            Timeline.keyframe(20, 10), Timeline.keyframe(30, 0)).build();
+        var shot = CinematicCamera.Shot.path(linear).pathTimeTrack("move")
+            .offsetTracks(null, "move", null).angleTracks("move", null).build();
+        check(shot.pathTick(clock.at(15)) == 10 && shot.pathTick(clock.at(25)) == 5, "hold and reverse");
+        check(shot.offsetY(clock.at(2.5)) == 2.5 && shot.pan(clock.at(5)) == 5
+            && shot.tilt(clock.at(5)) == 0, "partial motion and untouched angle");
+        fails(() -> CinematicCamera.Shot.fixed(0, 0, 0).pathTimeTrack("move"), "retime non-path");
+        fails(() -> CinematicWindow.full().planar(), "full screen cannot be a plane");
+        check(CinematicWindow.portal("gate", 3).planar().build().planar()
+            && !CinematicWindow.portal("gate", 3).build().planar(), "planar projection opt-in");
         check(!linear.isSmooth() && linear.keys() == 2 && linear.tick(1) == 10, "path accessors");
     }
 

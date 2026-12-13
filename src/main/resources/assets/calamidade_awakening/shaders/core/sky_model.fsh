@@ -1,4 +1,5 @@
 #version 150
+#moj_import <calamidade_awakening:portal_mask.glsl>
 #moj_import <calamidade_awakening:sky_objects.glsl>
 // Sky models (0.17.0): one material group per draw. Albedo (premultiplied by SkyTextures) times tint, shaded by one
 // directional light and an ambient term (or unlit), plus emission (an emissive map or the albedo itself), then composed

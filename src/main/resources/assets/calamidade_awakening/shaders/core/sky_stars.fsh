@@ -1,4 +1,5 @@
 #version 150
+#moj_import <calamidade_awakening:portal_mask.glsl>
 #moj_import <calamidade_awakening:sky_objects.glsl>
 
 in vec4 vColor;

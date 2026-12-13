@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.calamidade_awakening'
-version = '0.20.0'
+version = '0.20.2'
 base { archivesName = 'calamidade_awakening' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -1692,7 +1692,7 @@ def prepareSpaceGame = tasks.register('prepareSpaceGame') {
         project.copy { from sample; into new File(testSpaceDir, 'mods') }
         new File(testSpaceDir, 'options.txt').text = ['onboardAccessibility:false', 'pauseOnLostFocus:false',
             'renderDistance:8', 'simulationDistance:8', 'guiScale:2', 'tutorialStep:none', 'skipMultiplayerWarning:true',
-            'narrator:0', 'soundCategory_master:0.0', 'renderClouds:"false"', 'joinedFirstServer:true', 'lang:en_us',
+            'narrator:0', 'soundCategory_master:0.0', 'renderClouds:"' + providers.gradleProperty('spaceClouds').getOrElse('false') + '"', 'joinedFirstServer:true', 'lang:en_us',
             'maxFps:260', 'enableVsync:false'].join('\n') + '\n'
     }
 }

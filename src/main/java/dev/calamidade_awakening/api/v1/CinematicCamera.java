@@ -131,7 +131,7 @@ public final class CinematicCamera {
         private final String aimObject, aimSocket;
         private final double aimX, aimY, aimZ;
         private final float yaw, pitch, fov, roll;
-        private final String fovTrack, rollTrack, phase;
+        private final String fovTrack, rollTrack, phase, pathTime, dx, dy, dz, pan, tilt;
         private final int start, end, blend;
         private final Timeline.Easing easing;
 
@@ -139,6 +139,9 @@ public final class CinematicCamera {
             kind = b.kind; x = b.x; y = b.y; z = b.z; path = b.path; object = b.object; socket = b.socket; radius = b.radius;
             elevation = b.elevation; speed = b.speed; startAngle = b.startAngle; aim = b.aim; aimObject = b.aimObject;
             aimSocket = b.aimSocket; aimX = b.aimX; aimY = b.aimY; aimZ = b.aimZ; yaw = b.yaw; pitch = b.pitch; fov = b.fov;
+            pathTime = b.pathTime;
+            dx = b.dx; dy = b.dy; dz = b.dz;
+            pan = b.pan; tilt = b.tilt;
             roll = b.roll; fovTrack = b.fovTrack; rollTrack = b.rollTrack; phase = b.phase; start = b.start; end = b.end;
             blend = b.blend; easing = b.easing;
         }
@@ -232,6 +235,19 @@ public final class CinematicCamera {
         public String fovTrack() { return fovTrack; }
         /** Track of the roll, or null. */
         public String rollTrack() { return rollTrack; }
+
+        /** Local path tick, optionally retimed by a timeline track. */
+        public double pathTick(Timeline.Sampler t) { return pathTime == null ? t.localAge() : t.value(pathTime); }
+        /** Additive displacement along scene X, in scene units. */
+        public double offsetX(Timeline.Sampler t) { return dx == null ? 0 : t.value(dx); }
+        /** Additive displacement along scene Y, in scene units. */
+        public double offsetY(Timeline.Sampler t) { return dy == null ? 0 : t.value(dy); }
+        /** Additive displacement along scene Z, in scene units. */
+        public double offsetZ(Timeline.Sampler t) { return dz == null ? 0 : t.value(dz); }
+        /** Yaw offset in degrees after targeting. */
+        public double pan(Timeline.Sampler t) { return pan == null ? 0 : t.value(pan); }
+        /** Pitch offset in degrees after targeting. */
+        public double tilt(Timeline.Sampler t) { return tilt == null ? 0 : t.value(tilt); }
         /** Phase that gives the shot's window, or null (ticks). */
         public String phase() { return phase; }
         /** First tick (ignored with a phase). */
@@ -249,7 +265,7 @@ public final class CinematicCamera {
         void validate(Timeline timeline, int duration) {
             if (phase != null && (timeline == null || !timeline.hasPhase(phase)))
                 throw new IllegalArgumentException("Camera shot reads unknown phase: " + phase);
-            for (String t : new String[] {fovTrack, rollTrack})
+            for (String t : new String[] {fovTrack, rollTrack, pathTime, dx, dy, dz, pan, tilt})
                 if (t != null && (timeline == null || !timeline.hasTrack(t)))
                     throw new IllegalArgumentException("Camera shot reads unknown track: " + t);
             if (phase == null && start >= duration) throw new IllegalArgumentException("Camera shot starts after the effect ends: " + start);
@@ -270,7 +286,7 @@ public final class CinematicCamera {
         private String aimObject, aimSocket;
         private double aimX, aimY, aimZ;
         private float yaw, pitch, fov = Float.NaN, roll;
-        private String fovTrack, rollTrack, phase;
+        private String fovTrack, rollTrack, phase, pathTime, dx, dy, dz, pan, tilt;
         private int start, end = 12000, blend;
         private Timeline.Easing easing = Timeline.Easing.SMOOTH;
 
@@ -338,6 +354,28 @@ public final class CinematicCamera {
 
         /** Roll from a track, degrees. */
         public ShotBuilder rollTrack(String track) { rollTrack = SkyImage.name("track", track); return this; }
+
+        /** Remap local time to path ticks. Repeated values hold the camera, decreasing values reverse it. */
+        public ShotBuilder pathTimeTrack(String track) {
+            if (kind != Shot.Kind.PATH) throw new IllegalStateException("Retiming requires a path shot");
+            pathTime = SkyImage.name("track", track);
+            return this;
+        }
+
+        /** Add scene-axis displacement tracks before targeting. Null axes keep the base position. */
+        public ShotBuilder offsetTracks(String x, String y, String z) {
+            dx = x == null ? null : SkyImage.name("track", x);
+            dy = y == null ? null : SkyImage.name("track", y);
+            dz = z == null ? null : SkyImage.name("track", z);
+            return this;
+        }
+
+        /** Add yaw and pitch tracks in Minecraft degrees after targeting. Null axes keep the base angle. */
+        public ShotBuilder angleTracks(String yaw, String pitch) {
+            pan = yaw == null ? null : SkyImage.name("track", yaw);
+            tilt = pitch == null ? null : SkyImage.name("track", pitch);
+            return this;
+        }
 
         /** Window in local ticks: [{@code start}, {@code end}), 0..12000. */
         public ShotBuilder ticks(int start, int end) {

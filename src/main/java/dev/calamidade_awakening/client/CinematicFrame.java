@@ -104,7 +104,12 @@ final class CinematicFrame {
     }
 
     /** A window drawn this frame. */
-    record Window(long scene, CinematicWindow window, float openness, float cx, float cy, float radius, float feather) {}
+    record Window(long scene, CinematicWindow window, float openness, float cx, float cy, float radius, float feather,
+                  double[] center, double[] normal, float scaleX, float scaleY) {
+        Window(long scene, CinematicWindow window, float openness, float cx, float cy, float radius, float feather) {
+            this(scene, window, openness, cx, cy, radius, feather, null, null, 0, 0);
+        }
+    }
 
     /** Per-instance memory: last representation of each object (hysteresis) and the last evaluation (points). */
     private static final class Memory {
@@ -145,6 +150,7 @@ final class CinematicFrame {
         modelsRef = models;
         replaced.clear();
         windows.clear();
+        immersive = false;
         scenes = objects = synthetic = world = windowed = culled = capped = fallbacks = 0;
         Vec3 eyeV = view.getPosition();
         List<StageScene.Cine> list = scene.cinematics(eyeV, partial);
@@ -171,6 +177,7 @@ final class CinematicFrame {
         int sceneIndex = 0;
         for (StageScene.Cine c : chosen) {
             Eval e = evaluate(c, eye, partial, models);
+            immersive |= e.scene.mode() == CinematicScene.Mode.DETACHED && (e.scene.window() == null || e.openness > .01);
             Memory mem = memory.computeIfAbsent(c.event().order(), k -> new Memory());
             mem.used = frame;
             mem.last = e;
@@ -208,7 +215,9 @@ final class CinematicFrame {
         for (CinematicObject o : e.scene.objects()) if (o.facing() == CinematicObject.Facing.CAMERA) { faces = true; break; }
         if (faces) CinematicMath.resolve(e.nodes, sockets(e, models, order), e.camera);
         CinematicWindow w = e.scene.window();
-        if (w != null) e.openness = w.openness(e.sampler);
+        if (w != null) e.openness = w.openness(e.sampler)
+            * dev.calamidade_awakening.api.AtmosphereMath.rangeFade(
+                c.center().distanceTo(new Vec3(eye[0], eye[1], eye[2])), c.kind().range);
         return e;
     }
 
@@ -326,8 +335,11 @@ final class CinematicFrame {
         CinematicMath.Node target = s.object() == null ? null : node(e, s.object());
         switch (s.kind()) {
             case PATH -> {
-                pos = s.path().at(tick);
-                forward = CinematicMath.sub(s.path().at(tick + 1), pos);
+                double pathTick = s.pathTick(sampler);
+                pos = s.path().at(pathTick);
+                forward = CinematicMath.sub(s.path().at(pathTick + 1), pos);
+                if (CinematicMath.length(forward) < 1e-9)
+                    forward = CinematicMath.sub(pos, s.path().at(pathTick - 1));
             }
             case ORBIT -> {
                 double[] c = target == null ? new double[3] : target.position;
@@ -357,11 +369,14 @@ final class CinematicFrame {
             }
             default -> pos = new double[] {s.x(), s.y(), s.z()};
         }
+        pos[0] += s.offsetX(sampler);
+        pos[1] += s.offsetY(sampler);
+        pos[2] += s.offsetZ(sampler);
         float fov = s.fovTrack() != null ? Math.clamp(sampler.value(s.fovTrack()), CinematicCamera.MIN_FOV, CinematicCamera.MAX_FOV)
             : Float.isNaN(s.fov()) ? playerFov() : s.fov();
         float roll = s.rollTrack() != null ? sampler.value(s.rollTrack()) : s.roll();
         double fallbackYaw = 0;
-        return switch (s.aim()) {
+        CinematicMath.Pose aimed = switch (s.aim()) {
             case OBJECT -> {
                 CinematicMath.Node aim = node(e, s.aimObject());
                 double[] p = aim == null ? new double[3] : aim.position.clone();
@@ -382,6 +397,10 @@ final class CinematicFrame {
             case FORWARD -> forward == null || CinematicMath.length(forward) < 1e-9 ? new CinematicMath.Pose(pos, 0, 0, roll, fov)
                 : CinematicMath.lookAt(pos, new double[] {pos[0] + forward[0], pos[1] + forward[1], pos[2] + forward[2]}, roll, fov, 0);
         };
+        double pan = s.pan(sampler), tilt = s.tilt(sampler);
+        if (pan == 0 && tilt == 0) return aimed;
+        return new CinematicMath.Pose(aimed.position(), aimed.yaw() + pan,
+            Math.clamp(aimed.pitch() + tilt, -90, 90), roll, fov);
     }
 
     private SkyModels modelsRef;
@@ -589,6 +608,13 @@ final class CinematicFrame {
         double[] rel = {(p[0] - e.camera[0]) * e.bpu, (p[1] - e.camera[1]) * e.bpu, (p[2] - e.camera[2]) * e.bpu};
         double z = CinematicMath.dot(rel, fwd);
         double rb = w.radius() * e.bpu;
+        if (w.planar()) {
+            double[] axis = CinematicMath.apply(e.nodes[i].rotation, 0, 0, 1);
+            double[] center = {CinematicMath.dot(rel, right), CinematicMath.dot(rel, up), z};
+            double[] normal = {CinematicMath.dot(axis, right), CinematicMath.dot(axis, up), CinematicMath.dot(axis, fwd)};
+            return new Window(e.cine.event().order(), w, e.openness, width * .5f, height * .5f, (float) rb,
+                w.feather(), center, normal, (float) (2 / (width * p00)), (float) (2 / (height * p11)));
+        }
         if (z <= 1e-3) {
             // Behind or at the camera: inside the portal's sphere means the whole screen, otherwise nothing.
             return CinematicMath.length(rel) <= rb ? new Window(e.cine.event().order(), w, e.openness, width / 2f, height / 2f, 1e7f, 1f)
@@ -613,6 +639,8 @@ final class CinematicFrame {
 
     /** True when the frame has at least one active scene (inactive frames skip the late stages entirely). */
     boolean active() { return anyActive; }
+    private boolean immersive;
+    boolean hideClouds() { return anyActive && immersive; }
 
     /** Ids of sky objects replaced by visible cinematic objects this frame. */
     Set<String> replaced() { return replaced; }
@@ -622,6 +650,11 @@ final class CinematicFrame {
 
     /** Sets the window uniforms (off when {@code w} is null) on a sky-object shader. */
     static void windowUniforms(ShaderInstance shader, Window w) {
+        if (w != null && w.center() != null) {
+            double[] c = w.center(), n = w.normal();
+            shader.safeGetUniform("CaGate").set((float)c[0], (float)c[1], (float)c[2], w.scaleX());
+            shader.safeGetUniform("CaNormal").set((float)n[0], (float)n[1], (float)n[2], w.scaleY());
+        } else shader.safeGetUniform("CaGate").set(0f, 0f, 0f, 0f);
         if (w == null) shader.safeGetUniform("CaWindow").set(0f, 0f, 0f, 0f);
         else shader.safeGetUniform("CaWindow").set(w.cx(), w.cy(), Math.max(w.radius(), 1e-3f), w.feather());
     }
@@ -638,7 +671,7 @@ final class CinematicFrame {
         var up = view.getUpVector();
         var left = view.getLeftVector();
         CinematicWindow cw = w.window();
-        windowShader.safeGetUniform("CaWindow").set(w.cx(), w.cy(), Math.max(w.radius(), 1e-3f), w.feather());
+        windowUniforms(windowShader, w);
         float[] top = channels(cw.top()), bottom = channels(cw.bottom());
         windowShader.safeGetUniform("CaWindowTop").set(top[0], top[1], top[2], w.openness());
         windowShader.safeGetUniform("CaWindowBottom").set(bottom[0], bottom[1], bottom[2], cw.stars());
@@ -721,6 +754,7 @@ final class CinematicFrame {
         memory.clear();
         replaced.clear();
         windows.clear();
+        immersive = false;
         drawn = List.of();
         anyActive = false;
     }

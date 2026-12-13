@@ -1,4 +1,5 @@
 #version 150
+#moj_import <calamidade_awakening:portal_mask.glsl>
 // Cinematic window (0.17.1): the background of a windowed CinematicScene (a vertical gradient with procedural stars on
 // the view direction, so it turns with the camera) inside a soft screen circle, in premultiplied alpha; or, in the depth
 // pass, depth 1 (sky) inside the window so the world it replaces hides neither the scene nor world-space effects.
@@ -20,8 +21,7 @@ float caHash(vec2 p) {
 }
 
 void main() {
-    float d = length(gl_FragCoord.xy - CaWindow.xy);
-    float mask = 1.0 - smoothstep(CaWindow.z - max(CaWindow.w, 1.0), CaWindow.z, d);
+    float mask = caPortalMask(CaWindow);
     float k = mask * CaWindowTop.w;
     if (CaWindowFwd.w > 0.5) {
         // Depth pass: only where the window is (nearly) opaque, so its soft edge keeps the world's depth.

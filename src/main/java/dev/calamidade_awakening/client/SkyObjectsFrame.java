@@ -486,8 +486,8 @@ final class SkyObjectsFrame {
         planned = List.of();
         cinematic.projection(event.getProjectionMatrix());
         List<Drawn> list = drawn();
-        if (list.isEmpty() && models != null) models.plan(list, null);   // no stale model counters
-        if (list.isEmpty() || starShader == null || nebulaShader == null) return;
+        if (list.isEmpty() && cinematic.windows().isEmpty() && models != null) models.plan(list, null);   // no stale model counters
+        if ((list.isEmpty() && cinematic.windows().isEmpty()) || starShader == null || nebulaShader == null) return;
         Minecraft mc = Minecraft.getInstance();
         Camera view = mc.gameRenderer.getMainCamera();
         Vec3 camera = view.getPosition();
@@ -639,6 +639,7 @@ final class SkyObjectsFrame {
         Matrix4f modelView = event.getModelViewMatrix(), projection = event.getProjectionMatrix();
         try {
             for (CinematicFrame.Window w : cinematic.windows()) {
+                if (w.window().planar() != (event.getStage() == RenderLevelStageEvent.Stage.AFTER_WEATHER)) continue;
                 if (w.openness() <= 0 || w.radius() <= 0) continue;
                 cinematic.drawWindowVeil(w, modelView, false);
                 cinematic.drawWindowVeil(w, modelView, true);
@@ -682,7 +683,7 @@ final class SkyObjectsFrame {
 
     /** Uniforms of sky_objects.glsl shared by every object of the frame (the sprite shader reads the rest per object). */
     private static void frameUniforms(ShaderInstance shader, FrameValues v) {
-        shader.safeGetUniform("CaWindow").set(0f, 0f, 0f, 0f);
+        CinematicFrame.windowUniforms(shader, null);
         shader.safeGetUniform("CaFrame").set(v.exposure(), v.night(), 0, 0);
         shader.safeGetUniform("CaVeilTop").set(v.top()[0], v.top()[1], v.top()[2]);
         shader.safeGetUniform("CaVeilHorizon").set(v.horizon()[0], v.horizon()[1], v.horizon()[2]);

@@ -79,7 +79,7 @@ public final class SpaceLab {
     private static ResourceLocation effect(String name, Timeline timeline, CinematicScene scene, boolean hero) {
         ResourceLocation id = id(name);
         Effects.Definition def = new Effects.Definition(timeline.duration(), 4, 0xffa0c8ff, Effects.Shape.NONE, Effects.Material.NONE,
-            null, null).withRange(1024);
+            null, null).withRange(hero ? 64 : 1024);
         if (hero) def = def.withPriority(Effects.Priority.HERO);
         Effects.register(id, def);
         Effects.timeline(id, timeline);
@@ -115,6 +115,7 @@ public final class SpaceLab {
 
         // approach: the sky's planet (same direction and size) taken over by the scene; the camera flies to it.
         Timeline fly = Timeline.builder(320)
+            .track("travel", keyframe(0, 0f), keyframe(120, 120f, Easing.EASE_IN), keyframe(300, 300f, Easing.EASE_OUT))
             .track("fov", keyframe(0, 70f), keyframe(260, 48f, Easing.EASE_IN_OUT))
             .build();
         ResourceLocation approach = effect("approach", fly, CinematicScene.builder()
@@ -125,7 +126,7 @@ public final class SpaceLab {
             .light("sun").mode(CinematicScene.Mode.DETACHED)
             .camera(CinematicCamera.builder().shot(Shot.path(CinematicPath.smooth()
                     .key(0, 0, 0, 0).key(120, 0, 600, -6000).key(300, 0, 1700, -14800).build())
-                .lookAt("planet").fovTrack("fov").blend(20).build()).build())
+                .pathTimeTrack("travel").lookAt("planet").fovTrack("fov").blend(20).build()).build())
             .build(), false);
         Effects.images(approach, SkyImage.body(CosmosLab.giant(12).light(SkyAnchor.sun()).build()).id("space_far_giant")
             .direction(0, 22).size(9).build());
@@ -133,6 +134,8 @@ public final class SpaceLab {
 
         // station: full immersion over a giant planet; a ship approaches the station and docks.
         Timeline dock = Timeline.builder(480)
+            .track("crane", keyframe(0, 0f), keyframe(140, 9f, Easing.SMOOTH), keyframe(280, 0f, Easing.SMOOTH))
+            .oscillator("drift", Timeline.Wave.SINE, 0, .45f, 160)
             .track("open", keyframe(0, 0f), keyframe(40, 1f, Easing.EASE_OUT), keyframe(440, 1f), keyframe(480, 0f, Easing.EASE_IN))
             .build();
         demo("station", "full immersion: a ship approaches a spinning station over a giant planet; follow, then orbit",
@@ -148,7 +151,7 @@ public final class SpaceLab {
                 .mode(CinematicScene.Mode.DETACHED)
                 .window(CinematicWindow.full().opennessTrack("open").background(0xff02040c, 0xff0a0818).stars(.8f).build())
                 .camera(CinematicCamera.builder()
-                    .shot(Shot.follow("ship", 6, 4, -34).lookAt("ship").ticks(0, 300).build())
+                    .shot(Shot.follow("ship", 6, 4, -34).offsetTracks(null, "crane", null).angleTracks("drift", null).lookAt("ship").ticks(0, 300).build())
                     .shot(Shot.orbit("station", 320, 18, 10).startAngle(200).ticks(300, 480).blend(40, Easing.EASE_IN_OUT).build())
                     .build())
                 .build(), false));
@@ -167,12 +170,11 @@ public final class SpaceLab {
         // portal: the frame stands in the world (near-world stage); a second scene is seen through it.
         Timeline open = Timeline.builder(500)
             .track("open", keyframe(0, 0f), keyframe(70, 1f, Easing.EASE_OUT), keyframe(430, 1f), keyframe(500, 0f, Easing.EASE_IN))
-            .track("size", keyframe(0, .2f), keyframe(60, 1f, Easing.OVERSHOOT))
             .sustain(40, 440).build();
         ResourceLocation frame = effect("portal_frame", open, CinematicScene.builder()
             .object(CinematicObject.model("gate", SkyModel.of(ModelLab.PORTAL).unlit()
                     .animate(Model.Animation.hold("open").build(), Model.Animation.loop("swirl").build()).build())
-                .position(0, 4, -14).size(7).facing(CinematicObject.Facing.CAMERA).track(CinematicObject.Param.SIZE, "size").build())
+                .position(0, 4, -14).size(7).build())
             .worldRange(64).build(), false);
         Effects.lights(frame, Light.point(Point.cinematic("gate")).color(0xffc080ff).intensity(1.6f).radius(10).build());
         ResourceLocation beyond = effect("portal_beyond", open, CinematicScene.builder()
@@ -183,7 +185,7 @@ public final class SpaceLab {
                 .position(-200, -150, -1400).size(700).spin(3).build())
             .object(CinematicObject.model("orrery", look(ModelLab.ORRERY, "spin")).position(10, 8, -160).size(40).build())
             .light("sun")
-            .window(CinematicWindow.portal("gate", 2.6).opennessTrack("open").feather(.18f).background(0xff060418, 0xff200a30).stars(.9f).build())
+            .window(CinematicWindow.portal("gate", 2.6).planar().opennessTrack("open").feather(.18f).background(0xff060418, 0xff200a30).stars(.9f).build())
             .build(), false);
         demo("portal", "a portal opens in front of the player onto another system (near-world frame, window scene)", frame, beyond);
 
@@ -244,6 +246,17 @@ public final class SpaceLab {
             .emitPhase("burn").maxParticles(800).build());
         Effects.lights(hero, Light.point(Point.cinematic("star")).color(0xffa0d0ff).intensity(2.4f).radius(18).weightPhase("burn").build());
         demo("hero", "HERO: a shooting star streaks past a ringed giant; the camera chases it through full immersion", hero);
+
+        // Local free-look environment. The same range controls distribution and the client fade.
+        Timeline domain = Timeline.builder(400).sustain(40, 360)
+            .track("open", keyframe(0, 0), keyframe(35, 1, Easing.SMOOTH),
+                keyframe(360, 1), keyframe(400, 0, Easing.SMOOTH)).build();
+        demo("domain", "a local free-look star field with a ringed giant, 64 blocks",
+            effect("domain", domain, CinematicScene.builder().mode(CinematicScene.Mode.DETACHED)
+                .object(CinematicObject.image("giant", body(CosmosLab.giant(18)))
+                    .position(0, 220, -1200).size(840).spin(3).build())
+                .window(CinematicWindow.full().opennessTrack("open")
+                    .background(0xff040414, 0xff1c0b36).stars(1).build()).build(), true));
 
         // stress: four scenes per profile of 16 objects each (one ring per scene), anchored around the player.
         Timeline long_ = Timeline.builder(1200).sustain(40, 1120).build();

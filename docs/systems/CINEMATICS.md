@@ -11,6 +11,39 @@
 - **Lab:** `/vfxsample space <demo>` (also `/vfxsample celestial space <demo>`).
 - **Related:** [Models & Blockbench](MODELS.md), [Celestial Rendering](CELESTIAL.md), [Integration](INTEGRATION.md) (`AddonLayers.film`), [RimuLib boundaries](../RIMULIB.md).
 
+## 0.20.2 additions
+
+A path already supports linear interpolation and smooth Catmull-Rom keys. Use a timeline to
+control **when** the camera reaches each key. Values are path ticks, sampled at fractional scene ages.
+
+```java
+Timeline clock = Timeline.builder(120)
+    .track("travel", Timeline.keyframe(0, 0), Timeline.keyframe(60, 40, Easing.SMOOTH),
+        Timeline.keyframe(80, 40), Timeline.keyframe(120, 0, Easing.SMOOTH))
+    .track("rise", Timeline.keyframe(0, 0), Timeline.keyframe(120, 6))
+    .oscillator("pan", Timeline.Wave.SINE, 0, .45f, 80).build();
+var shot = CinematicCamera.Shot.path(CinematicPath.linear()
+        .key(0, 0, 2, 0).key(40, 0, 2, -20).build())
+    .pathTimeTrack("travel").offsetTracks(null, "rise", null)
+    .lookAt("planet").angleTracks("pan", null).build();
+```
+
+Register the clock on the scene effect and include an object named planet. The path holds for
+20 ticks and returns while the camera rises. Offsets are in scene axes before aiming. Pan and
+tilt are additive Minecraft degrees after aiming. Null axes preserve the underlying shot.
+These layers also work on follow and orbit shots. FOV, roll and shot blends retain their own clocks.
+
+Use `CinematicWindow.portal("gate", 2.6).planar()` with a fixed frame aligned to the anchor XY plane.
+The mask intersects view rays with a two-sided disc. Crossing the plane leaves the window behind.
+This is a synthetic view with no teleportation. Normal sky objects remain behind vanilla clouds.
+Detached immersion hides vanilla clouds on the viewing client without changing video settings.
+The full window remains visible with zero objects in view. Test with
+`./gradlew testSpaceGame -PspaceClouds=true`.
+
+Sample placement checks loaded terrain at creation time. Unloaded terrain and later block edits
+can still intersect the scene. The sample domain uses a fixed origin and a 64-block effect range.
+Use `/vfxsample space domain` and turn around, then `/vfxsample space stop`.
+
 ## Agent notes
 
 Task guidance moved here from `AGENTS.md` and the `calamidade-efeitos` skill in 0.17.2 (load it only when working on this system).

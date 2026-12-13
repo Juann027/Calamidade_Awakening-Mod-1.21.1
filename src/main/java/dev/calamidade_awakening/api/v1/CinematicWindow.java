@@ -28,6 +28,7 @@ public final class CinematicWindow {
         PORTAL
     }
 
+    private final boolean planar;
     private final Shape shape;
     private final String object;
     private final double radius;
@@ -36,7 +37,7 @@ public final class CinematicWindow {
     private final int top, bottom;
 
     private CinematicWindow(Builder b) {
-        shape = b.shape; object = b.object; radius = b.radius; openness = b.openness; feather = b.feather; stars = b.stars;
+        planar = b.planar; shape = b.shape; object = b.object; radius = b.radius; openness = b.openness; feather = b.feather; stars = b.stars;
         opennessTrack = b.opennessTrack; top = b.top; bottom = b.bottom;
     }
 
@@ -54,6 +55,9 @@ public final class CinematicWindow {
         b.radius = radius;
         return b;
     }
+
+    /** Whether this portal uses the local XY plane of its anchor. */
+    public boolean planar() { return planar; }
 
     /** The window's shape. */
     public Shape shape() { return shape; }
@@ -90,6 +94,13 @@ public final class CinematicWindow {
     /** Builder of a {@link CinematicWindow}. */
     public static final class Builder {
         private final Shape shape;
+        private boolean planar;
+        /** Project a stationary two-sided disc in the anchor's local XY plane. */
+        public Builder planar() {
+            if (shape != Shape.PORTAL) throw new IllegalStateException("Planar projection requires a portal");
+            planar = true;
+            return this;
+        }
         private String object;
         private double radius;
         private float openness = 1, feather = .15f, stars = .5f;
@@ -122,11 +133,11 @@ public final class CinematicWindow {
 
     /** Equal when every setting is equal. */
     @Override public boolean equals(Object o) {
-        return o instanceof CinematicWindow w && shape == w.shape && Objects.equals(object, w.object) && radius == w.radius
+        return o instanceof CinematicWindow w && planar == w.planar && shape == w.shape && Objects.equals(object, w.object) && radius == w.radius
             && openness == w.openness && feather == w.feather && stars == w.stars && Objects.equals(opennessTrack, w.opennessTrack)
             && top == w.top && bottom == w.bottom;
     }
 
     /** Hash consistent with {@link #equals}. */
-    @Override public int hashCode() { return Objects.hash(shape, object, radius, openness, feather, stars, opennessTrack, top, bottom); }
+    @Override public int hashCode() { return Objects.hash(planar, shape, object, radius, openness, feather, stars, opennessTrack, top, bottom); }
 }

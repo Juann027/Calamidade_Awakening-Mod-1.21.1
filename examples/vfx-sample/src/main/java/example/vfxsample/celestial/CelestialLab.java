@@ -352,13 +352,38 @@ public final class CelestialLab {
         return start(source, d.category().literal() + " " + d.name(), d.ids());
     }
 
+    /** Raise the entire group together. Read loaded terrain only, once at launch. */
+    private static net.minecraft.world.phys.Vec3 spaceOrigin(ServerPlayer player, String name) {
+        var point = player.position();
+        var level = player.serverLevel();
+        int north, radius, clearance;
+        switch (name) {
+            case "space orbit" -> { north = 150; radius = 45; clearance = 0; }
+            case "space portal" -> { north = 14; radius = 4; clearance = 0; }
+            case "space battle" -> { north = 110; radius = 90; clearance = 0; }
+            case "space creature" -> { north = 53; radius = 64; clearance = 5; }
+            default -> { return point; }
+        }
+        int cx = (int)Math.floor(point.x), cz = (int)Math.floor(point.z) - north;
+        double height = point.y;
+        for (int x = cx - radius; x <= cx + radius; x++) {
+            for (int z = cz - radius; z <= cz + radius; z++) {
+                if (!level.hasChunkAt(x, z)) continue;
+                int surface = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, x, z);
+                height = Math.max(height, surface + clearance);
+            }
+        }
+        return new net.minecraft.world.phys.Vec3(point.x, height, point.z);
+    }
+
     /** Starts one demo made of one or more effects (released together). */
     private static int start(CommandSourceStack source, String name, ResourceLocation... ids) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         release(player.getUUID());
+        var origin = spaceOrigin(player, name);
         int started = 0;
         for (ResourceLocation id : ids) {
-            var h = Effects.start(id, player.serverLevel(), Placement.at(player.position(), 0, 0)
+            var h = Effects.start(id, player.serverLevel(), Placement.at(origin, 0, 0)
                 .withCaster(player).withSource(EffectSource.script()));
             if (h.isPresent()) {
                 LIVE.computeIfAbsent(player.getUUID(), k -> new ArrayList<>()).add(h.get());

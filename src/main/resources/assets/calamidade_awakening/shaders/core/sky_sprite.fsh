@@ -1,4 +1,5 @@
 #version 150
+#moj_import <calamidade_awakening:portal_mask.glsl>
 #moj_import <calamidade_awakening:sky_objects.glsl>
 #moj_import <calamidade_awakening:calamidade_emission.glsl>
 #moj_import <calamidade_awakening:calamidade_solid.glsl>

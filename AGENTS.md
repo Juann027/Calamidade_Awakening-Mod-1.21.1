@@ -15,8 +15,8 @@ distortion, sky layers, sky images, backdrops, celestial bodies, Blockbench sky 
 global events, terrain edits, gameplay cues, camera films and their own post passes. Outside the Terrain API the
 engine is cosmetic: damage comes from the addons' cues and `Light` never changes the game's light level.
 
-**Versions.** Last published release: **v0.14.0**. Current experimental line: **engine 0.20.0**, **VFX Sample
-1.20.1** (`examples/vfx-sample`). History: [docs/CHANGELOG.md](docs/CHANGELOG.md); plan: [docs/ROADMAP.md](docs/ROADMAP.md).
+**Versions.** Last published release: **v0.14.0**. Current experimental line: **engine 0.20.2**, **VFX Sample
+1.20.2** (`examples/vfx-sample`). History: [docs/CHANGELOG.md](docs/CHANGELOG.md); plan: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Architecture in one screen
 

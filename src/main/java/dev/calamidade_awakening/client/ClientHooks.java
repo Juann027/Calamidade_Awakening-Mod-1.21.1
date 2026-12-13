@@ -631,7 +631,8 @@ public final class ClientHooks {
      */
     @SubscribeEvent
     public static void cinematicWindows(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRIPWIRE_BLOCKS || Minecraft.getInstance().level == null) return;
+        if (Minecraft.getInstance().level == null || (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRIPWIRE_BLOCKS
+            && event.getStage() != RenderLevelStageEvent.Stage.AFTER_WEATHER)) return;
         SKY_OBJECTS.drawWindows(event);
     }
 
@@ -659,6 +660,7 @@ public final class ClientHooks {
     public static Vec3 cinematicPoint(long order, String object, String socket) { return SKY_OBJECTS.cinematicPoint(order, object, socket); }
     /** 0.17.1 (tests): true while a cinematic scene camera is playing. */
     public static boolean cinematicCamera() { return FILMS.cinematic(); }
+    public static boolean cinematicCloudsHidden() { return SKY_OBJECTS.cinematic().hideClouds(); }
 
     /**
      * 0.17.0 (tests): sky models of the last frame: {full, reduced, fallback, hidden, culled, pending, demoted, quads,

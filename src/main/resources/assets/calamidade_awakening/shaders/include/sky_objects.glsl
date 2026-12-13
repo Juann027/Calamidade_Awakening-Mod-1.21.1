@@ -24,8 +24,7 @@ uniform vec4 CaWindow;      // 0.17.1: cinematic window, xy: center (pixels), z:
 // through it (CinematicFrame).
 float caWindowMask() {
     if (CaWindow.z <= 0.0) return 1.0;
-    float d = length(gl_FragCoord.xy - CaWindow.xy);
-    return 1.0 - smoothstep(CaWindow.z - max(CaWindow.w, 1.0), CaWindow.z, d);
+    return caPortalMask(CaWindow);
 }
 
 // SkyObjectsMath.dayVisibility, darkening e o degradê do horizonte: (visibilidade, ganho de luz). objB tem o formato de

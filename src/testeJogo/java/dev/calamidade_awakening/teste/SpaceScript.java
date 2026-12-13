@@ -104,6 +104,7 @@ final class SpaceScript implements Runnable {
             points();
             demo("battle", 3, 0, false, true, 140);
             demo("hero", 2, 0, true, true, 120);
+            freeLook();
             dimension();
             int repeats = Math.clamp(Integer.getInteger("calamidade.spaceReplays", 1), 1, 5);
             for (int run = 1; run <= repeats; run++) {
@@ -289,7 +290,26 @@ final class SpaceScript implements Runnable {
         await(() -> onClientQuiet(() -> ClientHooks.cinematicCounters()[0] == 0), 300);
     }
 
-    /** A dimension change during a scene camera ends the film and the scene. */
+    /** An empty view must retain the immersive background. */
+    private void freeLook() throws Exception {
+        look(180, -10);
+        command("vfxsample space domain");
+        ticks(70);
+        capture("domain-front");
+        look(0, -10);
+        ticks(20);
+        capture("domain-back");
+        int[] c = onClient(ClientHooks::cinematicCounters);
+        check("domain: empty view retains the window", c[4] == 0 && c[7] == 1
+            && onClient(ClientHooks::cinematicCloudsHidden), counters(c));
+        float[] back = grabNow();
+        command("vfxsample space stop");
+        await(() -> onClientQuiet(() -> ClientHooks.cinematicCounters()[0] == 0), 200);
+        check("domain: background differs from restored world", diff(back, grabNow()) > .01
+            && !onClient(ClientHooks::cinematicCloudsHidden), "");
+    }
+
+    /** A dimension change ends the scene and its camera. */
     private void dimension() throws Exception {
         look(180, -20);
         // A film cannot start while the previous one still blends out (RimuLib rule for every engine film).
@@ -391,7 +411,7 @@ final class SpaceScript implements Runnable {
 
     private void commands() throws Exception {
         String[] paths = {"space orbit", "space approach", "space station", "space creature", "space portal", "space battle", "space hero",
-            "space stress 16", "space stress 64 models", "space stress 32 bodies", "space stress 48 mixed", "space list", "space stop",
+            "space domain", "space stress 16", "space stress 64 models", "space stress 32 bodies", "space stress 48 mixed", "space list", "space stop",
             "space reset", "celestial space", "celestial space orbit", "celestial space hero", "celestial list space"};
         List<String> bad = new java.util.ArrayList<>();
         onServer(() -> {
