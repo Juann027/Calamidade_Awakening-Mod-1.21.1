@@ -7,6 +7,18 @@ now a short redirect). Engine releases are published only from explicitly author
 
 Older entries are in Portuguese and are kept as written (language policy).
 
+# 0.21.0 — Advanced cinematic camera (experimental)
+
+Use engine 0.21.0 with RimuLib 1.3.0 and optional VFX Sample 1.21.0.
+Keep server and clients on the same version. The protocol identifier changes with no new packets.
+
+- Animate shot-local transforms, FOV, shake and letterbox with CameraTrack.
+- Use Bezier or Hermite timing, damped springs, quaternion interpolation and constant-speed paths.
+- Add predictive focus, dolly zoom, directional vibration and optional block collision.
+- Try `/vfxsample camera ultimate`, then `/vfxsample camera stop`. The automatic benchmark includes this sequence.
+
+See docs/systems/CINEMATICS.md for the 11 demonstrations and limitations.
+
 # 0.20.2 — Cinematic windows and camera tracks (experimental)
 
 Use engine 0.20.2 on both server and clients with RimuLib 1.3.0 and optional VFX Sample 1.20.2.

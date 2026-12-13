@@ -76,7 +76,7 @@ public final class SpaceLab {
 
     static ResourceLocation id(String name) { return ResourceLocation.fromNamespaceAndPath("vfxsample", "space_" + name); }
 
-    private static ResourceLocation effect(String name, Timeline timeline, CinematicScene scene, boolean hero) {
+    static ResourceLocation effect(String name, Timeline timeline, CinematicScene scene, boolean hero) {
         ResourceLocation id = id(name);
         Effects.Definition def = new Effects.Definition(timeline.duration(), 4, 0xffa0c8ff, Effects.Shape.NONE, Effects.Material.NONE,
             null, null).withRange(hero ? 64 : 1024);
@@ -91,7 +91,7 @@ public final class SpaceLab {
         CelestialLab.add(CelestialLab.Category.SPACE, name, summary, ids);
     }
 
-    private static SkyModel look(Model model, String clip) {
+    static SkyModel look(Model model, String clip) {
         SkyModel.Builder b = SkyModel.of(model);
         if (clip != null) b.animate(Model.Animation.loop(clip).build());
         return b.build();
@@ -102,6 +102,7 @@ public final class SpaceLab {
     // ------------------------------------------------------------------------------------------------ demos
 
     public static void register() {
+        CameraLab.register();
         // orbit: anchored 150 blocks north and 60 up, sky stage (world range 0); walking shows the parallax.
         Timeline hold = Timeline.builder(600).sustain(40, 520).build();
         demo("orbit", "a planet, its moon and a satellite on orbits, lit by a star of the scene; walk for parallax",

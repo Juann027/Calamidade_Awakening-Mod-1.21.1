@@ -21,13 +21,31 @@ public final class CinematicPath {
     /** Largest coordinate, scene units. */
     public static final double MAX_COORDINATE = 1e9;
 
-    private final double[] times, values;
+    private final double[] times, values, lengths;
+    private static final int SAMPLES = 32;
+
+    private double timeAt(int index) {
+        int i = Math.min(index / SAMPLES, times.length - 2);
+        return times[i] + (times[i+1] - times[i]) * (index - i * SAMPLES) / SAMPLES;
+    }
+
+    private double[] table() {
+        double[] result = new double[(times.length - 1) * SAMPLES + 1];
+        double[] prev = CinematicMath.path(times, values, smooth, times[0]);
+        for (int i = 1; i < result.length; i++) {
+            double[] next = CinematicMath.path(times, values, smooth, timeAt(i));
+            result[i] = result[i-1] + CinematicMath.length(CinematicMath.sub(next, prev));
+            prev = next;
+        }
+        return result;
+    }
     private final boolean smooth;
 
     private CinematicPath(Builder b) {
         times = Arrays.copyOf(b.times, b.count);
         values = Arrays.copyOf(b.values, b.count * 3);
         smooth = b.smooth;
+        lengths = b.constant && times.length > 1 ? table() : null;
     }
 
     /** A path joined by a smooth (uniform Catmull-Rom) curve through every key. */
@@ -46,13 +64,29 @@ public final class CinematicPath {
     public double tick(int i) { return times[i]; }
 
     /** Position at a local age in ticks (partial ticks allowed), scene units: {x, y, z}. */
-    public double[] at(double tick) { return CinematicMath.path(times, values, smooth, tick); }
+    public double[] at(double tick) {
+        if (lengths != null && tick > times[0] && tick < times[times.length-1]) {
+            double d = lengths[lengths.length-1] * (tick - times[0]) / (times[times.length-1] - times[0]);
+            int i = Arrays.binarySearch(lengths, d);
+            if (i >= 0) tick = timeAt(i);
+            else {
+                i = -i - 1;
+                double u = (d - lengths[i-1]) / (lengths[i] - lengths[i-1]);
+                tick = timeAt(i-1) + u * (timeAt(i) - timeAt(i-1));
+            }
+        }
+        return CinematicMath.path(times, values, smooth, tick);
+    }
 
     /** Builder of a {@link CinematicPath}. */
     public static final class Builder {
         private final boolean smooth;
         private double[] times = new double[8], values = new double[24];
         private int count;
+        private boolean constant;
+
+        /** Redistribute time by approximate arc length over the entire path, 32 samples per segment. */
+        public Builder constantSpeed() { constant = true; return this; }
 
         private Builder(boolean smooth) { this.smooth = smooth; }
 
@@ -87,7 +121,7 @@ public final class CinematicPath {
 
     /** Equal when every setting is equal. */
     @Override public boolean equals(Object o) {
-        return o instanceof CinematicPath p && smooth == p.smooth && Arrays.equals(times, p.times) && Arrays.equals(values, p.values);
+        return o instanceof CinematicPath p && smooth == p.smooth && (lengths == null) == (p.lengths == null) && Arrays.equals(times, p.times) && Arrays.equals(values, p.values);
     }
 
     /** Hash consistent with {@link #equals}. */

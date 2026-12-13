@@ -48,11 +48,15 @@ public final class CinematicCamera {
 
     private final List<Shot> shots;
     private final Audience audience;
+    private final boolean collision;
+    /** Whether anchored playback shortens the eye-to-camera ray against solid blocks. */
+    public boolean collision() { return collision; }
 
     private CinematicCamera(Builder b) {
         List<Shot> sorted = new ArrayList<>(b.shots);
         shots = Collections.unmodifiableList(sorted);
         audience = b.audience;
+        collision = b.collision;
     }
 
     /** A camera builder. */
@@ -73,6 +77,10 @@ public final class CinematicCamera {
     public static final class Builder {
         private final List<Shot> shots = new ArrayList<>();
         private Audience audience = Audience.CASTER;
+
+        private boolean collision;
+        /** Opt in to client block collision for anchored shots. */
+        public Builder collision() { collision = true; return this; }
 
         private Builder() {}
 
@@ -135,7 +143,27 @@ public final class CinematicCamera {
         private final int start, end, blend;
         private final Timeline.Easing easing;
 
+        private final CameraTrack motion;
+        private final double lead, zoomDistance, shakeYaw, shakePitch, shakeRadius;
+        /** Yaw and pitch amplitudes in degrees for a frame at a given focus distance in scene units. */
+        public double[] vibration(double amplitude, double distance) {
+            double gain = shakeRadius == 0 ? 1 : Math.clamp(1 - distance / shakeRadius, 0, 1);
+            return new double[] {amplitude * shakeYaw * gain, amplitude * shakePitch * gain};
+        }
+        /** Optional shot-local animation. */
+        public CameraTrack motion() { return motion; }
+        /** Object target prediction in ticks. */
+        public double lead() { return lead; }
+        /** Reference focus distance in scene units, zero disables dolly zoom. */
+        public double zoomDistance() { return zoomDistance; }
+
         private Shot(ShotBuilder b) {
+            motion = b.motion;
+            lead = b.lead;
+            shakeYaw = b.shakeYaw;
+            shakePitch = b.shakePitch;
+            shakeRadius = b.shakeRadius;
+            zoomDistance = b.zoomDistance;
             kind = b.kind; x = b.x; y = b.y; z = b.z; path = b.path; object = b.object; socket = b.socket; radius = b.radius;
             elevation = b.elevation; speed = b.speed; startAngle = b.startAngle; aim = b.aim; aimObject = b.aimObject;
             aimSocket = b.aimSocket; aimX = b.aimX; aimY = b.aimY; aimZ = b.aimZ; yaw = b.yaw; pitch = b.pitch; fov = b.fov;
@@ -285,6 +313,40 @@ public final class CinematicCamera {
         private Shot.Aim aim;
         private String aimObject, aimSocket;
         private double aimX, aimY, aimZ;
+        private CameraTrack motion;
+        private double lead, zoomDistance;
+        private double shakeYaw = 1, shakePitch = 1, shakeRadius;
+
+        /** Signed angular shake gains in -1..1 and linear falloff radius around the focus in scene units, zero for no falloff. */
+        public ShotBuilder vibration(double yaw, double pitch, double radius) {
+            if (!(Math.abs(yaw) <= 1 && Math.abs(pitch) <= 1 && radius >= 0 && Double.isFinite(radius)))
+                throw new IllegalArgumentException("Invalid vibration");
+            shakeYaw = yaw;
+            shakePitch = pitch;
+            shakeRadius = radius;
+            return this;
+        }
+
+        /** Layer a local track over the shot, starting at its first tick. */
+        public ShotBuilder motion(CameraTrack track) {
+            motion = Objects.requireNonNull(track);
+            return this;
+        }
+
+        /** Aim at a scene object's future position, 0..40 ticks ahead. */
+        public ShotBuilder lead(double ticks) {
+            if (!(ticks >= 0 && ticks <= 40)) throw new IllegalArgumentException("Invalid lead");
+            lead = ticks;
+            return this;
+        }
+
+        /** Maintain framing of an object or point at the specified reference distance in scene units. */
+        public ShotBuilder dollyZoom(double distance) {
+            if (!(distance > 0 && Double.isFinite(distance))) throw new IllegalArgumentException("Invalid reference distance");
+            zoomDistance = distance;
+            return this;
+        }
+
         private float yaw, pitch, fov = Float.NaN, roll;
         private String fovTrack, rollTrack, phase, pathTime, dx, dy, dz, pan, tilt;
         private int start, end = 12000, blend;
@@ -402,6 +464,9 @@ public final class CinematicCamera {
         public Shot build() {
             if (aim == Shot.Aim.POINT && kind == Shot.Kind.FIXED && aimX == 0 && aimY == 0 && aimZ == 0 && x == 0 && y == 0 && z == 0)
                 aim = Shot.Aim.ANGLES;
+            if (lead > 0 && aim != Shot.Aim.OBJECT) throw new IllegalStateException("Lead requires an object");
+            if ((zoomDistance > 0 || shakeRadius > 0) && aim != Shot.Aim.OBJECT && aim != Shot.Aim.POINT)
+                throw new IllegalStateException("Distance effects require a focus");
             return new Shot(this);
         }
     }

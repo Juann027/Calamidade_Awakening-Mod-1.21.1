@@ -11,6 +11,65 @@
 - **Lab:** `/vfxsample space <demo>` (also `/vfxsample celestial space <demo>`).
 - **Related:** [Models & Blockbench](MODELS.md), [Celestial Rendering](CELESTIAL.md), [Integration](INTEGRATION.md) (`AddonLayers.film`), [RimuLib boundaries](../RIMULIB.md).
 
+## Advanced camera in 0.21.0
+
+The engine samples one scene pose for both the default RimuLib player and the opt-in native player.
+RimuLib FilmApi already provides ownership, cuts, sweeps, skipping and restoration. Calamidade
+already provides the effect timeline, targeting, follow, orbit, FOV, roll, cuts and shot blending.
+The new layer handles shot-local channels. It sends no per-frame network messages.
+
+```java
+var rest = new CameraTrack.Frame(0,0,0, 0,0,0, 0,0,0);
+var close = new CameraTrack.Frame(2,1,-3, 0,0,4, -6,.15,.1);
+var ease = CameraTrack.bezier(.42,0,.58,1);
+var move = CameraTrack.builder().key(0,rest,ease)
+    .key(60,close,ease).key(80,close,ease)
+    .key(150,rest,CameraTrack.smoothDamp(7)).build();
+var camera = CinematicCamera.builder().collision()
+    .shot(CinematicCamera.Shot.fixed(0,1,10).lookAt("core")
+        .motion(move).vibration(.5,1,24).ticks(0,150).build())
+    .shot(CinematicCamera.Shot.orbit("moon",9,12,24).lookAt("moon")
+        .lead(4).ticks(150,240).blend(20).build()).build();
+```
+
+Attach this camera to a scene with objects named core and moon and a 240-tick effect.
+Every shot starts its own motion clock. Target changes use another shot with a cut or blend.
+An object lead predicts scene transforms, up to 40 ticks ahead. Animated sockets use their latest pose.
+Position offsets are in scene axes. Angular offsets and FOV deltas use degrees.
+The last two channels are shake amplitude and letterbox height per edge (fraction of GUI height).
+The bars follow HUD visibility. Shake respects motion and screen effect settings.
+
+- Up to 64 keys per track. Repeat a pose to hold it. The incoming curve controls interpolation.
+  Use linear time (`t -> t`), Bezier, Hermite, damped spring or critically damped SmoothDamp.
+  Supply pure, deterministic curves. Overshoot weights are bounded to -2..3.
+- Rotation offsets interpolate along the shortest quaternion arc. Use intermediate keys for long spins.
+  Existing shot transitions keep their original blend rules.
+- `CinematicPath.smooth().constantSpeed()` samples arc length 32 times per segment at construction.
+  This redistributes intermediate key times. Use pathTimeTrack for pauses or reversal.
+- `dollyZoom(10)` compensates vertical FOV as focus distance changes relative to 10 scene units.
+  Lens limits are 10..130 degrees. A clipped camera can lose framing.
+- `collision()` tests one block ray from player eye to the final anchored position with a quarter-block margin.
+  It does not sweep a near-plane volume. Detached scenes leave the world camera in place.
+
+### Camera laboratory
+
+Install the matching sample and enable automatic films. Use an open space facing north.
+Run `/vfxsample camera <name>` and use `/vfxsample camera stop` before switching.
+The laboratory shares the celestial demo slot. Each sequence lasts 240 ticks (12 seconds at 20 TPS).
+
+| Command suffix | Demonstration |
+| --- | --- |
+| dolly / dollyzoom | Same move with and without lens compensation |
+| orbit / tracking | Circular travel or anticipation of a moving satellite |
+| handheld / whip | Breathing and sway or a fast pan with spring return |
+| spring / keyframes | Compare overshoot with a Bezier approach, hold and damped return |
+| impact | Directional recoil with distance falloff, light and particles |
+| bossintro / ultimate | Crane and lateral approach, orbit, pullback and optional burst |
+
+See `examples/vfx-sample/src/main/java/example/vfxsample/space/CameraLab.java`.
+The in-game test runs every command and checks playback and release. The automatic benchmark
+also includes ultimate. It collects screenshots and frame times without recording a video.
+
 ## 0.20.2 additions
 
 A path already supports linear interpolation and smooth Catmull-Rom keys. Use a timeline to

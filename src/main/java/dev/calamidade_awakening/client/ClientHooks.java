@@ -857,6 +857,15 @@ public final class ClientHooks {
     @SubscribeEvent public static void hud(net.neoforged.neoforge.client.event.RenderGuiEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.options.hideGui) return;
+        if (FILMS.cinematic()) {
+            var gui = event.getGuiGraphics();
+            int h = gui.guiHeight(), w = gui.guiWidth();
+            int edge = (int) Math.round(h * SKY_OBJECTS.cinematic().bars());
+            if (edge > 0) {
+                gui.fill(0, 0, w, edge, 0xff000000);
+                gui.fill(0, h - edge, w, h, 0xff000000);
+            }
+        }
         PerfOverlay.draw(event.getGuiGraphics());
         var camera = mc.gameRenderer.getMainCamera();
         var plan = COORDINATOR.plan(camera.getPosition(), new Vec3(camera.getLookVector()),

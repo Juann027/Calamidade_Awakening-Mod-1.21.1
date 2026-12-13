@@ -4,6 +4,7 @@ import dev.calamidade_awakening.api.CinematicMath;
 import dev.calamidade_awakening.api.ModelMath;
 import dev.calamidade_awakening.api.SkyObjectsMath;
 import dev.calamidade_awakening.api.v1.CinematicCamera;
+import dev.calamidade_awakening.api.v1.CameraTrack;
 import dev.calamidade_awakening.api.v1.CinematicObject;
 import dev.calamidade_awakening.api.v1.CinematicPath;
 import dev.calamidade_awakening.api.v1.CinematicScene;
@@ -134,6 +135,28 @@ public final class CinematicCheck {
     // ---------------------------------------------------------------- motion
 
     private static void motion() {
+        var route = CinematicPath.linear().constantSpeed().key(0,0,0,0).key(1,1,0,0).key(20,1,9,0).build();
+        vec(route.at(10), new double[]{1,4,0}, 1e-7, "uniform arc length");
+        var first = new CameraTrack.Frame(0,0,0,170,0,0,0,0,0);
+        var last = new CameraTrack.Frame(10,4,2,-170,0,0,10,2,.2);
+        var curve = CameraTrack.hermite(0,0);
+        var track = CameraTrack.builder().key(0,first,curve).key(10,last,curve).key(20,last,curve).build();
+        var vib = CinematicCamera.Shot.fixed(1,2,3).lookAt("target").vibration(.5,1,20).build();
+        near(vib.vibration(2,10)[0],.5,1e-8,"directional vibration");
+        near(vib.vibration(2,21)[1],0,1e-8,"outside vibration radius");
+        near(Math.abs(track.at(5).yaw()),180,1e-6,"shortest arc");
+        near(track.at(5).x(),5,1e-8,"Hermite midpoint");
+        near(track.at(15).shake(),2,1e-8,"hold");
+        near(track.at(5).bars(),.1,1e-8,"bars");
+        check(track.at(-1).equals(first) && track.at(21).equals(last),"boundary poses");
+        near(CameraTrack.bezier(.2,.2,.6,.6).apply(.3),.3,1e-6,"linear Bezier");
+        check(CameraTrack.spring(4,1).apply(.5)>1,"spring overshoot");
+        check(CameraTrack.smoothDamp(6).apply(.5)<1,"critical damping");
+        fails(() -> CameraTrack.builder().key(0,first,curve).key(0,last,curve),"key order");
+        fails(() -> CameraTrack.bezier(2,0,.5,1),"bad handle");
+        fails(() -> CinematicCamera.Shot.fixed(1,2,3).lead(2).build(),"lead without target");
+        fails(() -> CinematicCamera.Shot.fixed(1,2,3).angles(0,0).dollyZoom(1).build(),"missing focus");
+
         for (double angle = 0; angle < 360; angle += 45) {
             double[] p = CinematicMath.orbit(20, angle, 30);
             near(CinematicMath.length(p), 20, 1e-9, "orbit radius at " + angle);

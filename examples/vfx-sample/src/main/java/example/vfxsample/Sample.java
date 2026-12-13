@@ -194,6 +194,7 @@ public final class Sample {
         root.then(example.vfxsample.celestial.CelestialLab.modelsAlias());
         // 1.17.1: /vfxsample space is a shortcut of the Celestial Laboratory's space category (synthetic cinematic space).
         root.then(example.vfxsample.space.SpaceLab.command());
+        root.then(example.vfxsample.space.CameraLab.command());
         // 1.10.0 — Boss API demo boss.
         Cmd.then(root, example.vfxsample.receitas.SentinelaEclipse.comando(), "chefe");
         event.getDispatcher().register(root);

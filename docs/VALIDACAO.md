@@ -2403,3 +2403,11 @@ A tecla N abriu e fechou o atlas com as mãos vazias. Após um deslocamento late
 As outras quatro habilidades foram acionadas pelas teclas padrão U, I, V e Y. Foram verificados o recebimento dos eventos, a ativação da câmera nas três habilidades cinematográficas e sua liberação ao pressionar O durante Núcleo do Horizonte. As cinco capturas estão em gameplay/.
 
 O cliente usou Mesa llvmpipe com OpenGL 4.5. O teste cobriu um jogador em servidor integrado. Continuam pendentes multiplayer com dois clientes e medições de desempenho em GPU física.
+
+## 0.21.0 camera audit
+
+Checked RimuLib 1.3.0 FilmApi via javap. Its cut, sweep, play, active, skip and stop APIs
+remain the compatibility playback surface. NeoForge 21.1.267 merged classes expose
+GuiGraphics.guiWidth/guiHeight/fill, HitResult.getLocation and Vec3.distanceTo.
+The anchored ray uses the existing ClipContext.COLLIDER pattern. JOML 1.10.5 exposes
+Quaterniond.rotationYXZ, slerp and getEulerAnglesYXZ for local rotation interpolation.

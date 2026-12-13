@@ -55,6 +55,8 @@ import java.util.Set;
  * scene the frame costs one empty scan of the resident instances.
  */
 final class CinematicFrame {
+    private double bars;
+    double bars() { return bars; }
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
     /** Draw order of cinematic entries: after every ordinary sky object. */
     static final int ORDER = 1_000_000;
@@ -99,6 +101,7 @@ final class CinematicFrame {
         double[] sizes;
         float[] opacity;
         float openness = 1;
+        double bars;
         double bpu;
         int unattached;            // broken parent chains at the evaluated tick
     }
@@ -323,8 +326,11 @@ final class CinematicFrame {
         Timeline.Sampler sampler = timeline.at(tick);
         CinematicMath.Pose pose = shotPose(e, current, windows.get(idx[0]).start(), tick, sampler);
         if (idx[1] >= 0) {
+            double currentBars = e.bars;
             CinematicMath.Pose previous = shotPose(e, cam.shots().get(idx[1]), windows.get(idx[1]).start(), tick, sampler);
-            pose = CinematicMath.blend(previous, pose, current.easing().apply(raw));
+            double mix = current.easing().apply(raw);
+            e.bars = Math.clamp(e.bars + mix * (currentBars - e.bars), 0, .4);
+            pose = CinematicMath.blend(previous, pose, mix);
         }
         return pose;
     }
@@ -375,10 +381,28 @@ final class CinematicFrame {
         float fov = s.fovTrack() != null ? Math.clamp(sampler.value(s.fovTrack()), CinematicCamera.MIN_FOV, CinematicCamera.MAX_FOV)
             : Float.isNaN(s.fov()) ? playerFov() : s.fov();
         float roll = s.rollTrack() != null ? sampler.value(s.rollTrack()) : s.roll();
-        double fallbackYaw = 0;
+        var frame = s.motion() == null ? null : s.motion().at(Math.max(0, tick - start));
+        e.bars = frame == null ? 0 : frame.bars();
+        double shake = 0;
+        if (frame != null) {
+            pos[0] += frame.x();
+            pos[1] += frame.y();
+            pos[2] += frame.z();
+            roll += (float) frame.roll();
+            fov = (float) Math.clamp(fov + frame.fovDelta(), CinematicCamera.MIN_FOV, CinematicCamera.MAX_FOV);
+            if (dev.calamidade_awakening.config.ClientConfig.motionEffects())
+                shake = frame.shake() * dev.calamidade_awakening.config.ClientConfig.screenEffects();
+        }
+
+        double distance = 0;
         CinematicMath.Pose aimed = switch (s.aim()) {
             case OBJECT -> {
                 CinematicMath.Node aim = node(e, s.aimObject());
+                if (s.lead() > 0 && aim != null) {
+                    double future = tick + s.lead();
+                    aim = nodes(e, future, e.cine.kind().clock().at(future), modelsRef,
+                        e.cine.event().order())[e.scene.indexOf(s.aimObject())];
+                }
                 double[] p = aim == null ? new double[3] : aim.position.clone();
                 if (aim != null && s.aimSocket() != null) {
                     int i = e.scene.indexOf(s.aimObject());
@@ -390,17 +414,36 @@ final class CinematicFrame {
                         p[0] += w[0]; p[1] += w[1]; p[2] += w[2];
                     }
                 }
-                yield CinematicMath.lookAt(pos, p, roll, fov, fallbackYaw);
+                distance = CinematicMath.length(CinematicMath.sub(p, pos));
+                yield focus(s, pos, p, roll, fov);
             }
-            case POINT -> CinematicMath.lookAt(pos, new double[] {s.aimX(), s.aimY(), s.aimZ()}, roll, fov, fallbackYaw);
+            case POINT -> {
+                double[] p = {s.aimX(), s.aimY(), s.aimZ()};
+                distance = CinematicMath.length(CinematicMath.sub(p, pos));
+                yield focus(s, pos, p, roll, fov);
+            }
             case ANGLES -> new CinematicMath.Pose(pos, s.yaw(), s.pitch(), roll, fov);
             case FORWARD -> forward == null || CinematicMath.length(forward) < 1e-9 ? new CinematicMath.Pose(pos, 0, 0, roll, fov)
                 : CinematicMath.lookAt(pos, new double[] {pos[0] + forward[0], pos[1] + forward[1], pos[2] + forward[2]}, roll, fov, 0);
         };
         double pan = s.pan(sampler), tilt = s.tilt(sampler);
+        if (frame != null) {
+            double[] amplitude = s.vibration(shake, distance);
+            pan += frame.yaw() + amplitude[0] * (.65 * Math.sin(1.31 * tick) + .35 * Math.sin(2.17 * tick));
+            tilt += frame.pitch() + amplitude[1] * Math.sin(1.83 * tick);
+        }
         if (pan == 0 && tilt == 0) return aimed;
         return new CinematicMath.Pose(aimed.position(), aimed.yaw() + pan,
-            Math.clamp(aimed.pitch() + tilt, -90, 90), roll, fov);
+            Math.clamp(aimed.pitch() + tilt, -90, 90), roll, aimed.fov());
+    }
+
+    private static CinematicMath.Pose focus(CinematicCamera.Shot shot, double[] pos, double[] target, double roll, double fov) {
+        if (shot.zoomDistance() > 0) {
+            double d = Math.max(1e-6, CinematicMath.length(CinematicMath.sub(target, pos)));
+            fov = Math.clamp(2 * Math.toDegrees(Math.atan(Math.tan(Math.toRadians(fov / 2))
+                * shot.zoomDistance() / d)), 10, 130);
+        }
+        return CinematicMath.lookAt(pos, target, roll, fov, 0);
     }
 
     private SkyModels modelsRef;
@@ -440,6 +483,16 @@ final class CinematicFrame {
         Vec3 position = e.scene.mode() == CinematicScene.Mode.ANCHORED
             ? new Vec3(e.origin[0] + p.position()[0] * e.bpu, e.origin[1] + p.position()[1] * e.bpu, e.origin[2] + p.position()[2] * e.bpu)
             : eyeV;
+        bars = e.bars;
+        if (e.scene.mode() == CinematicScene.Mode.ANCHORED && e.scene.camera().collision()
+                && mc.level != null && mc.player != null) {
+            var hit = mc.level.clip(new net.minecraft.world.level.ClipContext(eyeV, position,
+                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, mc.player));
+            if (hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
+                double distance = eyeV.distanceTo(hit.getLocation());
+                position = eyeV.lerp(position, Math.max(0, distance - .25) / Math.max(1e-6, eyeV.distanceTo(position)));
+            }
+        }
         double[] l = p.look();
         Vec3 look = position.add(l[0] * 16, l[1] * 16, l[2] * 16);
         if (mc.level == null) return null;
@@ -751,6 +804,7 @@ final class CinematicFrame {
 
     /** Releases every memory (leaving the world, reload). */
     void clear() {
+        bars = 0;
         memory.clear();
         replaced.clear();
         windows.clear();

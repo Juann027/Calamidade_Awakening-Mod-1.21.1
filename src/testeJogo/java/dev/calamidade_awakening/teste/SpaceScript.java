@@ -104,6 +104,7 @@ final class SpaceScript implements Runnable {
             points();
             demo("battle", 3, 0, false, true, 140);
             demo("hero", 2, 0, true, true, 120);
+            cameraLab();
             freeLook();
             dimension();
             int repeats = Math.clamp(Integer.getInteger("calamidade.spaceReplays", 1), 1, 5);
@@ -288,6 +289,27 @@ final class SpaceScript implements Runnable {
         check("Point.cinematic: an unknown object is null", onClient(() -> ClientHooks.cinematicPoint(order[0], "nothing", null)) == null, "");
         command("vfxsample space stop");
         await(() -> onClientQuiet(() -> ClientHooks.cinematicCounters()[0] == 0), 300);
+    }
+
+    private void cameraLab() throws Exception {
+        for (String name : List.of("dolly", "orbit", "handheld", "spring", "dollyzoom", "impact",
+                "keyframes", "bossintro", "ultimate", "tracking", "whip")) {
+            await(() -> onClientQuiet(() -> !cyou.rimuru.rimulib.mc1211.client.api.FilmApi.active()), 200);
+            command("vfxsample camera " + name);
+            boolean active = await(() -> onClientQuiet(ClientHooks::cinematicCamera), 160);
+            ticks(switch (name) {
+                case "impact", "ultimate" -> 124;
+                case "whip", "bossintro", "keyframes" -> 99;
+                default -> 48;
+            });
+            Vec3 at = onClient(() -> mc.gameRenderer.getMainCamera().getPosition());
+            Vec3 eye = onClient(() -> mc.player.getEyePosition());
+            check("camera " + name + " moves the view", active && at.distanceTo(eye) > .2, at.toString());
+            capture("camera-" + name);
+            command("vfxsample camera stop");
+            check("camera " + name + " releases playback", await(() -> onClientQuiet(() ->
+                !ClientHooks.cinematicCamera() && ClientHooks.cinematicCounters()[0] == 0), 240), "");
+        }
     }
 
     /** An empty view must retain the immersive background. */
