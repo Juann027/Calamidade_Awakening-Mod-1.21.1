@@ -6,8 +6,8 @@ kept below; none is assigned a date unless a milestone says so. Known problems a
 
 ## Current implementation status
 
-Last published release: **v0.14.0** (engine 0.14.0, VFX Sample 1.11.0). In the build: engine **0.21.0**, VFX Sample
-**1.21.1**, experimental, not published. The line 0.15.0–0.21.0 lives on development branches and is not merged into
+Last published release: **v0.14.0** (engine 0.14.0, VFX Sample 1.11.0). In the build: engine **0.21.1**, VFX Sample
+**1.21.1**, experimental, not published. The line 0.15.0–0.21.1 lives on development branches and is not merged into
 `main` (merging needs the maintainer's authorisation).
 
 | Version | Content | Status | Chapter |
@@ -33,6 +33,7 @@ Last published release: **v0.14.0** (engine 0.14.0, VFX Sample 1.11.0). In the b
 | 0.20.0 | Opt-in scene camera and impact grades | experimental | [Drivers](RIMULIB.md) |
 | 0.20.2 | Planar portals and camera tracks | experimental | [Cinematics](systems/CINEMATICS.md) |
 | 0.21.0 | Advanced camera and laboratory | experimental | [Cinematics](systems/CINEMATICS.md) |
+| 0.21.1 | Externally timed action cameras | experimental | [Cinematics](systems/CINEMATICS.md) |
 
 The status text recorded before 0.17.2, kept for reference:
 

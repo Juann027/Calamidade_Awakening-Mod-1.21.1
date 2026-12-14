@@ -5,6 +5,7 @@ import dev.calamidade_awakening.api.ModelMath;
 import dev.calamidade_awakening.api.SkyObjectsMath;
 import dev.calamidade_awakening.api.v1.CinematicCamera;
 import dev.calamidade_awakening.api.v1.CameraTrack;
+import dev.calamidade_awakening.api.v1.ActionCamera;
 import dev.calamidade_awakening.api.v1.CinematicObject;
 import dev.calamidade_awakening.api.v1.CinematicPath;
 import dev.calamidade_awakening.api.v1.CinematicScene;
@@ -24,6 +25,27 @@ import java.util.List;
  * before any work). Pure; part of checkBudget, also alone through {@code ./gradlew testCinematic}.
  */
 public final class CinematicCheck {
+    private static void action() {
+        var a = new ActionCamera.Pose(170, 4, 2, 1, 1, 3);
+        var b = new ActionCamera.Pose(-170, 2, 1, 2, .8, -3);
+        check(ActionCamera.segment(a,b,9.99,0,10,2,ActionCamera.Move.CUT)==a,"hold until cut");
+        check(ActionCamera.segment(a,b,10,0,10,2,ActionCamera.Move.CUT)==b,"cut on marker");
+        check(ActionCamera.segment(a,b,7.9,0,10,2,ActionCamera.Move.WHIP)==a,"hold before whip");
+        var mid = ActionCamera.segment(a,b,9,0,10,2,ActionCamera.Move.WHIP);
+        near(mid.orbit(),180,1e-9,"short arc");
+        near(mid.distance(),3,1e-9,"no anchor crossing");
+        near(mid.fov(),.9,1e-9,"lens");
+        near(ActionCamera.blend(a,b,.5,ActionCamera.Move.SPIN).orbit(),0,1e-9,"explicit long arc");
+        check(ActionCamera.blend(a,b,.5,ActionCamera.Move.PUNCH).distance()<3,"fast push");
+        near(ActionCamera.weight(0,60,5,6),0,1e-9,"gameplay entry");
+        near(ActionCamera.weight(60,60,5,6),0,1e-9,"restoration");
+        near(ActionCamera.weight(2,4,5,5),1,1e-9,"short clip");
+        near(ActionCamera.weight(55,60,5,10),.5,1e-9,"exit blend");
+        vec(ActionCamera.fromView(a,33,2,3,-4,0).offset(33),new double[]{2,3,-4},1e-8,"original perspective");
+        check(ActionCamera.fromView(a,33,0,0,0,1)==a,"full control");
+        fails(() -> new ActionCamera.Pose(0,1,0,0,Double.NaN,0),"invalid lens");
+    }
+
     private CinematicCheck() {}
     private static int passed;
 
@@ -37,6 +59,7 @@ public final class CinematicCheck {
         group("hierarchy", CinematicCheck::hierarchy);
         group("motion", CinematicCheck::motion);
         group("camera", CinematicCheck::camera);
+        group("action", CinematicCheck::action);
         group("projection", CinematicCheck::projection);
         group("depth", CinematicCheck::depth);
         group("budget", CinematicCheck::budget);

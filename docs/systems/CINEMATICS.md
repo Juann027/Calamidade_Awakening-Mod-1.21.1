@@ -11,6 +11,29 @@
 - **Lab:** `/vfxsample space <demo>` (also `/vfxsample celestial space <demo>`).
 - **Related:** [Models & Blockbench](MODELS.md), [Celestial Rendering](CELESTIAL.md), [Integration](INTEGRATION.md) (`AddonLayers.film`), [RimuLib boundaries](../RIMULIB.md).
 
+## External action cameras (0.21.1)
+
+Use `ActionCamera` when another mod owns the camera and the scene clock. RespectCraft uses
+this path for its Finisher Engine. Keep the synced anchor, yaw and animation age, including
+partial ticks. Sample once per world camera setup. Do not also start a film.
+
+```java
+var a = new ActionCamera.Pose(68, 2.85, 1.28, 1.1, .88, 4);
+var b = new ActionCamera.Pose(114, 3.2, .9, .8, .92, -4);
+var shot = ActionCamera.segment(a, b, age, 25, 43, 3, ActionCamera.Move.WHIP);
+double weight = ActionCamera.weight(age, 140, 6, 10);
+var pose = ActionCamera.fromView(shot, actorYaw, dx, dy, dz, weight);
+double[] offset = pose.offset(actorYaw);
+```
+
+Here dx, dy and dz are the current gameplay camera position minus the anchor in blocks.
+The example holds through tick 40 and pans over the last three ticks. CUT switches at the
+destination tick. PUNCH moves early in the travel interval. SPIN preserves authored turns,
+while other modes use the shortest arc. Negative travel uses the entire segment.
+Use the offset for collision against the focus, then blend vanilla yaw toward the focus
+with ActionCamera.angle. Apply the FOV multiplier once. Restore immediately on cancellation,
+death, world change or logout. Only participating views should call the adapter.
+
 ## Advanced camera in 0.21.0
 
 The engine samples one scene pose for both the default RimuLib player and the opt-in native player.

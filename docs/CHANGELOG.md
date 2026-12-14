@@ -7,11 +7,19 @@ now a short redirect). Engine releases are published only from explicitly author
 
 Older entries are in Portuguese and are kept as written (language policy).
 
+# 0.21.1 — Action camera (experimental)
+
+Keep server and clients on the same version. The protocol identifier changes without new packets.
+ActionCamera samples orbit tracks against an external animation clock. It supports frame-exact cuts,
+short whips, fast push-ins, intentional long spins and blends against the live viewpoint.
+The host mod retains camera ownership. VFX Sample stays at 1.21.1 and is optional.
+See docs/systems/CINEMATICS.md for the RespectCraft integration.
 # VFX Sample 1.21.1 — The Bacon Throne (experimental)
 
 The sample adds `/vfxsample camera bacon`, a synthetic boss opening with original geometry,
 seven impact grades and six shots. Keep engine 0.21.0 and RimuLib 1.3.0.
 See [Cinematics](systems/CINEMATICS.md#the-bacon-throne-vfx-sample-1211).
+
 
 # 0.21.0 — Advanced cinematic camera (experimental)
 
