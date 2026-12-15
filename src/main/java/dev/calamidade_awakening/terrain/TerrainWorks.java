@@ -154,6 +154,8 @@ public final class TerrainWorks {
         int guardedRules, guardedListeners;
         /** Server-thread time of the protection checks (when the plan was ready), for the report. */
         long guardNanos;
+        /** 0.21.x: the same time by phase: rules and block reads, explosion listeners, matching of the kept positions. */
+        long guardRulesNanos, guardListenersNanos, guardMatchNanos;
         /** (0.16.6) Server tick of the last protection check, the running commit, the last progress packet and lag sent. */
         long guardTick;
         TerrainJob.Commit job;
@@ -308,6 +310,9 @@ public final class TerrainWorks {
         TerrainGuard.Result guard = TerrainGuard.check(instance.level, run.plan, run.origin, instance.source, entityOf(instance),
             ServerConfig.terrain());
         run.guardNanos += System.nanoTime() - guardStart;
+        run.guardRulesNanos += guard.rulesNanos();
+        run.guardListenersNanos += guard.listenersNanos();
+        run.guardMatchNanos += guard.matchNanos();
         run.guardTick = instance.level.getServer().getTickCount();
         if (guard.refusal() != null) {
             refuse(run, guard.refusal(), broadcast);
@@ -452,10 +457,11 @@ public final class TerrainWorks {
             while (HISTORY.size() > rules.undoEdits()) HISTORY.removeFirst();
         }
         lastReport = String.format(java.util.Locale.ROOT,
-            "%s: %d planned, %d written, %d protected kept, %d guarded (%d border/spawn, %d explosion listeners), %d sections unloaded, %d border updates (%d shapes, %d fluid ticks), %d ticks, %.2f ms on the server thread (+ %.2f ms of protection checks before the marker), %d section packets",
+            "%s: %d planned, %d written, %d protected kept, %d guarded (%d border/spawn, %d explosion listeners), %d sections unloaded, %d border updates (%d shapes, %d fluid ticks), %d ticks, %.2f ms on the server thread (+ %.2f ms of protection checks: %.2f rules and block reads, %.2f explosion listeners, %.2f matching), %d section packets",
             job.label, job.plan.total(), job.writer.written(), job.protectedSkipped, job.guardedSkipped, job.run.guardedRules,
             job.run.guardedListeners, job.unloadedSkipped, job.borderUpdates, job.borderShapes, job.borderFluidTicks, job.ticks,
-            job.nanos / 1e6, job.run.guardNanos / 1e6, job.writer.sectionsSent());
+            job.nanos / 1e6, job.run.guardNanos / 1e6, job.run.guardRulesNanos / 1e6, job.run.guardListenersNanos / 1e6,
+            job.run.guardMatchNanos / 1e6, job.writer.sectionsSent());
         LOGGER.debug("Terrain commit {}", lastReport);
     }
 
@@ -756,8 +762,9 @@ public final class TerrainWorks {
         lines.add(String.format(java.util.Locale.ROOT, "plan: %.2f ms on a worker · %d cells scanned · sections %d (%d full, %d empty, %d partial)%s",
             st.nanos() / 1e6, st.scanned(), st.sections(), st.full(), st.empty(), st.partial(),
             plan.progressive() ? " · " + plan.waves() + " waves in " + plan.sections().size() + " slices" : ""));
-        lines.add(String.format(java.util.Locale.ROOT, "server thread: guard %.2f ms · commit %.2f ms over %d ticks (worst tick %.2f ms) · server MSPT %.2f",
-            run.guardNanos / 1e6, job.nanos / 1e6, job.ticks, job.maxNanos / 1e6,
+        lines.add(String.format(java.util.Locale.ROOT, "server thread: guard %.2f ms (rules %.2f · listeners %.2f · matching %.2f) · commit %.2f ms over %d ticks (worst tick %.2f ms) · server MSPT %.2f",
+            run.guardNanos / 1e6, run.guardRulesNanos / 1e6, run.guardListenersNanos / 1e6, run.guardMatchNanos / 1e6,
+            job.nanos / 1e6, job.ticks, job.maxNanos / 1e6,
             job.level.getServer().getAverageTickTimeNanos() / 1e6));
         lines.add(String.format(java.util.Locale.ROOT, "world: %d light checks queued · %d section packets (%d entries, ~%d KiB) · %d border updates · %d chunks kept loaded · ~%.1f MiB prepared+undo",
             job.writer.lightChecks(), job.writer.sectionsSent(), job.writer.packetEntries(),
