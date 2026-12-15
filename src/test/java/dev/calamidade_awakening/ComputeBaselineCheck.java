@@ -1,0 +1,297 @@
+package dev.calamidade_awakening;
+
+import dev.calamidade_awakening.api.ParticleMath;
+import dev.calamidade_awakening.api.TerrainNoise;
+import dev.calamidade_awakening.api.TerrainPlan;
+import dev.calamidade_awakening.api.TerrainPlanner;
+import dev.calamidade_awakening.api.v1.TerrainEdit;
+import dev.calamidade_awakening.api.v1.TerrainPalette;
+import dev.calamidade_awakening.api.v1.TerrainShape;
+
+import java.lang.management.ManagementFactory;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+
+/**
+ * Calamidade Compute Engine, phase A (0.21.x experiment): CPU baselines of the engine's pure workloads, measured
+ * outside Minecraft so they run on any machine with Java 21 and no GPU. It is a measurement, not a test: it never fails
+ * on a number and is not part of {@code checkBudget}. Run with {@code ./gradlew computeBaseline}; results go to
+ * {@code build/compute-baseline/<date>/} (summary.txt and samples.csv) and to standard output.
+ *
+ * <p>Measured: (1) terrain planner cost per plan, fast and reference paths, with allocation; (2) throughput of
+ * independent plans on 1..N worker threads (the shape of the work that {@code TerrainWorks} already sends to its
+ * planner pool); (3) the round-trip cost of handing one task to an executor and joining it, the floor below which
+ * parallelism cannot pay; (4) analytic particle motion and value-noise throughput, sequential versus split across
+ * threads, to find the batch size where splitting starts to win. Every case warms the JIT first and reports the
+ * median, p95 and p99 of repeated samples. Numbers from shared cloud vCPUs are noisy: compare runs on the same machine.
+ *
+ * <p>System properties: {@code compute.reps} (samples per case, default 31), {@code compute.quick} (true: fewer and
+ * smaller cases, for a smoke run), {@code compute.out} (output folder).
+ */
+public final class ComputeBaselineCheck {
+    private static final int MIN_Y = -64, MAX_Y = 320;
+    private static final int REPS = Integer.getInteger("compute.reps", 31);
+    private static final boolean QUICK = Boolean.getBoolean("compute.quick");
+    private static final List<String> SUMMARY = new ArrayList<>();
+    private static final StringBuilder CSV = new StringBuilder("case,variant,threads,size,sample,ns\n");
+    private static volatile double sink;
+
+    private ComputeBaselineCheck() {}
+
+    public static void main(String[] args) throws Exception {
+        int cores = Runtime.getRuntime().availableProcessors();
+        line("Calamidade Compute Engine baseline (phase A) | engine " + System.getProperty("engine.version", "?"));
+        line("JVM " + System.getProperty("java.vm.name") + " " + Runtime.version() + " | " + System.getProperty("os.name")
+            + " " + System.getProperty("os.arch") + " | logical CPUs " + cores + " | max heap "
+            + Runtime.getRuntime().maxMemory() / (1 << 20) + " MiB | GC " + gcNames());
+        line("reps " + REPS + (QUICK ? " (quick)" : "") + " | times in ms unless noted | p50/p95/p99 of the samples");
+        line("");
+
+        terrainPlans();
+        terrainThroughput(cores);
+        dispatchOverhead(cores);
+        particleSplit(cores);
+        noiseSplit(cores);
+
+        Path out = Path.of(System.getProperty("compute.out", "build/compute-baseline"))
+            .resolve(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")));
+        Files.createDirectories(out);
+        Files.write(out.resolve("summary.txt"), SUMMARY);
+        Files.writeString(out.resolve("samples.csv"), CSV);
+        System.out.println("Wrote " + out.toAbsolutePath());
+    }
+
+    // ------------------------------------------------------------------ 1. planner cost per plan
+
+    private record Case(String name, TerrainEdit edit) {}
+
+    private static List<Case> planCases() {
+        List<Case> cases = new ArrayList<>();
+        cases.add(new Case("crater r6", carve(TerrainShape.crater(6, 4), 0)));
+        cases.add(new Case("sphere r12 shell2", carve(TerrainShape.sphere(12), 2)));
+        if (!QUICK) {
+            cases.add(new Case("rough sphere r16 shell2", carve(TerrainShape.sphere(16).rough(2, 3), 2)));
+            cases.add(new Case("sphere r24 shell2", carve(TerrainShape.sphere(24), 2)));
+            cases.add(new Case("sphere r32 shell2", carve(TerrainShape.sphere(32), 2)));
+        }
+        return cases;
+    }
+
+    private static TerrainEdit carve(TerrainShape shape, int shell) {
+        var b = TerrainEdit.carve(shape).commitAt("impact");
+        if (shell > 0) b.burn(TerrainPalette.burnt(), shell);
+        return b.build();
+    }
+
+    private static TerrainPlanner.Request request(TerrainEdit edit, long seed) {
+        return new TerrainPlanner.Request(edit, 0.5, 64, 0.5, 30f, 0f, seed, MIN_Y, MAX_Y, null);
+    }
+
+    private static void terrainPlans() {
+        line("1. Terrain planner, one plan on one thread (TerrainPlanner.plan = fast path, planReference = classic)");
+        line(String.format(Locale.ROOT, "%-26s %-9s %9s %9s %9s %9s %10s", "case", "path", "entries", "p50", "p95", "p99", "MiB alloc"));
+        for (Case c : planCases()) {
+            for (boolean fast : new boolean[] {true, false}) {
+                Supplier<TerrainPlan> run = fast ? () -> TerrainPlanner.plan(request(c.edit, 42))
+                    : () -> TerrainPlanner.planReference(request(c.edit, 42));
+                int entries = run.get().total();
+                long[] ns = sample("plan", c.name + "/" + (fast ? "fast" : "reference"), 1, entries, () -> sink += run.get().total());
+                double alloc = allocatedMiB(() -> sink += run.get().total());
+                line(String.format(Locale.ROOT, "%-26s %-9s %9d %9.3f %9.3f %9.3f %10.2f", c.name, fast ? "fast" : "reference",
+                    entries, ms(pct(ns, 50)), ms(pct(ns, 95)), ms(pct(ns, 99)), alloc));
+            }
+        }
+        line("");
+    }
+
+    // ------------------------------------------------------------------ 2. independent plans across threads
+
+    private static void terrainThroughput(int cores) throws Exception {
+        TerrainEdit edit = carve(TerrainShape.sphere(QUICK ? 12 : 24), 2);
+        int jobs = QUICK ? 8 : 16;
+        line("2. " + jobs + " independent plans (" + (QUICK ? "sphere r12" : "sphere r24") + " shell 2, distinct seeds), wall time"
+            + " by worker count. TerrainWorks today uses min(2, cores-2) workers, at least 1 (= "
+            + Math.max(1, Math.min(2, cores - 2)) + " here)");
+        line(String.format(Locale.ROOT, "%-8s %9s %9s %9s %9s", "workers", "p50", "p95", "speedup", "efficiency"));
+        double base = 0;
+        for (int w : threadCounts(cores)) {
+            ExecutorService pool = Executors.newFixedThreadPool(w, r -> {
+                Thread t = new Thread(r, "compute-baseline");
+                t.setDaemon(true);
+                return t;
+            });
+            try {
+                long[] ns = sample("throughput", "plans", w, jobs, () -> {
+                    List<CompletableFuture<TerrainPlan>> all = new ArrayList<>(jobs);
+                    for (int j = 0; j < jobs; j++) {
+                        long seed = 1000 + j;
+                        all.add(CompletableFuture.supplyAsync(() -> TerrainPlanner.plan(request(edit, seed)), pool));
+                    }
+                    for (var f : all) sink += f.join().total();
+                });
+                double p50 = ms(pct(ns, 50));
+                if (w == 1) base = p50;
+                line(String.format(Locale.ROOT, "%-8d %9.2f %9.2f %8.2fx %8.0f%%", w, p50, ms(pct(ns, 95)), base / p50,
+                    100 * base / p50 / w));
+            } finally {
+                pool.shutdownNow();
+                pool.awaitTermination(5, TimeUnit.SECONDS);
+            }
+        }
+        line("");
+    }
+
+    // ------------------------------------------------------------------ 3. dispatch overhead
+
+    private static void dispatchOverhead(int cores) throws Exception {
+        line("3. Hand-off cost: submit one trivial task and join it from the calling thread (microseconds)");
+        line(String.format(Locale.ROOT, "%-34s %9s %9s %9s", "executor", "p50 us", "p95 us", "p99 us"));
+        ExecutorService fixed = Executors.newFixedThreadPool(Math.max(1, Math.min(2, cores - 2)));
+        try {
+            dispatch("fixed pool (TerrainWorks shape)", fixed);
+            dispatch("ForkJoinPool.commonPool", ForkJoinPool.commonPool());
+            ForkJoinPool fj = new ForkJoinPool(Math.max(1, cores - 1));
+            try { dispatch("ForkJoinPool(cores-1) (vanilla Worker-Main shape)", fj); } finally { fj.shutdownNow(); }
+        } finally {
+            fixed.shutdownNow();
+        }
+        line("A task shorter than a few of these round trips loses time when it is handed to another thread.");
+        line("");
+    }
+
+    private static void dispatch(String name, ExecutorService pool) {
+        int batch = 2000;
+        long[] ns = sample("dispatch", name, 1, batch, () -> {
+            for (int i = 0; i < batch; i++) {
+                int v = i;
+                sink += CompletableFuture.supplyAsync(() -> v, pool).join();
+            }
+        });
+        line(String.format(Locale.ROOT, "%-34s %9.2f %9.2f %9.2f", name, pct(ns, 50) / 1e3 / batch, pct(ns, 95) / 1e3 / batch,
+            pct(ns, 99) / 1e3 / batch));
+    }
+
+    // ------------------------------------------------------------------ 4. split a batch across threads
+
+    private static void particleSplit(int cores) throws Exception {
+        line("4a. Analytic particle motion (ParticleMath.ballistic): one batch, sequential vs split in equal parts");
+        splitTable(cores, QUICK ? new int[] {1_000, 10_000} : new int[] {256, 2_048, 16_384, 131_072}, (from, to) -> {
+            double[] m = new double[6];
+            double acc = 0;
+            for (int i = from; i < to; i++) {
+                ParticleMath.ballistic(i * 1e-4, 1.5, 1, 2, 3, 0, -9.8, 0, m);
+                acc += m[1];
+            }
+            return acc;
+        });
+    }
+
+    private static void noiseSplit(int cores) throws Exception {
+        line("4b. Terrain value noise (TerrainNoise.fbm): one batch of samples, sequential vs split in equal parts");
+        splitTable(cores, QUICK ? new int[] {1_000, 10_000} : new int[] {512, 4_096, 32_768, 262_144}, (from, to) -> {
+            double acc = 0;
+            for (int i = from; i < to; i++) acc += TerrainNoise.fbm(i * 0.37, (i & 63) * 0.21, (i >> 6) * 0.13, 1234);
+            return acc;
+        });
+    }
+
+    private interface Range { double run(int from, int to); }
+
+    private static void splitTable(int cores, int[] sizes, Range work) throws Exception {
+        int[] counts = threadCounts(cores);
+        StringBuilder head = new StringBuilder(String.format(Locale.ROOT, "%-9s %11s", "items", "seq p50"));
+        for (int w : counts) if (w > 1) head.append(String.format(Locale.ROOT, " %11s", w + "T p50"));
+        line(head + "   (ms; speedup in brackets)");
+        ForkJoinPool pool = new ForkJoinPool(counts[counts.length - 1]);
+        try {
+            for (int n : sizes) {
+                long[] seq = sample("split", "seq", 1, n, () -> sink += work.run(0, n));
+                double s50 = ms(pct(seq, 50));
+                StringBuilder row = new StringBuilder(String.format(Locale.ROOT, "%-9d %11.4f", n, s50));
+                for (int w : counts) {
+                    if (w == 1) continue;
+                    long[] par = sample("split", "par", w, n, () -> {
+                        List<CompletableFuture<Double>> parts = new ArrayList<>(w);
+                        for (int p = 0; p < w; p++) {
+                            int from = (int) ((long) n * p / w), to = (int) ((long) n * (p + 1) / w);
+                            parts.add(CompletableFuture.supplyAsync(() -> work.run(from, to), pool));
+                        }
+                        for (var f : parts) sink += f.join();
+                    });
+                    double p50 = ms(pct(par, 50));
+                    row.append(String.format(Locale.ROOT, " %6.4f(%.1fx)", p50, s50 / p50));
+                }
+                line(row.toString());
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        line("");
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static int[] threadCounts(int cores) {
+        int[] all = {1, 2, 3, 4, 6, 8, 12, 16};
+        return Arrays.stream(all).filter(n -> n <= Math.max(1, cores)).toArray();
+    }
+
+    /** Warm-up (at least 10 runs or ~1 s), then {@link #REPS} timed samples; each sample is also written to the CSV. */
+    private static long[] sample(String kase, String variant, int threads, int size, Runnable body) {
+        long warmEnd = System.nanoTime() + 1_000_000_000L;
+        for (int i = 0; i < 10 || System.nanoTime() < warmEnd && i < 2_000; i++) body.run();
+        long[] ns = new long[REPS];
+        for (int i = 0; i < REPS; i++) {
+            long t0 = System.nanoTime();
+            body.run();
+            ns[i] = System.nanoTime() - t0;
+            CSV.append(kase).append(',').append(variant.replace(',', ';')).append(',').append(threads).append(',')
+                .append(size).append(',').append(i).append(',').append(ns[i]).append('\n');
+        }
+        Arrays.sort(ns);
+        return ns;
+    }
+
+    private static long pct(long[] sorted, int p) {
+        int i = (int) Math.ceil(p / 100.0 * sorted.length) - 1;
+        return sorted[Math.max(0, Math.min(sorted.length - 1, i))];
+    }
+
+    private static double ms(long ns) { return ns / 1e6; }
+
+    /** Bytes allocated by the current thread during one run, when the JVM exposes it (HotSpot does). */
+    private static double allocatedMiB(Runnable body) {
+        var bean = ManagementFactory.getThreadMXBean();
+        if (!(bean instanceof com.sun.management.ThreadMXBean sun) || !sun.isThreadAllocatedMemorySupported()) return Double.NaN;
+        long id = Thread.currentThread().threadId();
+        long before = sun.getThreadAllocatedBytes(id);
+        body.run();
+        return (sun.getThreadAllocatedBytes(id) - before) / (double) (1 << 20);
+    }
+
+    private static String gcNames() {
+        return String.join("+", ManagementFactory.getGarbageCollectorMXBeans().stream().map(b -> b.getName()).toList());
+    }
+
+    private static void line(String text) {
+        SUMMARY.add(text);
+        System.out.println(text);
+    }
+
+    static {
+        // Fail fast, outside the timed sections, if the cases themselves are invalid.
+        try { planCases(); } catch (RuntimeException e) { throw new ExceptionInInitializerError(e); }
+    }
+}

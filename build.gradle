@@ -349,6 +349,31 @@ tasks.register('testImpactShaders', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath + configurations.impactShaderNatives
     mainClass = 'dev.calamidade_awakening.ImpactShaderCheck'
 }
+// Calamidade Compute Engine, phase A (0.21.x experiment): measurements, not tests. Neither is part of check or
+// checkBudget, and neither fails on a number. Results go to build/compute-baseline and build/compute-gpu-probe.
+// See engineering-knowledge/benchmarks/phase-a-baselines.md.
+tasks.register('computeBaseline', JavaExec) {
+    group = 'verification'
+    description = 'CPU baselines of the pure workloads: planner, worker scaling, hand-off cost, batch splitting (no game launch).'
+    dependsOn testClasses
+    systemProperty 'engine.version', project.version
+    ['compute.reps', 'compute.quick', 'compute.out'].each { key ->
+        if (project.hasProperty(key)) systemProperty key, project.property(key)
+    }
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.calamidade_awakening.ComputeBaselineCheck'
+}
+tasks.register('computeGpuProbe', JavaExec) {
+    group = 'verification'
+    description = 'Round trip of the engine noise through an OpenGL 4.3 compute shader in a hidden window (needs a GPU driver).'
+    dependsOn testClasses
+    systemProperty 'engine.version', project.version
+    ['compute.reps', 'compute.out'].each { key ->
+        if (project.hasProperty(key)) systemProperty key, project.property(key)
+    }
+    classpath = sourceSets.test.runtimeClasspath + configurations.impactShaderNatives
+    mainClass = 'dev.calamidade_awakening.GpuComputeProbe'
+}
 // FrameBudgetCheck is an executable smoke test, not a JUnit suite.
 tasks.named('test') { failOnNoDiscoveredTests = false }
 

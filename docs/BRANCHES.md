@@ -74,3 +74,9 @@ Overlap audit for this line (AGENTS rule 13):
 - Reuse labs, checkBudget, in-game suites and published API baselines. WorldForge pins [0.17.1] independently.
 - New infrastructure only for native payload registration. Extract skill, input, camera and post boundaries
   around the working providers. RimuLib remains required. See [validation](VALIDACAO.md) for execution status.
+
+## Compute engine experiment, 2026-12-15
+
+`dev/compute-0.21.x` starts at `dev/camera-0.21.x` 5757da4 for the Calamidade Compute Engine studies. Phase A adds
+measurement tasks, load scripts and the [engineering knowledge base](../engineering-knowledge/INDEX.md); it changes no
+engine behaviour. Draft pull requests target `dev/camera-0.21.x`. No tag, release or main update.
