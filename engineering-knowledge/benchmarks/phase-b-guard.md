@@ -1,0 +1,69 @@
+# Phase B: terrain protection check (TerrainGuard)
+
+Status: change made on `dev/compute-b-guard`; measured with stand-ins outside the game only. The in-game effect is
+not measured yet. Origin tags as in the [index](../INDEX.md).
+
+## The problem
+
+`TerrainGuard.check` runs once on the server thread when a plan is ready, and again at the marker when the plan was
+checked more than 100 ticks earlier [code, `TerrainWorks.STALE_GUARD_TICKS`]. For an r24 sphere with a shell of 2
+(73,508 positions) it took 19 to 22 ms in one tick [doc, `docs/systems/TERRAIN.md`].
+
+## What the per-position loop repeated [code]
+
+1. **Spawn protection asked once per position.** For a player source that is vanilla's
+   `MinecraftServer.isUnderSpawnProtection`, whose dedicated-server version looks up the operator list for the player
+   on every call; for other sources it is Calamidade's own copy of the same square, which re-read the server options
+   and the spawn position on every call. None of these inputs can change while the loop runs.
+2. **Matching the positions the explosion listeners kept** built a hash set of all kept positions and looked every
+   offered position up in it, even when no listener removed anything (the usual case without protection mods).
+
+Neither depends on the position. Both scale with the 73,508 positions.
+
+## The change
+
+- `TerrainGuard.spawnRule` asks the source once, at the world spawn itself, and applies vanilla's square per position
+  with `GuardRules.Spawn`. It then compares that answer with the per-position answer at six positions of the plan
+  (four corners, centre, the point nearest the spawn). If any differs, another mod has changed the rule, and the check
+  asks for every position as before.
+- `GuardRules.keptByListeners` skips the hash set when the listeners returned the same positions in the same order,
+  and otherwise matches exactly as before.
+- `TerrainGuard.Result` carries the time of each phase. `/calamidade terrain stats` and the commit log now print
+  `guard X ms (rules · listeners · matching)`, which is the in-game measurement that was missing.
+
+Behaviour is the same: `GuardRulesCheck` (run by `checkBudget`) compares both pieces against the old logic on random
+inputs, including reordered, shortened, replaced and grown lists. Removing the order check makes it fail.
+
+## Numbers (cloud box, 4 shared vCPUs, OpenJDK 21) [bench, stand-ins]
+
+The vanilla calls are stand-ins written from the documented shape of `DedicatedServer.isUnderSpawnProtection`
+(operator lookup keyed by the UUID as a string, a new spawn position per call). They show the size of the repeated
+work, not the game's exact cost.
+
+Warmed up (`./gradlew computeBaseline`, section 5, three runs, p50 ms):
+
+| piece | before | after |
+|---|---:|---:|
+| rules loop, spawn per position | 2.77 to 3.93 | 0.13 to 0.22 |
+| matching, listeners removed nothing | 2.19 to 3.60 | 0.13 |
+| matching, listeners removed one | 2.40 to 2.77 | 2.42 to 3.37 (same path) |
+
+First call in a fresh JVM, classes already linked (`./gradlew computeGuardCold`, 9 JVMs per variant, ms):
+
+| piece | before p50 / max | after p50 / max |
+|---|---:|---:|
+| rules loop | 15.1 / 20.7 | 5.2 / 7.5 |
+| matching | 9.2 / 15.6 | 7.3 / 8.7 |
+
+The guard runs once per edit, so in the game its loop is mostly interpreted or lightly compiled. The first-call
+numbers are closer to that than the warmed ones [hypothesis]. On that reading the two pieces were about 24 ms of
+stand-in work on this box before and about 12 ms after.
+
+## What is still unknown
+
+- The share of the real 19 to 22 ms that these two pieces were. The rest is border checks, block reads, building the
+  offered list and the explosion events with their listeners. The new phase timing answers this in one in-game run
+  (T1 of the [in-game matrix](in-game-matrix.md)).
+- Whether a protection mod with heavy listeners dominates. That part cannot be moved off the server thread, and the
+  explosion event cannot be split across ticks without changing what those mods see
+  ([decision 0004](../decisions/0004-guard-resolve-once-not-slice.md)).

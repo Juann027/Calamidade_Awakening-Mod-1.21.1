@@ -22,6 +22,8 @@ until the [in-game matrix](../benchmarks/in-game-matrix.md) runs.
 1. **Terrain guard time slicing (server, CPU, phase B).** 19 to 22 ms in a single tick today [doc]. Slicing it over
    several ticks keeps mod callbacks on the server thread and removes the largest single-tick spike the engine
    causes. Risk: the world changes between slices; re-check before commit. This is scheduling, not parallelism.
+   *Phase B update:* the check first had its repeated per-position work removed, which needs no delay
+   ([decision 0004](../decisions/0004-guard-resolve-once-not-slice.md)); slicing waits for the in-game phase timing.
 2. **Planner pool under a `ComputeExecutor` (server and client, CPU, phase B).** Same behaviour first, then a bounded
    queue, worker count from the mode, and no `join()` stall at the marker (commit waits a tick instead). Scaling is
    proven for independent plans [bench]. Anchored instances could use the pool too, with the same commit rule.

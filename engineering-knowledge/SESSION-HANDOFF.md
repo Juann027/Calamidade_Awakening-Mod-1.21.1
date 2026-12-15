@@ -9,7 +9,10 @@ Last update: 2026-12-15, end of phase A (audit and baselines). Branch `dev/compu
   threading mapped and audited ([audit](minecraft-internals/execution-audit.md)), projects researched
   ([research](research/optimization-projects.md)), pure baselines measured on a 4-vCPU cloud box
   ([baselines](benchmarks/phase-a-baselines.md)), GPU probe validated on a software renderer only.
-- Phase B has **not** started. It waits for the user's go-ahead.
+- Phase B started 2026-12-15 on the user's go-ahead (approach left to Claude): branch `dev/compute-b-guard` from
+  `dev/compute-0.21.x`. First change: the terrain protection check no longer repeats spawn protection and hash
+  matching per position, and reports its time per phase ([phase B guard](benchmarks/phase-b-guard.md),
+  [0004](decisions/0004-guard-resolve-once-not-slice.md)). Not yet measured in game.
 
 ## What the next session needs to know
 
@@ -19,7 +22,8 @@ Last update: 2026-12-15, end of phase A (audit and baselines). Branch `dev/compu
 2. No physical GPU was available. The probe ran on llvmpipe; never quote those numbers as GPU speed.
 3. The user's desktop runs are the next input: `scripts/compute/run-baselines.ps1`, then the
    [in-game matrix](benchmarks/in-game-matrix.md). Copy their raw outputs under `benchmarks/results/`.
-4. Proposed phase B order: guard time slicing, then the planner pool under a `ComputeExecutor` with a VANILLA /
+4. Proposed phase B order: guard (repeated work removed; slicing only if the phase timing still shows a large rules
+   phase), then the planner pool under a `ComputeExecutor` with a VANILLA /
    CPU_MULTI switch ([ranking](project-applications/Calamidade.md#candidates-ranked-for-phases-b-and-c)).
    Concurrency changes need an independent review before merge into any branch.
 5. Open question: the fast terrain planner was slower than the reference on a rough r16 sphere

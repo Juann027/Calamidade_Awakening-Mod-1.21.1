@@ -26,16 +26,17 @@ The two research files use their own equivalent marks: `(src: …)` and `(hypoth
 | [cpu-parallelism](cpu-parallelism/calamidade-today.md) | Threads Calamidade uses today; [techniques](cpu-parallelism/techniques.md) and where they fit |
 | [gpu-compute](gpu-compute/feasibility.md) | What GPU compute the game allows and where it could pay |
 | [heterogeneous-computing](heterogeneous-computing/README.md) | CPU + GPU together (deferred) |
-| [benchmarks](benchmarks/phase-a-baselines.md) | Phase A numbers; [in-game matrix](benchmarks/in-game-matrix.md) to run on the desktop |
+| [benchmarks](benchmarks/phase-a-baselines.md) | Phase A numbers; [phase B guard](benchmarks/phase-b-guard.md); [in-game matrix](benchmarks/in-game-matrix.md) to run on the desktop |
 | [compatibility](compatibility/optimization-mods.md) | Expected interactions with optimization mods; licences |
 | [experiments](experiments/README.md) | Log of experiments |
 | [failures](failures/README.md) | Negative results and blocked attempts |
-| [decisions](decisions/0001-base-branch.md) | [0001 base branch](decisions/0001-base-branch.md), [0002 no GPU for server logic](decisions/0002-no-gpu-for-server-logic.md), [0003 measure before scheduler](decisions/0003-measure-before-scheduler.md) |
+| [decisions](decisions/0001-base-branch.md) | [0001 base branch](decisions/0001-base-branch.md), [0002 no GPU for server logic](decisions/0002-no-gpu-for-server-logic.md), [0003 measure before scheduler](decisions/0003-measure-before-scheduler.md), [0004 guard: remove repeated work first](decisions/0004-guard-resolve-once-not-slice.md) |
 | project-applications | [Calamidade](project-applications/Calamidade.md) (ranked candidates), [LearnerLib](project-applications/LearnerLib.md), [RespectCraft](project-applications/RespectCraft.md) |
 
 ## Tools added in phase A
 
 - `./gradlew computeBaseline`: pure-Java measurements (no game launch).
 - `./gradlew computeGpuProbe`: OpenGL 4.3 compute probe in a hidden window.
+- `./gradlew computeGuardCold` (phase B): first-call cost of the protection check's per-position work.
 - `scripts/compute/run-baselines.sh` / `.ps1`: three runs of each.
 - `scripts/compute/make_bench_datapack.py`: vanilla load scenarios for the in-game matrix.
