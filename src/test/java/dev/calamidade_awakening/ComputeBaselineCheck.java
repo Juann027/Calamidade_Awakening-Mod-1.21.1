@@ -7,6 +7,8 @@ import dev.calamidade_awakening.api.TerrainPlanner;
 import dev.calamidade_awakening.api.v1.TerrainEdit;
 import dev.calamidade_awakening.api.v1.TerrainPalette;
 import dev.calamidade_awakening.api.v1.TerrainShape;
+import dev.calamidade_awakening.terrain.GuardRules;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
@@ -15,8 +17,12 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -34,7 +40,9 @@ import java.util.function.Supplier;
  * independent plans on 1..N worker threads (the shape of the work that {@code TerrainWorks} already sends to its
  * planner pool); (3) the round-trip cost of handing one task to an executor and joining it, the floor below which
  * parallelism cannot pay; (4) analytic particle motion and value-noise throughput, sequential versus split across
- * threads, to find the batch size where splitting starts to win. Every case warms the JIT first and reports the
+ * threads, to find the batch size where splitting starts to win; (5, phase B) the per-position work of the terrain
+ * protection check before and after resolving spawn protection once and matching kept positions without a hash set,
+ * with stand-ins for the vanilla calls (see {@link #guardStandIns}). Every case warms the JIT first and reports the
  * median, p95 and p99 of repeated samples. Numbers from shared cloud vCPUs are noisy: compare runs on the same machine.
  *
  * <p>System properties: {@code compute.reps} (samples per case, default 31), {@code compute.quick} (true: fewer and
@@ -64,6 +72,7 @@ public final class ComputeBaselineCheck {
         dispatchOverhead(cores);
         particleSplit(cores);
         noiseSplit(cores);
+        guardStandIns();
 
         Path out = Path.of(System.getProperty("compute.out", "build/compute-baseline"))
             .resolve(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")));
@@ -205,6 +214,94 @@ public final class ComputeBaselineCheck {
             for (int i = from; i < to; i++) acc += TerrainNoise.fbm(i * 0.37, (i & 63) * 0.21, (i >> 6) * 0.13, 1234);
             return acc;
         });
+    }
+
+    // ------------------------------------------------------------------ 5. protection check stand-ins (phase B)
+
+    /** A planned position with vanilla's BlockPos packing (26 bits x, 26 bits z, 12 bits y). */
+    private record Pos(int x, int y, int z) {
+        long asLong() { return ((long) x & 0x3FFFFFFL) << 38 | ((long) z & 0x3FFFFFFL) << 12 | (y & 0xFFFL); }
+    }
+
+    /**
+     * The per-position work of {@code TerrainGuard.check} on the positions of a real r24 plan, outside the game. The
+     * vanilla calls are stand-ins written from the documented shape of {@code DedicatedServer.isUnderSpawnProtection}
+     * (dimension, operator list not empty, operator lookup keyed by the player's UUID as a string, radius, a new spawn
+     * position, Chebyshev distance): they show the order of magnitude of the repeated work, not the game's exact cost.
+     * The in-game report now splits the guard time by phase, which is the real measurement.
+     */
+    private static void guardStandIns() {
+        TerrainPlan plan = TerrainPlanner.plan(request(carve(TerrainShape.sphere(QUICK ? 12 : 24), 2), 42));
+        List<Pos> positions = new ArrayList<>(plan.total());
+        for (TerrainPlan.Section s : plan.sections())
+            for (int i = 0; i < s.size(); i++) positions.add(new Pos(s.blockX(i), s.blockY(i), s.blockZ(i)));
+        int n = positions.size();
+        Map<String, Object> ops = new HashMap<>();
+        ops.put(UUID.randomUUID().toString(), Boolean.TRUE);
+        UUID player = UUID.randomUUID();
+        int spawnX = 0, spawnY = 64, spawnZ = 0, radius = 16;   // the plan is centred near the spawn: both answers occur
+        int[] borderBox = {-29_999_984, 29_999_984};
+
+        line("5. Terrain protection check, per-position work on " + n + " planned positions (stand-ins for vanilla calls; phase B)");
+        line(String.format(Locale.ROOT, "%-58s %9s %9s %9s", "variant", "p50", "p95", "p99"));
+        long[] before = sample("guard", "rules/per-position spawn lookup", 1, n, () -> {
+            int refused = 0;
+            for (Pos p : positions) {
+                if (p.x < borderBox[0] || p.x >= borderBox[1] || p.z < borderBox[0] || p.z >= borderBox[1]) { refused++; continue; }
+                boolean underSpawn;
+                if (ops.isEmpty() || ops.containsKey(player.toString()) || radius <= 0) underSpawn = false;
+                else {
+                    int[] spawn = new int[] {spawnX, spawnY, spawnZ};   // vanilla builds a new spawn position per call
+                    underSpawn = Math.max(Math.abs(p.x - spawn[0]), Math.abs(p.z - spawn[2])) <= radius;
+                }
+                if (underSpawn) refused++;
+            }
+            sink += refused;
+        });
+        GuardRules.Spawn rule = GuardRules.Spawn.of(spawnX, spawnZ, radius);
+        long[] after = sample("guard", "rules/spawn resolved once", 1, n, () -> {
+            int refused = 0;
+            for (Pos p : positions) {
+                if (p.x < borderBox[0] || p.x >= borderBox[1] || p.z < borderBox[0] || p.z >= borderBox[1]) { refused++; continue; }
+                if (rule.covers(p.x, p.z)) refused++;
+            }
+            sink += refused;
+        });
+        guardRow("rules: spawn lookup per position (before)", before);
+        guardRow("rules: spawn resolved once (after)", after);
+
+        List<Pos> keptAll = new ArrayList<>(positions);            // vanilla's Explosion copies the offered list
+        List<Pos> keptMost = new ArrayList<>(positions);
+        keptMost.remove(n / 2);                                     // one listener removed one position
+        BitSet bits = new BitSet(n);                                // TerrainGuard sets one bit per allowed entry
+        long[] hashAll = sample("guard", "match/hash set, nothing removed", 1, n, () -> sink += hashMatch(positions, keptAll, bits));
+        long[] fastAll = sample("guard", "match/GuardRules, nothing removed", 1, n,
+            () -> sink += GuardRules.keptByListeners(positions, keptAll, Pos::asLong, bits::set) + bits.length());
+        long[] hashMost = sample("guard", "match/hash set, one removed", 1, n, () -> sink += hashMatch(positions, keptMost, bits));
+        long[] fastMost = sample("guard", "match/GuardRules, one removed", 1, n,
+            () -> sink += GuardRules.keptByListeners(positions, keptMost, Pos::asLong, bits::set) + bits.length());
+        guardRow("matching, listeners removed nothing: hash set (before)", hashAll);
+        guardRow("matching, listeners removed nothing: GuardRules (after)", fastAll);
+        guardRow("matching, listeners removed one: hash set (before)", hashMost);
+        guardRow("matching, listeners removed one: GuardRules (after)", fastMost);
+        line("Not measured here: block reads, the offered list, the explosion events and their listeners (game only).");
+        line("");
+    }
+
+    /** The matching as TerrainGuard did it before phase B: a set of the kept keys, then a lookup per offered entry. */
+    private static int hashMatch(List<Pos> offered, List<Pos> kept, BitSet allowed) {
+        LongOpenHashSet keys = new LongOpenHashSet(kept.size());
+        for (Pos k : kept) keys.add(k.asLong());
+        int removed = 0;
+        for (int i = 0; i < offered.size(); i++) {
+            if (keys.contains(offered.get(i).asLong())) allowed.set(i);
+            else removed++;
+        }
+        return removed + allowed.length();
+    }
+
+    private static void guardRow(String name, long[] ns) {
+        line(String.format(Locale.ROOT, "%-58s %9.3f %9.3f %9.3f", name, ms(pct(ns, 50)), ms(pct(ns, 95)), ms(pct(ns, 99))));
     }
 
     private interface Range { double run(int from, int to); }
