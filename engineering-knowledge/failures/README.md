@@ -33,6 +33,19 @@ is meaningless there. They are kept only as a code-path and correctness check. S
 [bench] Splitting 256 particles across threads was 10x slower than doing them in place; 512 noise samples were
 0.6x. The hand-off costs about 25 µs on that box. Tiny tasks stay on their thread.
 
+## A string tripped the architecture check (PR #9)
+
+[code] Commit 6730888 failed CI: `ArchitectureCheck` reported that `terrain/TerrainGuard` loads client code, because
+the class held the text `net.minecraft.client.server.IntegratedServer` to recognise the singleplayer server. The
+check scans text, not class loading. Fixed in 05e2e06 by matching the simple class name inside `net.minecraft`.
+Lesson: run `ArchitectureCheck` locally with the pure checks before pushing; it needs no game classes.
+
+## Six probes are not a proof
+
+[code, test] The first spawn shortcut compared six positions at one height. Adversarial rules (a circle, one free
+block, a checkerboard, a free layer between heights) all passed the probes and would have given wrong answers. See
+[phase B guard](../benchmarks/phase-b-guard.md#adversarial-spawn-rules-code-test).
+
 ## Earlier negative results in LearnerLib (read, not re-measured)
 
 Distance-based decision degradation, per-step memoisation, collision-based terrain geometry and squad route sharing

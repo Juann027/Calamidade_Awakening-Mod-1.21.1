@@ -34,6 +34,14 @@ Neither depends on the position. Both scale with the 73,508 positions.
   corners, the centre, the spawn side and both sides of every square edge, as a second line only. Non-player sources
   use Calamidade's own copy of the rule, so they are proven by construction. `/calamidade terrain stats` prints whether
   the shortcut is on and why not.
+- **Second revision after the independent review** (2026-12-16): a mixin can name the method without writing its
+  plain name: through the refmap (obfuscated or intermediary names), a `name=`/`desc=` regex selector, an `@Desc`
+  or other dynamic selector, or a class-level annotation. The proof now also refuses when a mixin on the server
+  classes has a method or target selector that is not a real member name of those classes (it may be a remapped
+  name), any `@`-dynamic selector, a regex selector part, an `@Overwrite` whose name the class lacks, or class-level
+  annotations that mention the method. Reading the refmap itself was skipped: Mixin's config type is not public,
+  and refusing unresolved names is stricter anyway. The integrated server is matched by its simple name, because the
+  string with the client package made `ArchitectureCheck` fail in CI.
 - `GuardRules.keptByListeners` skips the hash set when the listeners returned the same positions in the same order,
   and otherwise matches exactly as before.
 - `TerrainGuard.Result` carries the time of each phase. `/calamidade terrain stats` and the commit log now print
