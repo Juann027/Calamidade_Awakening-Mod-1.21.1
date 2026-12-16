@@ -35,6 +35,8 @@ public final class ServerConfig {
     private static final ModConfigSpec.BooleanValue TERRAIN_EXPLOSION_EVENT;
     private static final ModConfigSpec.BooleanValue TERRAIN_SPAWN_PROTECTION;
     private static final ModConfigSpec.IntValue TERRAIN_CHUNK_TICKETS;
+    /** (0.21.x) Spawn protection answered once per check when the rule is proven vanilla (see TerrainGuard.spawnRule). */
+    private static final ModConfigSpec.BooleanValue TERRAIN_SPAWN_SHORTCUT;
     /** (0.16.6) Default of {@link #terrainChunkTickets()}. */
     public static final int TERRAIN_CHUNK_TICKETS_DEFAULT = 256;
     /** Most global events at once (0.12.0). */
@@ -140,6 +142,9 @@ public final class ServerConfig {
         TERRAIN_CHUNK_TICKETS = builder.comment("(0.16.6) Most chunks kept loaded at once, for the whole server, by terrain edits that take more than one tick (progressive fronts, large craters): only chunks already loaded when the commit starts are kept (never loads or generates new ones), released when the edit ends or is cancelled. 0 keeps none: a section whose chunk unloads mid-edit is skipped, as before 0.16.6.")
             .translation("calamidade_awakening.configuration.terrainChunkTickets")
             .defineInRange("terrainChunkTickets", TERRAIN_CHUNK_TICKETS_DEFAULT, 0, 4096);
+        TERRAIN_SPAWN_SHORTCUT = builder.comment("(0.21.x) Spawn protection is answered once per edit, as vanilla's square around the spawn, instead of once per block. Used only when the server's rule is proven to be vanilla's code (no mod overrides it or changes it through a mixin) and it matches the server's own answer at test positions at three heights; otherwise every block is asked, as before. Turn off if a mod changes spawn protection in a way Calamidade cannot see (a coremod): every block is then asked.")
+            .translation("calamidade_awakening.configuration.terrainSpawnShortcut")
+            .define("terrainSpawnShortcut", true);
         builder.pop();
         builder.comment("Global events (0.12.0): effects seen by a whole dimension or by the whole server, such as an eclipse.")
             .translation("calamidade_awakening.configuration.worldEvents").push("worldEvents");
@@ -198,6 +203,15 @@ public final class ServerConfig {
             return TERRAIN_CHUNK_TICKETS.get();
         } catch (IllegalStateException notLoaded) {
             return TERRAIN_CHUNK_TICKETS_DEFAULT;
+        }
+    }
+
+    /** (0.21.x) Spawn protection may be answered once per check when the rule is proven vanilla; on until the config loads. */
+    public static boolean terrainSpawnShortcut() {
+        try {
+            return TERRAIN_SPAWN_SHORTCUT.get();
+        } catch (IllegalStateException notLoaded) {
+            return true;
         }
     }
 }

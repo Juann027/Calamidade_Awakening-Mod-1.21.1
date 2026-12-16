@@ -778,7 +778,7 @@ public final class TerrainWorks {
     }
 
     /** /calamidade terrain stats: queues, tickets, counters and the diagnostics of the last commit. */
-    public static List<String> stats() {
+    public static List<String> stats(MinecraftServer server) {
         List<String> lines = new ArrayList<>();
         int planning = 0;
         for (Instance instance : INSTANCES.values())
@@ -788,6 +788,7 @@ public final class TerrainWorks {
         lines.add(String.format(java.util.Locale.ROOT,
             "queues: %d planning · %d writing (%d fronts) · %d waiting for an overlap · %d chunks kept loaded · %d overlap waits · %d revalidations · %d cancels",
             planning, JOBS.size(), fronts, QUEUED.size(), TerrainTickets.held(), overlapWaits, revalidations, cancels));
+        lines.add(TerrainGuard.spawnShortcutState(server));
         lines.addAll(lastStats);
         return lines;
     }

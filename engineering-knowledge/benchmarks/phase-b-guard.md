@@ -26,6 +26,14 @@ Neither depends on the position. Both scale with the 73,508 positions.
   with `GuardRules.Spawn`. It then compares that answer with the per-position answer at six positions of the plan
   (four corners, centre, the point nearest the spawn). If any differs, another mod has changed the rule, and the check
   asks for every position as before.
+- **Revised after the review of PR #9** (user, 2026-12-16): six probes at one height cannot prove that a rule changed by
+  another mod is still the square. The square is now used only when the rule is **proven** to be vanilla's code:
+  `isUnderSpawnProtection` is declared by a vanilla server class (no subclass override), no mixin applied to the server
+  classes names it, overwrites it or selects methods by wildcard or regex (read through Mixin's `ClassInfo`; anything
+  unreadable counts as not proven), and `terrainSpawnShortcut` is on. Probes then run at three heights over the
+  corners, the centre, the spawn side and both sides of every square edge, as a second line only. Non-player sources
+  use Calamidade's own copy of the rule, so they are proven by construction. `/calamidade terrain stats` prints whether
+  the shortcut is on and why not.
 - `GuardRules.keptByListeners` skips the hash set when the listeners returned the same positions in the same order,
   and otherwise matches exactly as before.
 - `TerrainGuard.Result` carries the time of each phase. `/calamidade terrain stats` and the commit log now print
@@ -33,6 +41,16 @@ Neither depends on the position. Both scale with the 73,508 positions.
 
 Behaviour is the same: `GuardRulesCheck` (run by `checkBudget`) compares both pieces against the old logic on random
 inputs, including reordered, shortened, replaced and grown lists. Removing the order check makes it fail.
+
+### Adversarial spawn rules [code, test]
+
+`GuardRulesCheck` runs eleven rules over a 61 x 101 x 61 box. Without the proof the check never takes the shortcut,
+so every answer equals the rule. With the proof, the probes catch a square that depends on the height (below y 64,
+above y 0), a square shifted by one block, a square one block wider, everything protected and nothing protected.
+They **miss** a circle of the same radius, a square with one free block, a checkerboard inside the square and a free
+layer between the probe heights; for those the shortcut would give wrong answers. This is the evidence that probes
+are not a proof, and why the shortcut now requires one. A coremod that rewrites the method without Mixin remains
+invisible to the proof; the option `terrainSpawnShortcut = false` covers that case.
 
 ## Numbers (cloud box, 4 shared vCPUs, OpenJDK 21) [bench, stand-ins]
 

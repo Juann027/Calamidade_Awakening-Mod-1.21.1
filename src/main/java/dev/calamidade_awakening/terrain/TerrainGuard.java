@@ -21,6 +21,9 @@ import net.neoforged.neoforge.event.level.ExplosionEvent;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Protection checks of a planned terrain edit (0.11.1), run once on the server thread when the plan is ready, right
@@ -45,6 +48,7 @@ import java.util.List;
  * nothing ({@link GuardRules#keptByListeners}), and the result carries the time of each phase for the report.
  */
 final class TerrainGuard {
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
     private TerrainGuard() {}
 
     /**
@@ -91,29 +95,88 @@ final class TerrainGuard {
     }
 
     /**
-     * Spawn protection resolved once for a check (0.21.x). Vanilla's answer depends on the position only through the
-     * horizontal Chebyshev distance to the world spawn, and its other inputs (operators, dimension, options, the source)
-     * do not change while the check runs; asking once per position repeated the operator lookup tens of thousands of
-     * times. So the source is asked once at the spawn itself, and the square is applied per position. The result is
-     * compared with the per-position answer at six positions of the plan (the four corners, the centre and the point
-     * closest to the spawn); if any differs, another mod changed the rule, and null tells the caller to ask for every
-     * position as before.
+     * Spawn protection resolved once for a check (0.21.x, revised after the review of PR #9). Vanilla's answer depends
+     * on the position only through the horizontal Chebyshev distance to the world spawn, and its other inputs
+     * (operators, dimension, options, the source) do not change while the check runs; asking once per position repeated
+     * the operator lookup tens of thousands of times. The square is used only when the rule is proven to be vanilla's
+     * code ({@link #vanillaSpawnRule}; always for a non-player source, whose rule is Calamidade's own copy) and the
+     * shortcut is not disabled in the config, and then only if the source's answer matches the square at every probe
+     * ({@link GuardRules#spawnProbes}: corners, centre, spawn side and both sides of each square edge, at three heights).
+     * Null tells the caller to ask for every position, exactly as before 0.21.x.
      */
     static GuardRules.Spawn spawnRule(ServerLevel level, TerrainPlan plan, Player player) {
+        boolean proven = ServerConfig.terrainSpawnShortcut()
+            && (player == null || vanillaSpawnRule(level.getServer()));
+        if (!proven) return null;
         BlockPos spawn = level.getSharedSpawnPos();
-        GuardRules.Spawn rule = underSpawnProtection(level, spawn, player)
-            ? GuardRules.Spawn.of(spawn.getX(), spawn.getZ(), level.getServer().getSpawnProtectionRadius())
-            : GuardRules.Spawn.NONE;
-        int y = plan.minY();
-        int[][] probes = {
-            {plan.minX(), plan.minZ()}, {plan.maxX(), plan.minZ()}, {plan.minX(), plan.maxZ()}, {plan.maxX(), plan.maxZ()},
-            {(plan.minX() + plan.maxX()) >> 1, (plan.minZ() + plan.maxZ()) >> 1},
-            {GuardRules.clamp(spawn.getX(), plan.minX(), plan.maxX()), GuardRules.clamp(spawn.getZ(), plan.minZ(), plan.maxZ())}};
+        int radius = level.getServer().getSpawnProtectionRadius();
+        GuardRules.Spawn candidate = underSpawnProtection(level, spawn, player)
+            ? GuardRules.Spawn.of(spawn.getX(), spawn.getZ(), radius) : GuardRules.Spawn.NONE;
+        int[] probes = GuardRules.spawnProbes(plan.minX(), plan.minY(), plan.minZ(), plan.maxX(), plan.maxY(), plan.maxZ(),
+            spawn.getX(), spawn.getZ(), Math.max(0, radius));
         BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
-        for (int[] p : probes) {
-            if (underSpawnProtection(level, probe.set(p[0], y, p[1]), player) != rule.covers(p[0], p[1])) return null;
+        return GuardRules.resolveSpawn(candidate, true, probes,
+            (x, y, z) -> underSpawnProtection(level, probe.set(x, y, z), player));
+    }
+
+    /** Server classes whose {@code isUnderSpawnProtection} is vanilla code (by name: the client one is absent on servers). */
+    private static final Set<String> VANILLA_SERVERS = Set.of("net.minecraft.server.MinecraftServer",
+        "net.minecraft.server.dedicated.DedicatedServer", "net.minecraft.client.server.IntegratedServer");
+    /** Mixin selectors that could name the method: its Mojang name (NeoForge runs with Mojang names in 1.21.1). */
+    private static final String SPAWN_METHOD = "isUnderSpawnProtection";
+    /** Per server class: "" when the rule is proven vanilla, otherwise why not (for /calamidade terrain stats). */
+    private static final Map<Class<?>, String> PROVEN = new ConcurrentHashMap<>();
+
+    /**
+     * True only when the server's {@code isUnderSpawnProtection} is known to be vanilla's code: the method is declared by
+     * a vanilla server class (no subclass override), and no mixin applied to the server class or any of its superclasses
+     * names it, overwrites it or selects methods by wildcard or regular expression. Anything that cannot be read (the
+     * Mixin API changed, a module refused access) counts as not proven. Cached per server class, since mixins are applied
+     * when the class loads. Coremods that rewrite the method without Mixin are not visible here; the probes and the
+     * {@code terrainSpawnShortcut} option cover that case.
+     */
+    static boolean vanillaSpawnRule(MinecraftServer server) {
+        return PROVEN.computeIfAbsent(server.getClass(), TerrainGuard::proveVanillaSpawnRule).isEmpty();
+    }
+
+    /** One line for the stats: whether the spawn shortcut can be used on this server, and why not. */
+    static String spawnShortcutState(MinecraftServer server) {
+        if (!ServerConfig.terrainSpawnShortcut()) return "spawn shortcut: off in the config (every position asked)";
+        String reason = PROVEN.computeIfAbsent(server.getClass(), TerrainGuard::proveVanillaSpawnRule);
+        return reason.isEmpty() ? "spawn shortcut: on (vanilla rule proven, probes at three heights)"
+            : "spawn shortcut: off for players, " + reason + " (every position asked)";
+    }
+
+    private static String proveVanillaSpawnRule(Class<?> serverClass) {
+        try {
+            var method = serverClass.getMethod(SPAWN_METHOD, ServerLevel.class, BlockPos.class, Player.class);
+            if (!VANILLA_SERVERS.contains(method.getDeclaringClass().getName()))
+                return "overridden by " + method.getDeclaringClass().getName();
+            Class<?> classInfo = Class.forName("org.spongepowered.asm.mixin.transformer.ClassInfo");
+            Class<?> mixinInfo = Class.forName("org.spongepowered.asm.mixin.extensibility.IMixinInfo");
+            var forName = classInfo.getMethod("forName", String.class);
+            var applied = classInfo.getMethod("getAppliedMixins");
+            var classNode = mixinInfo.getMethod("getClassNode", int.class);
+            var mixinName = mixinInfo.getMethod("getClassName");
+            for (Class<?> c = serverClass; c != null && c != Object.class; c = c.getSuperclass()) {
+                Object info = forName.invoke(null, c.getName().replace('.', '/'));
+                if (info == null) return "no mixin information for " + c.getName();
+                for (Object mixin : (Iterable<?>) applied.invoke(info)) {
+                    Object node = classNode.invoke(mixin, 0);
+                    for (Object m : (Iterable<?>) node.getClass().getField("methods").get(node)) {
+                        if (SPAWN_METHOD.equals(m.getClass().getField("name").get(m))
+                            || GuardRules.mentions(m.getClass().getField("visibleAnnotations").get(m), SPAWN_METHOD)
+                            || GuardRules.mentions(m.getClass().getField("invisibleAnnotations").get(m), SPAWN_METHOD))
+                            return "mixin " + mixinName.invoke(mixin) + " may change it";
+                    }
+                }
+                if (c.getName().equals("net.minecraft.server.MinecraftServer")) break;
+            }
+            return "";
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unknown) {
+            LOGGER.debug("Spawn protection shortcut off: the server's rule could not be proven vanilla ({})", unknown.toString());
+            return "rule not readable (" + unknown.getClass().getSimpleName() + ")";
         }
-        return rule;
     }
 
     /** True when {@code pos} is within {@code radius} blocks (Chebyshev, horizontal) of {@code spawn}: vanilla's square. */
