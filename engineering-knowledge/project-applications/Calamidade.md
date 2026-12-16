@@ -27,6 +27,10 @@ until the [in-game matrix](../benchmarks/in-game-matrix.md) runs.
 2. **Planner pool under a `ComputeExecutor` (server and client, CPU, phase B).** Same behaviour first, then a bounded
    queue, worker count from the mode, and no `join()` stall at the marker (commit waits a tick instead). Scaling is
    proven for independent plans [bench]. Anchored instances could use the pool too, with the same commit rule.
+   *Phase B update:* done as lanes in PR #10 ([0005](../decisions/0005-compute-executor.md)). The commit still
+   happens in the marker tick; the `join()` is shortened (the server thread helps or takes the plan back), not
+   removed, because a later commit would change the animation contract. Anchored instances now split their plan on
+   the lane in CPU_MULTI. Pure-Java numbers in [phase B pool](../benchmarks/phase-b-pool.md); no in-game data yet.
 3. **Parallel trail meshing (client, CPU, phase B/C).** Sequential budget pass, then per-trail meshing on workers into
    private arrays, one copy into the `BufferBuilder`. Up to ~3 ms per frame at ULTRA today [doc]. Risk: one frame of
    latency if double-buffered.

@@ -13,6 +13,10 @@ Origin: **[code]** unless marked. Read on `dev/camera-0.21.x` at 5757da4.
 | Particles | render thread | analytic positions per frame | budget caps 2,000 / 6,000 / 12,000 / 20,000 |
 | Cues, networking, scenes | server thread and render thread | ordering contract | |
 
+Phase B (PR #10, not merged): the planner pool now lives in `compute.ComputeLane` behind `compute.computeMode`.
+VANILLA keeps every row above as it was; CPU_MULTI uses a bounded queue, a configurable worker budget, helps at the
+marker instead of only waiting, and splits large plans ([0005](../decisions/0005-compute-executor.md)).
+
 ## What the planner pool teaches
 
 - It is a clean example of the right pattern: immutable input, no world access, result handed back and committed on

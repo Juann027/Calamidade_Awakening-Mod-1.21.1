@@ -7,5 +7,7 @@ One file per experiment: question, setup (commit, machine, command), raw output 
 | 2026-12-15 | Planner, worker scaling, hand-off, batch split on the cloud box | planner scales 3.5x on 4 workers; splits pay above ~4 Ki noise samples / ~16 Ki particles | [phase A baselines](../benchmarks/phase-a-baselines.md) |
 | 2026-12-15 | GL 4.3 compute probe of terrain noise on llvmpipe | correct to 1.6e-5; not GPU evidence | [phase A baselines](../benchmarks/phase-a-baselines.md#5-gpu-probe-on-a-software-renderer-not-gpu-evidence) |
 | 2026-12-15 | Protection check: spawn rule once, matching without a set (stand-ins) | warm 5-7 ms to 0.3 ms; first call ~24 ms to ~12 ms | [phase B guard](../benchmarks/phase-b-guard.md) |
+| 2026-12-16 | Planner split across a CPU_MULTI lane; lane hand-off; marker wait | crater r48 76 ms to 19 ms with 3 helpers + caller; marker wait 25 ms to 9 ms; lane overhead ~4 µs per task | [phase B pool](../benchmarks/phase-b-pool.md) |
+| 2026-12-16 | Adversarial spawn rules against the probe shortcut | probes miss circle, single block, checkerboard, free layer | [phase B guard](../benchmarks/phase-b-guard.md#adversarial-spawn-rules-code-test) |
 
-Next planned: the same two runs on the RTX 4060 desktop, then the [in-game matrix](../benchmarks/in-game-matrix.md).
+Next planned: `computeBaseline` on the RTX 4060 desktop, then the [in-game matrix](../benchmarks/in-game-matrix.md) rows T1 to T5.

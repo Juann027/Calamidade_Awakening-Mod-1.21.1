@@ -1,7 +1,8 @@
 # Session handoff
 
-Last update: 2026-12-15, end of phase A (audit and baselines). Branch `dev/compute-0.21.x` from
-`dev/camera-0.21.x` 5757da4. No engine behaviour changed.
+Last update: 2026-12-16, phase B pool step (draft PR #10). Branches: `dev/compute-0.21.x` (phase A, PR #8) from
+`dev/camera-0.21.x` 5757da4; `dev/compute-b-guard` (PR #9) on top; `dev/compute-b-pool` (PR #10) on top of that.
+Nothing merged. Default config keeps the old behaviour.
 
 ## Where things stand
 
@@ -13,6 +14,13 @@ Last update: 2026-12-15, end of phase A (audit and baselines). Branch `dev/compu
   `dev/compute-0.21.x`. First change: the terrain protection check no longer repeats spawn protection and hash
   matching per position, and reports its time per phase ([phase B guard](benchmarks/phase-b-guard.md),
   [0004](decisions/0004-guard-resolve-once-not-slice.md)). Not yet measured in game.
+- Guard revised twice on review: the spawn shortcut needs proof that the rule is vanilla's code (mapping-aware,
+  refuses unresolved selectors), with adversarial tests.
+- Phase B pool step, 2026-12-16 (user authorised: new branch, draft PR, no merge): `compute.ComputeLane` and
+  `ComputeEngine`, modes VANILLA (old pool, identical) / CPU_MULTI (bounded queue, worker budget, help at the marker,
+  split of large plans) / AUTO (= VANILLA for now), config `compute.computeMode` and `computeWorkers`
+  ([0005](decisions/0005-compute-executor.md), [phase B pool](benchmarks/phase-b-pool.md)). Independent review done;
+  findings fixed except Mixin `ClassInfo` read on the server thread (minor) and AUTO shown as VANILLA in stats.
 
 ## What the next session needs to know
 
@@ -22,12 +30,15 @@ Last update: 2026-12-15, end of phase A (audit and baselines). Branch `dev/compu
 2. No physical GPU was available. The probe ran on llvmpipe; never quote those numbers as GPU speed.
 3. The user's desktop runs are the next input: `scripts/compute/run-baselines.ps1`, then the
    [in-game matrix](benchmarks/in-game-matrix.md). Copy their raw outputs under `benchmarks/results/`.
-4. Proposed phase B order: guard (repeated work removed; slicing only if the phase timing still shows a large rules
-   phase), then the planner pool under a `ComputeExecutor` with a VANILLA /
-   CPU_MULTI switch ([ranking](project-applications/Calamidade.md#candidates-ranked-for-phases-b-and-c)).
-   Concurrency changes need an independent review before merge into any branch.
+4. Next after the user's in-game T1 to T5: guard slicing only if its rules phase is still large; AUTO only with data
+   from those runs; trail meshing is the next lane candidate
+   ([ranking](project-applications/Calamidade.md#candidates-ranked-for-phases-b-and-c)). Concurrency changes need an
+   independent review before merge into any branch.
 5. Open question: the fast terrain planner was slower than the reference on a rough r16 sphere
    ([failures](failures/README.md#fast-planner-slower-on-rough-shapes)).
+6. `TerrainWorks`, `TerrainGuard` and `ServerConfig` cannot compile in the cloud box (no game jars); only CI checks
+   them. Pure classes compile with `javac` and local stubs; run `ArchitectureCheck` and `DocLinks` locally too.
+7. RespectCraft's repository is not reachable from the cloud session; its notes are generic until it is read.
 
 ## Rules carried from the brief
 
