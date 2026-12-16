@@ -274,5 +274,11 @@
   "notice.calamidade_awakening.low_quality.auto": "O AUTO mudou para LOW para manter a taxa de quadros.",
   "notice.calamidade_awakening.low_quality.disable": "Este aviso pode ser desligado na config de cliente (quality.lowQualityWarning).",
   "calamidade_awakening.configuration.lowQualityWarning": "Aviso de qualidade LOW",
-  "calamidade_awakening.configuration.lowQualityWarning.tooltip": "Mostra o aviso \"Qualidade visual reduzida\" no chat quando o LOW é escolhido (F8 ou Atlas) ou quando o AUTO entra no LOW. Nunca bloqueia nem pede confirmação; os avisos do AUTO têm intervalo mínimo."
+  "calamidade_awakening.configuration.lowQualityWarning.tooltip": "Mostra o aviso \"Qualidade visual reduzida\" no chat quando o LOW é escolhido (F8 ou Atlas) ou quando o AUTO entra no LOW. Nunca bloqueia nem pede confirmação; os avisos do AUTO têm intervalo mínimo.",
+  "calamidade_awakening.configuration.compute": "Motor de computação",
+  "calamidade_awakening.configuration.compute.tooltip": "Como roda o trabalho em segundo plano do mod (por enquanto, os planos de terreno). Pode ser mudado durante o jogo.",
+  "calamidade_awakening.configuration.computeMode": "Modo de computação",
+  "calamidade_awakening.configuration.computeMode.tooltip": "VANILLA roda exatamente como antes. CPU_MULTI usa fila limitada, mais workers de prioridade baixa e divide um plano grande entre eles. AUTO está reservado e por enquanto roda como VANILLA.",
+  "calamidade_awakening.configuration.computeWorkers": "Workers de computação",
+  "calamidade_awakening.configuration.computeWorkers.tooltip": "Workers do CPU_MULTI. 0 escolhe um orçamento que deixa espaço para o Minecraft, o coletor de lixo e outros mods (no máximo 4)."
 }

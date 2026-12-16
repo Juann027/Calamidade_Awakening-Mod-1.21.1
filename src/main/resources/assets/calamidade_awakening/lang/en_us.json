@@ -300,5 +300,11 @@
   "perf.calamidade_awakening.trails.emission": "  emissive %s · blooming %s · glow draw calls %s · bloom composites %s · glow buffer %s KiB",
   "perf.calamidade_awakening.trails.primitives": "  primitives %s resolved · %s drawn · %s culled · %s over the cap · %s quads",
   "perf.calamidade_awakening.native_screen": "Distortion: %s regions / impact: %s grades",
-  "perf.calamidade_awakening.particles.cleared": "Cleared %s particles"
+  "perf.calamidade_awakening.particles.cleared": "Cleared %s particles",
+  "calamidade_awakening.configuration.compute": "Compute engine",
+  "calamidade_awakening.configuration.compute.tooltip": "How the mod's background work runs (terrain plans so far). Can be changed while playing.",
+  "calamidade_awakening.configuration.computeMode": "Compute mode",
+  "calamidade_awakening.configuration.computeMode.tooltip": "VANILLA runs exactly as before. CPU_MULTI uses a bounded queue, more low-priority workers and splits one large plan across them. AUTO is reserved and runs as VANILLA for now.",
+  "calamidade_awakening.configuration.computeWorkers": "Compute workers",
+  "calamidade_awakening.configuration.computeWorkers.tooltip": "Workers of CPU_MULTI. 0 picks a budget that leaves room for Minecraft, the garbage collector and other mods (at most 4)."
 }

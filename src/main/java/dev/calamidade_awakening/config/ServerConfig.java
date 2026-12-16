@@ -41,6 +41,9 @@ public final class ServerConfig {
     public static final int TERRAIN_CHUNK_TICKETS_DEFAULT = 256;
     /** Most global events at once (0.12.0). */
     private static final ModConfigSpec.IntValue WORLD_EVENTS_MAX;
+    /** (0.21.x) Calamidade Compute Engine: how background work runs, and its worker count (0 = budget). */
+    private static final ModConfigSpec.EnumValue<dev.calamidade_awakening.compute.ComputeMode> COMPUTE_MODE;
+    private static final ModConfigSpec.IntValue COMPUTE_WORKERS;
 
     /** Defaults of the terrain rules (0.11.0; explosion event and spawn protection since 0.11.1). */
     public static final Terrain TERRAIN_DEFAULT = new Terrain(true, 150_000, 16_384,
@@ -153,6 +156,15 @@ public final class ServerConfig {
             .defineInRange("worldEventsMax", dev.calamidade_awakening.api.WorldEventRules.DEFAULT_LIMIT, 1,
                 dev.calamidade_awakening.api.WorldEventRules.MAX_LIMIT);
         builder.pop();
+        builder.comment("(0.21.x) Calamidade Compute Engine: background work of the mod (terrain plans so far). Can be changed while playing; work already started finishes where it began.")
+            .translation("calamidade_awakening.configuration.compute").push("compute");
+        COMPUTE_MODE = builder.comment("VANILLA runs exactly as before the engine (a small fixed pool, plans one at a time per thread). CPU_MULTI uses a bounded queue, more workers at lower priority, splits one large plan across them and lets the server thread take a plan that no worker started instead of waiting. AUTO is reserved and runs as VANILLA for now.")
+            .translation("calamidade_awakening.configuration.computeMode")
+            .defineEnum("computeMode", dev.calamidade_awakening.compute.ComputeMode.VANILLA);
+        COMPUTE_WORKERS = builder.comment("Workers of CPU_MULTI. 0 picks a budget: half the processors left after the server and render threads, at most 4 (Minecraft's own background pool, the garbage collector and other mods share the rest). Above 0 it is capped at processors - 1 and 8.")
+            .translation("calamidade_awakening.configuration.computeWorkers")
+            .defineInRange("computeWorkers", 0, 0, dev.calamidade_awakening.compute.ComputeLane.MAX_WORKERS);
+        builder.pop();
         SPEC = builder.build();
     }
 
@@ -212,6 +224,24 @@ public final class ServerConfig {
             return TERRAIN_SPAWN_SHORTCUT.get();
         } catch (IllegalStateException notLoaded) {
             return true;
+        }
+    }
+
+    /** (0.21.x) Mode of the Calamidade Compute Engine; VANILLA until the config loads. */
+    public static dev.calamidade_awakening.compute.ComputeMode computeMode() {
+        try {
+            return COMPUTE_MODE.get();
+        } catch (IllegalStateException notLoaded) {
+            return dev.calamidade_awakening.compute.ComputeMode.VANILLA;
+        }
+    }
+
+    /** (0.21.x) Requested CPU_MULTI workers (0 = budget); 0 until the config loads. */
+    public static int computeWorkers() {
+        try {
+            return COMPUTE_WORKERS.get();
+        } catch (IllegalStateException notLoaded) {
+            return 0;
         }
     }
 }
