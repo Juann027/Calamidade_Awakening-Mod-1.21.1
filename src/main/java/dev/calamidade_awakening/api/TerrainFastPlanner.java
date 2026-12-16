@@ -39,6 +39,18 @@ final class TerrainFastPlanner {
     private TerrainFastPlanner() {}
 
     static TerrainPlan plan(TerrainPlanner.Request request) {
+        return plan(request, TerrainPlanner.Parallel.SEQUENTIAL);
+    }
+
+    /**
+     * 0.21.x: the three per-section passes (analytic classification, cell scan of partial sections, emission) run
+     * through {@code parallel}. Each pass writes only the slots of its own sections ({@code state}, {@code cells},
+     * {@code cls}, {@code emitted}) and reads the earlier passes' results, which {@link TerrainPlanner.Parallel} makes
+     * visible when it returns; counts and bounds are kept per range and merged afterwards (sums, minima and maxima do not
+     * depend on the order). The cell limit is checked between classification and scan, so a refused shape allocates no
+     * cell arrays, and it throws the same exception as before for the same shapes.
+     */
+    static TerrainPlan plan(TerrainPlanner.Request request, TerrainPlanner.Parallel parallel) {
         TerrainEdit edit = request.edit();
         TerrainShape shape = edit.shape();
         TerrainPalette palette = edit.palette();
@@ -65,57 +77,78 @@ final class TerrainFastPlanner {
         int sx0 = x0 >> 4, sy0 = y0 >> 4, sz0 = z0 >> 4;
         int nsx = (x1 >> 4) - sx0 + 1, nsy = grid ? (y1 >> 4) - sy0 + 1 : 0, nsz = (z1 >> 4) - sz0 + 1;
         Grid g = new Grid(x0, y0, z0, x1, y1, z1, sx0, sy0, sz0, nsx, nsy, nsz);
+        int sectionCount = nsx * nsy * nsz;
+        // Pass 1a: analytic classification of every section (no cell is evaluated).
+        long[] cells = new long[sectionCount];
+        parallel.forRanges(sectionCount, (from, to) -> {
+            double[] box = new double[6];
+            for (int s = from; s < to; s++) {
+                int sx = s % nsx, sz = (s / nsx) % nsz, sy = s / (nsx * nsz);
+                int bx0 = Math.max(x0, (sx0 + sx) << 4), bx1 = Math.min(x1, ((sx0 + sx) << 4) + 15);
+                int by0 = Math.max(y0, (sy0 + sy) << 4), by1 = Math.min(y1, ((sy0 + sy) << 4) + 15);
+                int bz0 = Math.max(z0, (sz0 + sz) << 4), bz1 = Math.min(z1, ((sz0 + sz) << 4) + 15);
+                // Empty: no cell nor face neighbour can be within the shell distance of an added primitive.
+                localBox(basis, bx0 - 1 + .5 - ox, by0 - 1 + .5 - oy, bz0 - 1 + .5 - oz,
+                    bx1 + 1 + .5 - ox, by1 + 1 + .5 - oy, bz1 + 1 + .5 - oz, box);
+                boolean near = false;
+                for (double[] b : addedNear) near |= overlaps(box, b);
+                if (!near) {
+                    g.state[s] = EMPTY;
+                    continue;
+                }
+                if (full(basis, added, cutNear, amp, bx0 + .5 - ox, by0 + .5 - oy, bz0 + .5 - oz,
+                    bx1 + .5 - ox, by1 + .5 - oy, bz1 + .5 - oz, box)) {
+                    g.state[s] = FULL;
+                    continue;
+                }
+                g.state[s] = PARTIAL;
+                cells[s] = (long) (bx1 - bx0 + 1) * (by1 - by0 + 1) * (bz1 - bz0 + 1);
+            }
+        });
         long scanned = 0;
         int full = 0, empty = 0, partial = 0;
-        double[] box = new double[6];
-        for (int sy = 0; sy < nsy; sy++)
-            for (int sz = 0; sz < nsz; sz++)
-                for (int sx = 0; sx < nsx; sx++) {
-                    int bx0 = Math.max(x0, (sx0 + sx) << 4), bx1 = Math.min(x1, ((sx0 + sx) << 4) + 15);
-                    int by0 = Math.max(y0, (sy0 + sy) << 4), by1 = Math.min(y1, ((sy0 + sy) << 4) + 15);
-                    int bz0 = Math.max(z0, (sz0 + sz) << 4), bz1 = Math.min(z1, ((sz0 + sz) << 4) + 15);
-                    int s = (sy * nsz + sz) * nsx + sx;
-                    // Empty: no cell nor face neighbour can be within the shell distance of an added primitive.
-                    localBox(basis, bx0 - 1 + .5 - ox, by0 - 1 + .5 - oy, bz0 - 1 + .5 - oz,
-                        bx1 + 1 + .5 - ox, by1 + 1 + .5 - oy, bz1 + 1 + .5 - oz, box);
-                    boolean near = false;
-                    for (double[] b : addedNear) near |= overlaps(box, b);
-                    if (!near) {
-                        g.state[s] = EMPTY;
-                        empty++;
-                        continue;
-                    }
-                    if (full(basis, added, cutNear, amp, bx0 + .5 - ox, by0 + .5 - oy, bz0 + .5 - oz,
-                        bx1 + .5 - ox, by1 + .5 - oy, bz1 + .5 - oz, box)) {
-                        g.state[s] = FULL;
-                        full++;
-                        continue;
-                    }
-                    long cells = (long) (bx1 - bx0 + 1) * (by1 - by0 + 1) * (bz1 - bz0 + 1);
-                    scanned += cells;
+        int[] partials = new int[sectionCount];
+        for (int s = 0; s < sectionCount; s++) {
+            switch (g.state[s]) {
+                case EMPTY -> empty++;
+                case FULL -> full++;
+                default -> {
+                    scanned += cells[s];
                     if (scanned > TerrainPlanner.MAX_CELLS)
                         throw new IllegalArgumentException("Terrain shape too large to plan: more than "
                             + TerrainPlanner.MAX_CELLS + " partial cells");
-                    g.state[s] = PARTIAL;
-                    partial++;
-                    byte[] cls = new byte[4096];
-                    g.cls[s] = cls;
-                    // Same per-cell rule as the reference planner (noise skipped when it cannot matter).
-                    for (int y = by0; y <= by1; y++) {
-                        double wy = y + .5 - oy;
-                        for (int z = bz0; z <= bz1; z++) {
-                            double wz = z + .5 - oz;
-                            for (int x = bx0; x <= bx1; x++) {
-                                double wx = x + .5 - ox;
-                                double lx = basis.localX(wx, wy, wz), ly = basis.localY(wx, wy, wz), lz = basis.localZ(wx, wy, wz);
-                                double base = shape.baseDistance(lx, ly, lz);
-                                if (base - amp > t) continue;
-                                double d = base + amp <= 0 ? -1 : (amp == 0 ? base : base - amp * shape.edge(lx, ly, lz, seed));
-                                cls[((y & 15) << 8) | ((z & 15) << 4) | (x & 15)] = d <= 0 ? (byte) 1 : d <= t ? (byte) 2 : (byte) 0;
-                            }
+                    partials[partial++] = s;
+                }
+            }
+        }
+        // Pass 1b: the cells of the partial sections. Same per-cell rule as the reference planner (noise skipped when it
+        // cannot matter).
+        int partialCount = partial;
+        parallel.forRanges(partialCount, (from, to) -> {
+            for (int k = from; k < to; k++) {
+                int s = partials[k];
+                int sx = s % nsx, sz = (s / nsx) % nsz, sy = s / (nsx * nsz);
+                int bx0 = Math.max(x0, (sx0 + sx) << 4), bx1 = Math.min(x1, ((sx0 + sx) << 4) + 15);
+                int by0 = Math.max(y0, (sy0 + sy) << 4), by1 = Math.min(y1, ((sy0 + sy) << 4) + 15);
+                int bz0 = Math.max(z0, (sz0 + sz) << 4), bz1 = Math.min(z1, ((sz0 + sz) << 4) + 15);
+                byte[] cls = new byte[4096];
+                for (int y = by0; y <= by1; y++) {
+                    double wy = y + .5 - oy;
+                    for (int z = bz0; z <= bz1; z++) {
+                        double wz = z + .5 - oz;
+                        for (int x = bx0; x <= bx1; x++) {
+                            double wx = x + .5 - ox;
+                            double lx = basis.localX(wx, wy, wz), ly = basis.localY(wx, wy, wz), lz = basis.localZ(wx, wy, wz);
+                            double base = shape.baseDistance(lx, ly, lz);
+                            if (base - amp > t) continue;
+                            double d = base + amp <= 0 ? -1 : (amp == 0 ? base : base - amp * shape.edge(lx, ly, lz, seed));
+                            cls[((y & 15) << 8) | ((z & 15) << 4) | (x & 15)] = d <= 0 ? (byte) 1 : d <= t ? (byte) 2 : (byte) 0;
                         }
                     }
                 }
+                g.cls[s] = cls;
+            }
+        });
 
         // Fill and structure overrides, per section (they may lie outside the grid); later puts win, as in the reference.
         Map<Long, int[]> overrides = new HashMap<>();
@@ -148,22 +181,44 @@ final class TerrainFastPlanner {
             }
         }
 
-        // Emission, section by section, entries in packed index order.
+        // Pass 2: emission, section by section, entries in packed index order. Each range has its own output buffer,
+        // counts and bounds; the overrides map is only read here.
+        TerrainPlan.Section[] emitted = new TerrainPlan.Section[sectionCount];
+        List<int[]> rangeCounts = java.util.Collections.synchronizedList(new ArrayList<>());
+        parallel.forRanges(sectionCount, (from, to) -> {
+            int[] counts = new int[TerrainPlan.ACTIONS];
+            int[] bounds = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+            Out out = new Out(counts, bounds);
+            for (int s = from; s < to; s++) {
+                int sx = s % nsx, sz = (s / nsx) % nsz, sy = s / (nsx * nsz);
+                int wx = sx0 + sx, wy = sy0 + sy, wz = sz0 + sz;
+                int[] over = overrides.get(TerrainPlan.sectionKey(wx, wy, wz));
+                if (g.state[s] == EMPTY && over == null) continue;
+                out.begin(wx, wy, wz);
+                emit(out, g, s, over, palette, basis, t, ox, oy, oz, seed);
+                if (out.size > 0) emitted[s] = out.build();
+            }
+            int[] merged = new int[counts.length + 6];
+            System.arraycopy(counts, 0, merged, 0, counts.length);
+            System.arraycopy(bounds, 0, merged, counts.length, 6);
+            rangeCounts.add(merged);
+        });
         int[] counts = new int[TerrainPlan.ACTIONS];
         int[] bounds = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
-        Out out = new Out(counts, bounds);
+        synchronized (rangeCounts) {
+            for (int[] r : rangeCounts) {
+                for (int a = 0; a < counts.length; a++) counts[a] += r[a];
+                for (int b = 0; b < 3; b++) bounds[b] = Math.min(bounds[b], r[counts.length + b]);
+                for (int b = 3; b < 6; b++) bounds[b] = Math.max(bounds[b], r[counts.length + b]);
+            }
+        }
         List<TerrainPlan.Section> sections = new ArrayList<>();
-        for (int sy = 0; sy < nsy; sy++)
-            for (int sz = 0; sz < nsz; sz++)
-                for (int sx = 0; sx < nsx; sx++) {
-                    int s = (sy * nsz + sz) * nsx + sx;
-                    int wx = sx0 + sx, wy = sy0 + sy, wz = sz0 + sz;
-                    int[] over = overrides.remove(TerrainPlan.sectionKey(wx, wy, wz));
-                    if (g.state[s] == EMPTY && over == null) continue;
-                    out.begin(wx, wy, wz);
-                    emit(out, g, s, over, palette, basis, t, ox, oy, oz, seed);
-                    if (out.size > 0) sections.add(out.build());
-                }
+        for (int s = 0; s < sectionCount; s++) {
+            if (emitted[s] != null) sections.add(emitted[s]);
+            int sx = s % nsx, sz = (s / nsx) % nsz, sy = s / (nsx * nsz);
+            overrides.remove(TerrainPlan.sectionKey(sx0 + sx, sy0 + sy, sz0 + sz));
+        }
+        Out out = new Out(counts, bounds);
         // Overrides outside the grid sections.
         List<Long> rest = new ArrayList<>(overrides.keySet());
         rest.sort(null);
