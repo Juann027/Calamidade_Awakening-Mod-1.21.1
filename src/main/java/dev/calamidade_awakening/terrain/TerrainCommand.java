@@ -39,7 +39,7 @@ public final class TerrainCommand {
     /** Queues, chunk tickets and the measured costs of the last commit (0.16.6). */
     private static int stats(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> ctx) {
         ctx.getSource().sendSuccess(() -> Component.translatableWithFallback(PREFIX + "stats", "Terrain diagnostics:"), false);
-        for (String line : TerrainWorks.stats()) ctx.getSource().sendSuccess(() -> Component.literal(line), false);
+        for (String line : TerrainWorks.stats(ctx.getSource().getServer())) ctx.getSource().sendSuccess(() -> Component.literal(line), false);
         return 1;
     }
 

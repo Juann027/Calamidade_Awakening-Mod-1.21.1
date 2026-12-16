@@ -3,7 +3,6 @@ package dev.calamidade_awakening.terrain;
 import dev.calamidade_awakening.api.TerrainPlan;
 import dev.calamidade_awakening.api.v1.EffectSource;
 import dev.calamidade_awakening.config.ServerConfig;
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -21,7 +20,11 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Protection checks of a planned terrain edit (0.11.1), run once on the server thread when the plan is ready, right
@@ -40,16 +43,28 @@ import java.util.List;
  * Positions offered to the listeners are those that would change at this moment: not air, or a fill or structure
  * write. An entry not offered (air then) is skipped by the commit if something was built there before the marker, so
  * nothing is changed without passing the listeners.
+ *
+ * <p>0.21.x (compute study): the spawn protection answer is resolved once per check instead of once per position
+ * ({@link #spawnRule}), the positions kept by the listeners are matched without a hash set when the listeners changed
+ * nothing ({@link GuardRules#keptByListeners}), and the result carries the time of each phase for the report.
  */
 final class TerrainGuard {
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
     private TerrainGuard() {}
 
     /**
      * Outcome: {@code refusal} not null when the whole edit is refused; otherwise {@code allowed} (null = every entry)
-     * and how many entries each layer left out.
+     * and how many entries each layer left out. 0.21.x: server-thread time of each phase, in nanoseconds: rules and
+     * block reads ({@code rulesNanos}), the explosion events with their listeners ({@code listenersNanos}) and the
+     * matching of the kept positions ({@code matchNanos}).
      */
-    record Result(TerrainWorks.Reason refusal, BitSet allowed, int byRules, int byListeners, int offered) {
-        static Result refused(TerrainWorks.Reason reason) { return new Result(reason, null, 0, 0, 0); }
+    record Result(TerrainWorks.Reason refusal, BitSet allowed, int byRules, int byListeners, int offered,
+                  long rulesNanos, long listenersNanos, long matchNanos) {
+        static Result refused(TerrainWorks.Reason reason) { return refused(reason, 0, 0, 0); }
+
+        static Result refused(TerrainWorks.Reason reason, long rulesNanos, long listenersNanos, long matchNanos) {
+            return new Result(reason, null, 0, 0, 0, rulesNanos, listenersNanos, matchNanos);
+        }
     }
 
     /** Online player behind the source, or null (not a player source, or the player left). */
@@ -80,6 +95,123 @@ final class TerrainGuard {
         return spawnArea(level.getSharedSpawnPos(), pos, radius);
     }
 
+    /**
+     * Spawn protection resolved once for a check (0.21.x, revised after the review of PR #9). Vanilla's answer depends
+     * on the position only through the horizontal Chebyshev distance to the world spawn, and its other inputs
+     * (operators, dimension, options, the source) do not change while the check runs; asking once per position repeated
+     * the operator lookup tens of thousands of times. The square is used only when the rule is proven to be vanilla's
+     * code ({@link #vanillaSpawnRule}; always for a non-player source, whose rule is Calamidade's own copy) and the
+     * shortcut is not disabled in the config, and then only if the source's answer matches the square at every probe
+     * ({@link GuardRules#spawnProbes}: corners, centre, spawn side and both sides of each square edge, at three heights).
+     * Null tells the caller to ask for every position, exactly as before 0.21.x.
+     */
+    static GuardRules.Spawn spawnRule(ServerLevel level, TerrainPlan plan, Player player) {
+        boolean proven = ServerConfig.terrainSpawnShortcut()
+            && (player == null || vanillaSpawnRule(level.getServer()));
+        if (!proven) return null;
+        BlockPos spawn = level.getSharedSpawnPos();
+        int radius = level.getServer().getSpawnProtectionRadius();
+        GuardRules.Spawn candidate = underSpawnProtection(level, spawn, player)
+            ? GuardRules.Spawn.of(spawn.getX(), spawn.getZ(), radius) : GuardRules.Spawn.NONE;
+        int[] probes = GuardRules.spawnProbes(plan.minX(), plan.minY(), plan.minZ(), plan.maxX(), plan.maxY(), plan.maxZ(),
+            spawn.getX(), spawn.getZ(), Math.max(0, radius));
+        BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
+        return GuardRules.resolveSpawn(candidate, true, probes,
+            (x, y, z) -> underSpawnProtection(level, probe.set(x, y, z), player));
+    }
+
+    /**
+     * Server classes whose {@code isUnderSpawnProtection} is vanilla code, compared by name so the singleplayer server
+     * class is never loaded on a dedicated server. The singleplayer one is matched by its simple name inside Minecraft's
+     * own packages: this file must not name client packages (ArchitectureCheck), and a name is all that is compared.
+     */
+    private static final Set<String> VANILLA_SERVERS = Set.of("net.minecraft.server.MinecraftServer",
+        "net.minecraft.server.dedicated.DedicatedServer");
+    private static final String SINGLEPLAYER_SERVER = "IntegratedServer";
+
+    private static boolean vanillaServerClass(Class<?> type) {
+        return VANILLA_SERVERS.contains(type.getName())
+            || type.getName().startsWith("net.minecraft.") && type.getSimpleName().equals(SINGLEPLAYER_SERVER);
+    }
+    /** Mixin selectors that could name the method: its Mojang name (NeoForge runs with Mojang names in 1.21.1). */
+    private static final String SPAWN_METHOD = "isUnderSpawnProtection";
+    /** Per server class: "" when the rule is proven vanilla, otherwise why not (for /calamidade terrain stats). */
+    private static final Map<Class<?>, String> PROVEN = new ConcurrentHashMap<>();
+
+    /**
+     * True only when the server's {@code isUnderSpawnProtection} is known to be vanilla's code: the method is declared by
+     * a vanilla server class (no subclass override), and no mixin applied to the server class or any of its superclasses
+     * names it, overwrites it or selects methods by wildcard or regular expression. Anything that cannot be read (the
+     * Mixin API changed, a module refused access) counts as not proven. Cached per server class, since mixins are applied
+     * when the class loads. Coremods that rewrite the method without Mixin are not visible here; the probes and the
+     * {@code terrainSpawnShortcut} option cover that case.
+     */
+    static boolean vanillaSpawnRule(MinecraftServer server) {
+        return PROVEN.computeIfAbsent(server.getClass(), TerrainGuard::proveVanillaSpawnRule).isEmpty();
+    }
+
+    /** One line for the stats: whether the spawn shortcut can be used on this server, and why not. */
+    static String spawnShortcutState(MinecraftServer server) {
+        if (!ServerConfig.terrainSpawnShortcut()) return "spawn shortcut: off in the config (every position asked)";
+        String reason = PROVEN.computeIfAbsent(server.getClass(), TerrainGuard::proveVanillaSpawnRule);
+        return reason.isEmpty() ? "spawn shortcut: on (vanilla rule proven, probes at three heights)"
+            : "spawn shortcut: off for players, " + reason + " (every position asked)";
+    }
+
+    private static String proveVanillaSpawnRule(Class<?> serverClass) {
+        try {
+            var method = serverClass.getMethod(SPAWN_METHOD, ServerLevel.class, BlockPos.class, Player.class);
+            if (!vanillaServerClass(method.getDeclaringClass()))
+                return "overridden by " + method.getDeclaringClass().getName();
+            Class<?> classInfo = Class.forName("org.spongepowered.asm.mixin.transformer.ClassInfo");
+            Class<?> mixinInfo = Class.forName("org.spongepowered.asm.mixin.extensibility.IMixinInfo");
+            var forName = classInfo.getMethod("forName", String.class);
+            var applied = classInfo.getMethod("getAppliedMixins");
+            var classNode = mixinInfo.getMethod("getClassNode", int.class);
+            var mixinName = mixinInfo.getMethod("getClassName");
+            // Names the server classes really have now (Mojang names on NeoForge, mixin-added members included): a
+            // selector naming anything else was written against other mappings and is translated by a reference map,
+            // so what it targets cannot be known here.
+            Set<String> names = new HashSet<>(Set.of("<init>", "<clinit>"));
+            Set<String> owners = new HashSet<>();
+            for (Class<?> c = serverClass; c != null; c = c.getSuperclass()) {
+                owners.add(c.getName().replace('.', '/'));
+                for (var m : c.getDeclaredMethods()) names.add(m.getName());
+                for (var f : c.getDeclaredFields()) names.add(f.getName());
+            }
+            for (var m : serverClass.getMethods()) names.add(m.getName());
+            for (Class<?> c = serverClass; c != null && c != Object.class; c = c.getSuperclass()) {
+                Object info = forName.invoke(null, c.getName().replace('.', '/'));
+                if (info == null) return "no mixin information for " + c.getName();
+                for (Object mixin : (Iterable<?>) applied.invoke(info)) {
+                    Object node = classNode.invoke(mixin, 0);
+                    String why = "mixin " + mixinName.invoke(mixin);
+                    for (String field : new String[] {"visibleAnnotations", "invisibleAnnotations"}) {
+                        Object annotations = node.getClass().getField(field).get(node);
+                        if (GuardRules.mentions(annotations, SPAWN_METHOD)) return why + " may change it";
+                    }
+                    for (Object m : (Iterable<?>) node.getClass().getField("methods").get(node)) {
+                        Object name = m.getClass().getField("name").get(m);
+                        if (SPAWN_METHOD.equals(name)) return why + " may change it";
+                        for (String field : new String[] {"visibleAnnotations", "invisibleAnnotations"}) {
+                            Object annotations = m.getClass().getField(field).get(m);
+                            if (GuardRules.mentions(annotations, SPAWN_METHOD)) return why + " may change it";
+                            if (GuardRules.unresolved(annotations, names, owners))
+                                return why + " targets names of another mapping";
+                            if (!names.contains(name) && GuardRules.annotated(annotations, "Lorg/spongepowered/asm/mixin/Overwrite;"))
+                                return why + " overwrites a method by another mapping's name";
+                        }
+                    }
+                }
+                if (c.getName().equals("net.minecraft.server.MinecraftServer")) break;
+            }
+            return "";
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unknown) {
+            LOGGER.debug("Spawn protection shortcut off: the server's rule could not be proven vanilla ({})", unknown.toString());
+            return "rule not readable (" + unknown.getClass().getSimpleName() + ")";
+        }
+    }
+
     /** True when {@code pos} is within {@code radius} blocks (Chebyshev, horizontal) of {@code spawn}: vanilla's square. */
     static boolean spawnArea(BlockPos spawn, BlockPos pos, int radius) {
         return Math.max(Math.abs(pos.getX() - spawn.getX()), Math.abs(pos.getZ() - spawn.getZ())) <= radius;
@@ -88,10 +220,13 @@ final class TerrainGuard {
     /** Runs the three layers for a plan (server thread). */
     static Result check(ServerLevel level, TerrainPlan plan, Vec3 origin, EffectSource source, Entity entity,
                         ServerConfig.Terrain rules) {
+        long start = System.nanoTime();
         ServerPlayer player = player(level, source, entity);
         if (!mayEdit(player)) return Result.refused(TerrainWorks.Reason.PERMISSION);
         boolean events = rules.explosionEvent();
         boolean spawn = rules.spawnProtection();
+        GuardRules.Spawn spawnSquare = spawn ? spawnRule(level, plan, player) : GuardRules.Spawn.NONE;
+        boolean spawnPerPosition = spawn && spawnSquare == null;
         WorldBorder border = level.getWorldBorder();
         BitSet allowed = new BitSet(plan.total());
         List<BlockPos> offered = events ? new ArrayList<>() : null;
@@ -101,8 +236,10 @@ final class TerrainGuard {
         for (TerrainPlan.Section s : plan.sections()) {
             LevelChunkSection section = events ? sectionNow(level, s) : null;
             for (int i = 0; i < s.size(); i++, global++) {
-                pos.set(s.blockX(i), s.blockY(i), s.blockZ(i));
-                if (!border.isWithinBounds(pos) || (spawn && underSpawnProtection(level, pos, player))) {
+                int x = s.blockX(i), z = s.blockZ(i);
+                pos.set(x, s.blockY(i), z);
+                if (!border.isWithinBounds(pos)
+                    || (spawnPerPosition ? underSpawnProtection(level, pos, player) : spawnSquare.covers(x, z))) {
                     byRules++;
                     continue;
                 }
@@ -121,25 +258,26 @@ final class TerrainGuard {
                 offered.add(pos.immutable());
             }
         }
-        int byListeners = 0;
+        long rulesNanos = System.nanoTime() - start;
         if (events) {
+            long listenersStart = System.nanoTime();
             Explosion explosion = new Explosion(level, entity, origin.x, origin.y, origin.z, radius(plan, origin), false,
                 Explosion.BlockInteraction.DESTROY, offered);
             if (NeoForge.EVENT_BUS.post(new ExplosionEvent.Start(level, explosion)).isCanceled())
-                return Result.refused(TerrainWorks.Reason.EXPLOSION);
+                return Result.refused(TerrainWorks.Reason.EXPLOSION, rulesNanos, System.nanoTime() - listenersStart, 0);
             NeoForge.EVENT_BUS.post(new ExplosionEvent.Detonate(level, explosion, new ArrayList<>()));
-            LongOpenHashSet kept = new LongOpenHashSet(explosion.getToBlow().size());
-            for (BlockPos p : explosion.getToBlow()) kept.add(p.asLong());
-            for (int i = 0; i < offered.size(); i++) {
-                if (kept.contains(offered.get(i).asLong())) allowed.set(offeredIndex[i]);
-                else byListeners++;
-            }
-            if (!offered.isEmpty() && byListeners == offered.size()) return Result.refused(TerrainWorks.Reason.PROTECTED);
-            return new Result(null, allowed, byRules, byListeners, offered.size());
+            long matchStart = System.nanoTime();
+            long listenersNanos = matchStart - listenersStart;
+            int byListeners = GuardRules.keptByListeners(offered, explosion.getToBlow(), p -> p.asLong(),
+                i -> allowed.set(offeredIndex[i]));
+            long matchNanos = System.nanoTime() - matchStart;
+            if (!offered.isEmpty() && byListeners == offered.size())
+                return Result.refused(TerrainWorks.Reason.PROTECTED, rulesNanos, listenersNanos, matchNanos);
+            return new Result(null, allowed, byRules, byListeners, offered.size(), rulesNanos, listenersNanos, matchNanos);
         }
-        if (byRules == 0) return new Result(null, null, 0, 0, 0);
-        if (byRules == plan.total()) return Result.refused(TerrainWorks.Reason.PROTECTED);
-        return new Result(null, allowed, byRules, 0, 0);
+        if (byRules == 0) return new Result(null, null, 0, 0, 0, rulesNanos, 0, 0);
+        if (byRules == plan.total()) return Result.refused(TerrainWorks.Reason.PROTECTED, rulesNanos, 0, 0);
+        return new Result(null, allowed, byRules, 0, 0, rulesNanos, 0, 0);
     }
 
     /** Section of a plan section if its chunk is loaded and FULL, else null (never loads chunks). */

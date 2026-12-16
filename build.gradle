@@ -374,6 +374,16 @@ tasks.register('computeGpuProbe', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath + configurations.impactShaderNatives
     mainClass = 'dev.calamidade_awakening.GpuComputeProbe'
 }
+tasks.register('computeGuardCold', JavaExec) {
+    group = 'verification'
+    description = 'First-call cost of the terrain protection check per-position work in fresh JVMs, before and after phase B.'
+    dependsOn testClasses
+    ['compute.runs', 'compute.out'].each { key ->
+        if (project.hasProperty(key)) systemProperty key, project.property(key)
+    }
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.calamidade_awakening.GuardColdProbe'
+}
 // FrameBudgetCheck is an executable smoke test, not a JUnit suite.
 tasks.named('test') { failOnNoDiscoveredTests = false }
 

@@ -466,6 +466,7 @@ Config do servidor, seção `terrain` de `serverconfig/calamidade_awakening-serv
 | `terrainMaxStructure` | 32 | Maior estrutura por eixo. |
 | `terrainExplosionEvent` (0.11.1) | `true` | Toda edição passa também pelos eventos de explosão do NeoForge (veja [Compatibilidade](#compatibilidade-0111)): mods de proteção que protegem contra explosões protegem contra crateras. |
 | `terrainSpawnProtection` (0.11.1) | `true` | A área de `spawn-protection` do servidor dedicado fica intacta. |
+| `terrainSpawnShortcut` (0.21.x, experimental) | `true` | A proteção de spawn é respondida uma vez por edição, como o quadrado do vanilla, só quando a regra do servidor é comprovadamente a do vanilla (sem override nem mixin que a cite) e confere em posições de teste em três alturas; senão cada bloco é consultado. Desligue se um coremod mudar a regra. |
 
 **Nunca tocados:** bedrock, blocos indestrutíveis (dureza < 0), blocos com block entity (baús, fornalhas, blocos de outros mods; salvo as duas opções acima) e a tag de blocos `calamidade_awakening:terrain_protected` (padrão: `#minecraft:wither_immune`, portais, molduras do End, reinforced deepslate, spawners, trial spawners e vaults). Datapacks podem estender a tag. Entidades dentro da área **não** são apagadas: dano e empurrão continuam nos cues.
 

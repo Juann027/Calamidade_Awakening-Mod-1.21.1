@@ -70,6 +70,7 @@ public final class FrameBudgetCheck {
         TriggerCheck.run();
         TerrainCheck.run();
         AdvancedTerrainCheck.run();
+        dev.calamidade_awakening.terrain.GuardRulesCheck.run();
         BossCheck.run();
         LimitsCheck.run();
         AutoQualityCheck.run();
