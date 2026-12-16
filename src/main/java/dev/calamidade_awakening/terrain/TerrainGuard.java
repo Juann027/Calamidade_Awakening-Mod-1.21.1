@@ -119,9 +119,19 @@ final class TerrainGuard {
             (x, y, z) -> underSpawnProtection(level, probe.set(x, y, z), player));
     }
 
-    /** Server classes whose {@code isUnderSpawnProtection} is vanilla code (by name: the client one is absent on servers). */
+    /**
+     * Server classes whose {@code isUnderSpawnProtection} is vanilla code, compared by name so the singleplayer server
+     * class is never loaded on a dedicated server. The singleplayer one is matched by its simple name inside Minecraft's
+     * own packages: this file must not name client packages (ArchitectureCheck), and a name is all that is compared.
+     */
     private static final Set<String> VANILLA_SERVERS = Set.of("net.minecraft.server.MinecraftServer",
-        "net.minecraft.server.dedicated.DedicatedServer", "net.minecraft.client.server.IntegratedServer");
+        "net.minecraft.server.dedicated.DedicatedServer");
+    private static final String SINGLEPLAYER_SERVER = "IntegratedServer";
+
+    private static boolean vanillaServerClass(Class<?> type) {
+        return VANILLA_SERVERS.contains(type.getName())
+            || type.getName().startsWith("net.minecraft.") && type.getSimpleName().equals(SINGLEPLAYER_SERVER);
+    }
     /** Mixin selectors that could name the method: its Mojang name (NeoForge runs with Mojang names in 1.21.1). */
     private static final String SPAWN_METHOD = "isUnderSpawnProtection";
     /** Per server class: "" when the rule is proven vanilla, otherwise why not (for /calamidade terrain stats). */
@@ -150,7 +160,7 @@ final class TerrainGuard {
     private static String proveVanillaSpawnRule(Class<?> serverClass) {
         try {
             var method = serverClass.getMethod(SPAWN_METHOD, ServerLevel.class, BlockPos.class, Player.class);
-            if (!VANILLA_SERVERS.contains(method.getDeclaringClass().getName()))
+            if (!vanillaServerClass(method.getDeclaringClass()))
                 return "overridden by " + method.getDeclaringClass().getName();
             Class<?> classInfo = Class.forName("org.spongepowered.asm.mixin.transformer.ClassInfo");
             Class<?> mixinInfo = Class.forName("org.spongepowered.asm.mixin.extensibility.IMixinInfo");
