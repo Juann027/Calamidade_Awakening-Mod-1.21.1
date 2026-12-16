@@ -10,6 +10,7 @@ import dev.calamidade_awakening.api.v1.TerrainProgression;
 import dev.calamidade_awakening.api.v1.TerrainShape;
 import dev.calamidade_awakening.api.v1.Timeline;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
@@ -32,6 +33,7 @@ final class AdvancedTerrainCheck {
 
     static void run() {
         equivalence();
+        parallelEquivalence();
         largeBoxes();
         determinism();
         schedule();
@@ -130,6 +132,92 @@ final class AdvancedTerrainCheck {
         require(skipped > partial / 4, "the classifier skips a real share of sections (" + skipped + " skipped, " + partial + " partial)");
         System.out.println("  fast planner = reference planner on " + cases + " cases (" + skipped + " sections classified, "
             + partial + " scanned)");
+    }
+
+    /**
+     * 0.21.x: a plan split into ranges is the sequential plan, whatever the split and the order the ranges run in:
+     * reversed, shuffled, one index per range, uneven random cuts, run from several threads at once, and a real
+     * CPU_MULTI lane of the Calamidade Compute Engine. Compares entries, waves and the classifier's counters.
+     */
+    private static void parallelEquivalence() {
+        Random random = new Random(0x21_0B);
+        var lane = dev.calamidade_awakening.compute.ComputeEngine.lane(
+            new dev.calamidade_awakening.compute.ComputeLane.Spec("test planner", "Calamidade test planner", 1),
+            dev.calamidade_awakening.compute.ComputeMode.CPU_MULTI, 4);
+        java.util.concurrent.ExecutorService others = java.util.concurrent.Executors.newFixedThreadPool(3);
+        int cases = 0;
+        try {
+            for (int n = 0; n < 90; n++) {
+                TerrainEdit edit = randomEdit(random, n % 3 != 0);
+                if (n % 5 == 0) edit = TerrainEdit.carve(edit.shape()).commitAt("impact")
+                    .burn(TerrainPalette.molten(), 2).progressive(TerrainProgression.radial().over(30).build()).build();
+                TerrainPlanner.Blocks blocks = n % 7 == 0 ? structure(random) : null;
+                if (blocks != null) edit = TerrainEdit.carve(edit.shape()).commitAt("impact").structure("test:s").build();
+                var req = request(edit, random.nextInt(4000) - 2000 + random.nextDouble(), random.nextInt(200) - 40 + random.nextDouble(),
+                    random.nextInt(4000) - 2000 + random.nextDouble(), random.nextFloat() * 360 - 180, random.nextFloat() * 120 - 60,
+                    random.nextLong(), blocks);
+                TerrainPlan sequential = TerrainPlanner.plan(req);
+                long seed = random.nextLong();
+                TerrainPlanner.Parallel[] splits = {
+                    (count, body) -> { for (int i = count - 1; i >= 0; i--) body.run(i, i + 1); },
+                    (count, body) -> {
+                        List<int[]> cuts = randomCuts(new Random(seed), count);
+                        java.util.Collections.shuffle(cuts, new Random(seed ^ 1));
+                        for (int[] c : cuts) body.run(c[0], c[1]);
+                    },
+                    (count, body) -> {
+                        List<int[]> cuts = randomCuts(new Random(seed ^ 2), count);
+                        List<java.util.concurrent.Future<?>> futures = new java.util.ArrayList<>();
+                        for (int[] c : cuts) futures.add(others.submit(() -> body.run(c[0], c[1])));
+                        for (var f : futures) {
+                            try { f.get(); } catch (Exception e) { throw new IllegalStateException(e); }
+                        }
+                    },
+                    (count, body) -> lane.forRanges(count, body::run),
+                };
+                for (int k = 0; k < splits.length; k++) {
+                    TerrainPlan split = TerrainPlanner.plan(req, splits[k]);
+                    String what = "parallel case " + n + " split " + k;
+                    same(split, sequential, what);
+                    require(split.waves() == sequential.waves(), what + ": waves");
+                    for (int i = 0; i < split.sections().size(); i++)
+                        require(split.sections().get(i).wave() == sequential.sections().get(i).wave(), what + ": wave of section " + i);
+                    var a = split.stats();
+                    var b = sequential.stats();
+                    require(a.scanned() == b.scanned() && a.sections() == b.sections() && a.full() == b.full()
+                        && a.empty() == b.empty() && a.partial() == b.partial(), what + ": classifier counters");
+                    cases++;
+                }
+            }
+            // A box above the reference limit, split across the lane.
+            TerrainEdit big = TerrainEdit.carve(TerrainShape.sphere(60).offset(0, 0, 64).union(TerrainShape.trench(100, 4)).rough(4, 8))
+                .commitAt("impact").build();
+            var req = request(big, 0.5, 100.5, 0.5, 30, 10, 7, null);
+            same(TerrainPlanner.plan(req, (count, body) -> lane.forRanges(count, body::run)), TerrainPlanner.plan(req), "parallel large box");
+            // A failing range reaches the caller (the planner refuses more than MAX_CELLS in the same way).
+            boolean thrown = false;
+            try {
+                lane.forRanges(50, (from, to) -> { if (from <= 31 && 31 < to) throw new IllegalStateException("range 31"); });
+            } catch (IllegalStateException expected) {
+                thrown = "range 31".equals(expected.getMessage());
+            }
+            require(thrown, "a failing range is rethrown to the caller");
+        } finally {
+            others.shutdownNow();
+            dev.calamidade_awakening.compute.ComputeEngine.stopAll();
+        }
+        System.out.println("  split plans = sequential plans on " + cases + " runs (reversed, shuffled, threaded, engine lane)");
+    }
+
+    /** Uneven cuts of [0, n): ranges of 1 to 9 indices. */
+    private static List<int[]> randomCuts(Random random, int n) {
+        List<int[]> cuts = new java.util.ArrayList<>();
+        for (int from = 0; from < n; ) {
+            int to = Math.min(n, from + 1 + random.nextInt(9));
+            cuts.add(new int[] {from, to});
+            from = to;
+        }
+        return cuts;
     }
 
     /** A shape whose box the dense reference refuses (more than MAX_CELLS) plans with the fast path. */

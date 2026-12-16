@@ -50,8 +50,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import dev.calamidade_awakening.compute.ComputeEngine;
+import dev.calamidade_awakening.compute.ComputeLane;
+import dev.calamidade_awakening.compute.ComputeMode;
 
 /**
  * Server side of the Terrain API (0.11.0). For every instance of an effect with {@link Effects#terrain terrain edits}:
@@ -64,14 +65,16 @@ import java.util.concurrent.Executors;
 @EventBusSubscriber(modid = CalamidadeAwakening.ID)
 public final class TerrainWorks {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final ExecutorService PLANNER = Executors.newFixedThreadPool(
-        Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors() - 2)), runnable -> {
-            Thread thread = new Thread(runnable, "Calamidade terrain planner");
-            thread.setDaemon(true);
-            return thread;
-        });
+    /**
+     * 0.21.x: the planner pool is a lane of the Calamidade Compute Engine. In VANILLA (the default) it is the same pool
+     * as before: {@code max(1, min(2, cpus - 2))} daemon threads named "Calamidade terrain planner", unbounded queue.
+     */
+    static final ComputeLane.Spec PLANNER = new ComputeLane.Spec("terrain planner", "Calamidade terrain planner",
+        Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors() - 2)));
     private static final Map<Long, Instance> INSTANCES = new HashMap<>();
     private static final List<TerrainJob> JOBS = new ArrayList<>();
+    /** 0.21.x: runs a full CPU_MULTI queue refused, offered again in arrival order as the queue frees up. */
+    private static final List<Run> DEFERRED = new ArrayList<>();
     /** (0.16.6) Runs waiting for an overlapping commit to finish, in arrival order. */
     private static final List<Run> QUEUED = new ArrayList<>();
     /** (0.16.6) Ticks after which a protection check made before the marker is run again at the commit. */
@@ -143,6 +146,9 @@ public final class TerrainWorks {
         State state = State.WAITING;
         Reason reason;
         CompletableFuture<TerrainPlan> future;
+        /** 0.21.x: the engine's ticket of {@link #future} (null for plans made on the server thread) and its request. */
+        ComputeLane.Ticket<TerrainPlan> ticket;
+        TerrainPlanner.Request request;
         TerrainPlan plan;
         Vec3 origin;
         float yaw, pitch;
@@ -211,7 +217,7 @@ public final class TerrainWorks {
         if (instance == null) return;
         for (Run run : instance.runs) {
             if (run == null) continue;
-            if (run.future != null && run.state.ordinal() < State.QUEUED.ordinal()) run.future.cancel(false);
+            if (run.state.ordinal() < State.QUEUED.ordinal()) dropPlan(run);
             // 0.16.6: a progressive front follows its interruption policy (FINISH or HALT).
             if (run.job != null) run.job.instanceEnded();
         }
@@ -267,10 +273,85 @@ public final class TerrainWorks {
             run.structure == null ? null : run.structure.blocks());
     }
 
+    /** 0.21.x: the planner lane for the current config (replaced when the mode or the worker count changes). */
+    private static ComputeLane lane() {
+        return ComputeEngine.lane(PLANNER, ServerConfig.computeMode(), ServerConfig.computeWorkers());
+    }
+
+    /** How a plan made on the calling thread splits its work: across the lane's workers in CPU_MULTI, never in VANILLA. */
+    private static TerrainPlanner.Parallel split(ComputeLane lane) {
+        return lane.mode() == ComputeMode.CPU_MULTI ? (n, body) -> lane.forRanges(n, body::run) : TerrainPlanner.Parallel.SEQUENTIAL;
+    }
+
     private static void submit(Run run) {
         run.state = State.PLANNING;
-        TerrainPlanner.Request request = request(run);
-        run.future = CompletableFuture.supplyAsync(() -> TerrainPlanner.plan(request), PLANNER);
+        run.request = request(run);
+        submitOrDefer(run);
+    }
+
+    /**
+     * Queues the plan of a PLANNING run. A full CPU_MULTI queue refuses it (backpressure): the run stays PLANNING with
+     * no future, waits in {@link #DEFERRED} and is offered again, in arrival order, when the queue has room, or is
+     * planned on the server thread at its marker if it gets there first. True when queued.
+     */
+    private static boolean offer(Run run) {
+        TerrainPlanner.Request request = run.request;
+        run.ticket = lane().submit(() -> TerrainPlanner.plan(request));
+        run.future = run.ticket == null ? null : run.ticket.future();
+        return run.ticket != null;
+    }
+
+    private static void submitOrDefer(Run run) {
+        if (!DEFERRED.isEmpty() || !offer(run)) DEFERRED.add(run);   // never overtake runs already waiting
+    }
+
+    /** Offers deferred runs again, oldest first, while the lane has room; drops those planned or ended meanwhile. */
+    private static void offerDeferred() {
+        for (Iterator<Run> it = DEFERRED.iterator(); it.hasNext(); ) {
+            Run run = it.next();
+            if (run.state != State.PLANNING || run.future != null || !INSTANCES.containsKey(run.instance.event.order())) {
+                it.remove();
+                continue;
+            }
+            if (!lane().hasRoom() || !offer(run)) return;
+            it.remove();
+        }
+    }
+
+    /** Drops a plan that will not be used: a queued one never runs, a running one finishes and is ignored. */
+    private static void dropPlan(Run run) {
+        if (run.ticket != null) run.ticket.cancel();
+        else if (run.future != null) run.future.cancel(false);
+    }
+
+    /**
+     * The plan of a PLANNING run, needed now (at its marker). VANILLA waits for it as before. CPU_MULTI takes it from the
+     * queue if no worker started it (planned here, split across the workers) and only waits for a plan already running;
+     * a plan never queued (backpressure) is made here.
+     */
+    private static void await(Run run) {
+        long t0 = System.nanoTime();
+        if (run.future == null) {
+            ComputeLane lane = lane();
+            DEFERRED.remove(run);
+            try {
+                run.future = CompletableFuture.completedFuture(TerrainPlanner.plan(run.request, split(lane)));
+            } catch (Throwable failure) {   // as a worker would: any failure refuses the edit, never the server tick
+                run.future = CompletableFuture.failedFuture(failure);
+            }
+            lane.recordMarkerWait(System.nanoTime() - t0);
+            return;
+        }
+        if (run.future.isDone()) return;
+        ComputeLane lane = run.ticket.lane();
+        TerrainPlanner.Request request = run.request;
+        run.ticket.runHere(() -> TerrainPlanner.plan(request, split(lane)));
+        try {
+            run.future.join();
+        } catch (RuntimeException failure) {
+            // reported by planned()
+        }
+        lane.recordMarkerWait(System.nanoTime() - t0);
     }
 
     /** Plan ready: volume check and the protection event, once per edit. */
@@ -345,13 +426,19 @@ public final class TerrainWorks {
             run.origin = ctx.center();
             run.yaw = ctx.yaw();
             run.pitch = ctx.pitch();
+            ComputeLane lane = lane();
+            long t0 = System.nanoTime();
             try {
-                run.future = CompletableFuture.completedFuture(TerrainPlanner.plan(request(run)));
+                run.future = CompletableFuture.completedFuture(TerrainPlanner.plan(request(run), split(lane)));
             } catch (RuntimeException failure) {
                 run.future = CompletableFuture.failedFuture(failure);
             }
+            lane.recordMarkerWait(System.nanoTime() - t0);
             planned(run, true);
-        } else if (run.state == State.PLANNING) planned(run, true);
+        } else if (run.state == State.PLANNING) {
+            await(run);
+            planned(run, true);
+        }
         if (run.state != State.READY) return;
         // 0.16.6: an overlapping commit still writing: wait for it (deterministic arrival order), then revalidate.
         if (overlapping(run) || queuedBefore(run)) {
@@ -477,7 +564,8 @@ public final class TerrainWorks {
     public static void tick(MinecraftServer server) {
         for (Instance instance : INSTANCES.values())
             for (Run run : instance.runs)
-                if (run != null && run.state == State.PLANNING && run.future.isDone()) planned(run, true);
+                if (run != null && run.state == State.PLANNING && run.future != null && run.future.isDone()) planned(run, true);
+        if (!DEFERRED.isEmpty()) offerDeferred();
         // 0.16.6: runs waiting for an overlapping commit start once it is gone, after a fresh protection check.
         for (Iterator<Run> it = QUEUED.iterator(); it.hasNext(); ) {
             Run run = it.next();
@@ -734,7 +822,7 @@ public final class TerrainWorks {
         Run run = find(order, index);
         if (run == null) return false;
         if (run.state.ordinal() < State.COMMITTING.ordinal()) {
-            if (run.future != null) run.future.cancel(false);
+            dropPlan(run);
             QUEUED.remove(run);
             cancels++;
             refuse(run, Reason.CANCELLED, true);
@@ -777,6 +865,16 @@ public final class TerrainWorks {
         return lines;
     }
 
+    /** 0.21.x: server tick time over the last 100 ticks, p50/p95/p99 and worst, to compare modes in game. */
+    static String mspt(MinecraftServer server) {
+        long[] ticks = java.util.Arrays.stream(server.getTickTimesNanos()).filter(t -> t > 0).sorted().toArray();
+        int n = ticks.length;
+        if (n == 0) return "server MSPT: (no ticks yet)";
+        return String.format(java.util.Locale.ROOT, "server MSPT (last %d ticks): avg %.2f · p50 %.2f · p95 %.2f · p99 %.2f · worst %.2f ms",
+            n, server.getAverageTickTimeNanos() / 1e6, ticks[(n - 1) / 2] / 1e6, ticks[(int) Math.ceil(.95 * n) - 1] / 1e6,
+            ticks[(int) Math.ceil(.99 * n) - 1] / 1e6, ticks[n - 1] / 1e6);
+    }
+
     /** /calamidade terrain stats: queues, tickets, counters and the diagnostics of the last commit. */
     public static List<String> stats(MinecraftServer server) {
         List<String> lines = new ArrayList<>();
@@ -789,6 +887,8 @@ public final class TerrainWorks {
             "queues: %d planning · %d writing (%d fronts) · %d waiting for an overlap · %d chunks kept loaded · %d overlap waits · %d revalidations · %d cancels",
             planning, JOBS.size(), fronts, QUEUED.size(), TerrainTickets.held(), overlapWaits, revalidations, cancels));
         lines.add(TerrainGuard.spawnShortcutState(server));
+        lines.add(mspt(server));
+        lines.addAll(ComputeEngine.describe());
         lines.addAll(lastStats);
         return lines;
     }
@@ -811,7 +911,9 @@ public final class TerrainWorks {
     @SubscribeEvent
     public static void stopped(ServerStoppedEvent event) {
         for (Instance instance : INSTANCES.values())
-            for (Run run : instance.runs) if (run != null && run.future != null) run.future.cancel(false);
+            for (Run run : instance.runs) if (run != null) dropPlan(run);
+        ComputeEngine.stopAll();
+        DEFERRED.clear();
         INSTANCES.clear();
         JOBS.clear();
         QUEUED.clear();

@@ -437,6 +437,16 @@ tasks.register('testTerrain', JavaExec) {
     mainClass = 'dev.calamidade_awakening.AdvancedTerrainCheck'
 }
 
+// 0.21.x: Calamidade Compute Engine pure tests (VANILLA lane = the old pool, bounded CPU_MULTI queue, cancel, take back,
+// split work, saturated pools, failures, concurrent callers, retire, mode switch). Also part of checkBudget.
+tasks.register('testCompute', JavaExec) {
+    group = 'verification'
+    description = 'Compute engine lane, queue, cancellation and split tests (pure, no game launch).'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.calamidade_awakening.compute.ComputeExecutorCheck'
+}
+
 // 0.16.7: Decal & Surface FX pure tests (API, decal frame, projection weights and their GLSL mirror, life envelope,
 // persistence, cooling, admission with HERO first, bounded overlap, shader wiring). Also part of checkBudget.
 tasks.register('testDecals', JavaExec) {

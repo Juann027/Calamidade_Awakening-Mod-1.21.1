@@ -46,6 +46,24 @@ Lesson: run `ArchitectureCheck` locally with the pure checks before pushing; it 
 block, a checkerboard, a free layer between heights) all passed the probes and would have given wrong answers. See
 [phase B guard](../benchmarks/phase-b-guard.md#adversarial-spawn-rules-code-test).
 
+## Lane tests that passed alone and failed under load (PR #10)
+
+[code, test] Two flaky failures in `ComputeExecutorCheck` before the review fixes, both real bugs, not test noise:
+
+- A failed ticket's counters were updated after its future completed, so a waiter could read "0 failed". Counters now
+  move before completion.
+- Helper tickets that never started stayed in the bounded queue after the caller finished the plan alone, so the next
+  `submit` was refused and returned `null`. Unstarted helpers are now removed when the caller finishes.
+
+The engine test also assumed two worker counts would differ; on one CPU both cap to 1. Tests now run under
+`taskset -c 0` as well as normally, and the check has a 60 s watchdog so a deadlock fails instead of hanging.
+
+## Superlinear split speed-up is noise
+
+[bench] Section 6 sometimes showed more than N-fold speed-up with N threads. A sequential run in the same chunks
+was as fast as the plain sequential run, so locality does not explain it; it is shared-vCPU noise. Do not quote
+those ratios ([phase B pool](../benchmarks/phase-b-pool.md)).
+
 ## Earlier negative results in LearnerLib (read, not re-measured)
 
 Distance-based decision degradation, per-step memoisation, collision-based terrain geometry and squad route sharing

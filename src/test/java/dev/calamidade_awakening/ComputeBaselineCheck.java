@@ -73,6 +73,9 @@ public final class ComputeBaselineCheck {
         particleSplit(cores);
         noiseSplit(cores);
         guardStandIns();
+        enginePlanSplit(cores);
+        engineHandOff();
+        engineMarker(cores);
 
         Path out = Path.of(System.getProperty("compute.out", "build/compute-baseline"))
             .resolve(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")));
@@ -335,6 +338,118 @@ public final class ComputeBaselineCheck {
         } finally {
             pool.shutdownNow();
         }
+        line("");
+    }
+
+    // ------------------------------------------------------------------ 6-8. Calamidade Compute Engine lanes (phase B)
+
+    private static dev.calamidade_awakening.compute.ComputeLane engineLane(dev.calamidade_awakening.compute.ComputeMode mode, int workers) {
+        return dev.calamidade_awakening.compute.ComputeEngine.lane(
+            new dev.calamidade_awakening.compute.ComputeLane.Spec("baseline", "compute-baseline lane", Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors() - 2))),
+            mode, workers);
+    }
+
+    private static TerrainPlanner.Parallel split(dev.calamidade_awakening.compute.ComputeLane lane) {
+        return (n, body) -> lane.forRanges(n, body::run);
+    }
+
+    /** One plan, split by sections across a CPU_MULTI lane (the caller takes part), against the same plan on one thread. */
+    private static void enginePlanSplit(int cores) {
+        line("6. One plan split across a CPU_MULTI lane (caller + helpers, ranges of sections) vs one thread. Workers capped at cores-1");
+        line(String.format(Locale.ROOT, "%-24s %8s %9s %9s %9s %9s %9s", "case", "workers", "p50", "p95", "p99", "speedup", "efficiency"));
+        List<Case> cases = new ArrayList<>();
+        cases.add(new Case("sphere r24 shell2", carve(TerrainShape.sphere(24), 2)));
+        if (!QUICK) {
+            cases.add(new Case("sphere r32 shell2", carve(TerrainShape.sphere(32), 2)));
+            cases.add(new Case("crater r48 d20 rough", carve(TerrainShape.crater(48, 20).rough(2, 6), 2)));
+        }
+        for (Case c : cases) {
+            var req = request(c.edit, 42);
+            long[] seq = sample("engine-split", c.name + "/sequential", 1, 0, () -> sink += TerrainPlanner.plan(req).total());
+            double base = ms(pct(seq, 50));
+            line(String.format(Locale.ROOT, "%-24s %8s %9.3f %9.3f %9.3f %9s %9s", c.name, "1 (seq)", base, ms(pct(seq, 95)), ms(pct(seq, 99)), "1.00x", "100%"));
+            for (int w : new int[] {1, 2, 3, 4}) {
+                if (w > Math.max(1, cores - 1)) break;
+                var lane = engineLane(dev.calamidade_awakening.compute.ComputeMode.CPU_MULTI, w);
+                if (lane.settings().workers() != w) continue;
+                var parallel = split(lane);
+                long[] ns = sample("engine-split", c.name + "/lane", w + 1, 0, () -> sink += TerrainPlanner.plan(req, parallel).total());
+                double p50 = ms(pct(ns, 50));
+                line(String.format(Locale.ROOT, "%-24s %8s %9.3f %9.3f %9.3f %8.2fx %8.0f%%", c.name, w + " + caller", p50,
+                    ms(pct(ns, 95)), ms(pct(ns, 99)), base / p50, 100 * base / p50 / (w + 1)));
+            }
+        }
+        dev.calamidade_awakening.compute.ComputeEngine.stopAll();
+        line("Only the classification, the cell scan and the emission are split; the count, overrides, sort and schedule stay sequential.");
+        line("");
+    }
+
+    /** Cost of the engine's own bookkeeping per task: submit + join of a trivial task through a lane, VANILLA vs CPU_MULTI. */
+    private static void engineHandOff() {
+        line("7. Hand-off through an engine lane: submit one trivial task and join it (microseconds, includes the ticket and counters)");
+        line(String.format(Locale.ROOT, "%-34s %9s %9s %9s", "lane", "p50 us", "p95 us", "p99 us"));
+        for (var mode : new dev.calamidade_awakening.compute.ComputeMode[] {dev.calamidade_awakening.compute.ComputeMode.VANILLA,
+            dev.calamidade_awakening.compute.ComputeMode.CPU_MULTI}) {
+            var lane = engineLane(mode, 2);
+            int batch = 2000;
+            long[] ns = sample("engine-dispatch", mode.name(), lane.settings().workers(), batch, () -> {
+                for (int i = 0; i < batch; i++) {
+                    int v = i;
+                    var t = lane.submit(() -> v);
+                    sink += t == null ? v : t.future().join();
+                }
+            });
+            line(String.format(Locale.ROOT, "%-34s %9.2f %9.2f %9.2f", mode + " (" + lane.settings().workers() + " workers)",
+                pct(ns, 50) / 1e3 / batch, pct(ns, 95) / 1e3 / batch, pct(ns, 99) / 1e3 / batch));
+        }
+        dev.calamidade_awakening.compute.ComputeEngine.stopAll();
+        line("Compare with section 3 (fixed pool + supplyAsync): the difference is the engine's overhead per task.");
+        line("");
+    }
+
+    /**
+     * The marker case: 6 plans are queued at once and the last one is needed right away (its marker fires).
+     * VANILLA waits for it behind the others; CPU_MULTI takes it out of the queue and plans it split across the lane.
+     */
+    private static void engineMarker(int cores) {
+        int queued = 6;
+        TerrainEdit edit = carve(TerrainShape.sphere(QUICK ? 12 : 24), 2);
+        line("8. Wait at the marker: " + queued + " plans (" + (QUICK ? "sphere r12" : "sphere r24") + " shell 2) queued at once, the last one needed now (ms the caller waits)");
+        line(String.format(Locale.ROOT, "%-34s %9s %9s %9s", "lane", "p50", "p95", "p99"));
+        for (var mode : new dev.calamidade_awakening.compute.ComputeMode[] {dev.calamidade_awakening.compute.ComputeMode.VANILLA,
+            dev.calamidade_awakening.compute.ComputeMode.CPU_MULTI}) {
+            var lane = engineLane(mode, 0);
+            var parallel = mode == dev.calamidade_awakening.compute.ComputeMode.CPU_MULTI ? split(lane) : TerrainPlanner.Parallel.SEQUENTIAL;
+            long[] waits = new long[REPS];
+            Runnable round = () -> {
+                List<dev.calamidade_awakening.compute.ComputeLane.Ticket<TerrainPlan>> tickets = new ArrayList<>();
+                for (int j = 0; j < queued; j++) {
+                    var req = request(edit, 500 + j);
+                    tickets.add(lane.submit(() -> TerrainPlanner.plan(req)));
+                }
+                var last = tickets.get(queued - 1);
+                var req = request(edit, 500 + queued - 1);
+                long t0 = System.nanoTime();
+                last.runHere(() -> TerrainPlanner.plan(req, parallel));
+                sink += last.future().join().total();
+                long waited = System.nanoTime() - t0;
+                for (var t : tickets) sink += t.future().join().total();
+                waits[0] = waited;
+            };
+            for (int i = 0; i < 10; i++) round.run();
+            long[] ns = new long[REPS];
+            for (int i = 0; i < REPS; i++) {
+                round.run();
+                ns[i] = waits[0];
+                CSV.append("engine-marker,").append(mode).append(',').append(lane.settings().workers()).append(',').append(queued)
+                    .append(',').append(i).append(',').append(ns[i]).append('\n');
+            }
+            Arrays.sort(ns);
+            line(String.format(Locale.ROOT, "%-34s %9.3f %9.3f %9.3f", mode + " (" + lane.settings().workers() + " workers)",
+                ms(pct(ns, 50)), ms(pct(ns, 95)), ms(pct(ns, 99))));
+        }
+        dev.calamidade_awakening.compute.ComputeEngine.stopAll();
+        line("This is the server-thread wait at the commit marker; whether it shows up as MSPT in game needs the in-game matrix.");
         line("");
     }
 

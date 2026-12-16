@@ -42,12 +42,17 @@ Mod sets: **V** = NeoForge only, **C** = NeoForge + RimuLib + Calamidade (+ VFX 
 | T3 | One r24 edit on an anchored instance | MSPT of the marker tick | C | Planner on the server thread today |
 | G1 | `/vfxbench stress`, `hero`, `ultimate` | frame p50/p95/p99 | C (client) | Client cost of effects |
 | G2 | G1 with the dedicated-server world over LAN | client frames + server `/tick query` | C | Integrated server stops sharing the CPU |
+| T4 | T1 to T3 with `compute.computeMode = CPU_MULTI`, then again with `VANILLA` | stats line (`compute` part: queue wait, run time, marker wait p50/p95/p99, utilisation), MSPT p95/p99, F3 frame time | C | Does the CPU_MULTI lane lower the marker tick without raising MSPT or frame time elsewhere? |
+| T5 | Switch the mode with `/neoforge config` or the config screen while an edit is planning | log, stats `switches`, no error | C | Safe switch between tasks |
 | D1 | S2 and T1 on a dedicated server (no GPU, `nogui`) | `/tick query` | V, C | Must work without any graphics class |
 
 ## Reading the results
 
 - Report p50 and the worst of the three readings; never only the mean.
 - A change counts only if it is larger than the spread between repeated V runs on the same machine.
+- For T4: the `/calamidade terrain stats` line prints MSPT of recent ticks and the lane stats. CPU_MULTI counts as a
+  gain only if MSPT p95/p99 and frame p95/p99 are no worse during the edit and the marker tick is shorter, by more
+  than the VANILLA run-to-run spread.
 - The phase B decision for terrain work (see [ranking](../project-applications/Calamidade.md#candidates-ranked-for-phases-b-and-c))
   depends on T1 to T3. The decision for trail work depends on G1.
 - Keep every raw output next to its summary under `engineering-knowledge/benchmarks/results/<date>-<machine>/` when

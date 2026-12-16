@@ -467,6 +467,8 @@ Config do servidor, seção `terrain` de `serverconfig/calamidade_awakening-serv
 | `terrainExplosionEvent` (0.11.1) | `true` | Toda edição passa também pelos eventos de explosão do NeoForge (veja [Compatibilidade](#compatibilidade-0111)): mods de proteção que protegem contra explosões protegem contra crateras. |
 | `terrainSpawnProtection` (0.11.1) | `true` | A área de `spawn-protection` do servidor dedicado fica intacta. |
 | `terrainSpawnShortcut` (0.21.x, experimental) | `true` | A proteção de spawn é respondida uma vez por edição, como o quadrado do vanilla, só quando a regra do servidor é comprovadamente a do vanilla (sem override nem mixin que a cite) e confere em posições de teste em três alturas; senão cada bloco é consultado. Desligue se um coremod mudar a regra. |
+| `compute.computeMode` (0.21.x, experimental) | `VANILLA` | Como rodam os planos de terreno. `VANILLA`: exatamente como antes (pool fixo de `max(1, min(2, cpus-2))` threads, fila sem limite, o marcador espera o plano). `CPU_MULTI`: fila de 64 que recusa em vez de bloquear (o plano é oferecido de novo a cada tick, ou feito no marcador), workers de prioridade baixa, um plano grande dividido por seções entre os workers e o marcador pega de volta um plano que nenhum worker começou. `AUTO`: reservado, roda como `VANILLA`. Pode mudar durante o jogo: o trabalho já aceito termina onde começou. |
+| `compute.computeWorkers` (0.21.x) | `0` | Workers do `CPU_MULTI`. `0`: metade dos processadores que sobram depois das threads do servidor e da renderização, no mínimo o tamanho do `VANILLA` e no máximo 4. Acima de 0: limitado a `cpus-1` e 8. |
 
 **Nunca tocados:** bedrock, blocos indestrutíveis (dureza < 0), blocos com block entity (baús, fornalhas, blocos de outros mods; salvo as duas opções acima) e a tag de blocos `calamidade_awakening:terrain_protected` (padrão: `#minecraft:wither_immune`, portais, molduras do End, reinforced deepslate, spawners, trial spawners e vaults). Datapacks podem estender a tag. Entidades dentro da área **não** são apagadas: dano e empurrão continuam nos cues.
 
@@ -914,6 +916,28 @@ worker, scanned cells and the section classification, waves and slices; server-t
 and worst tick, server MSPT; light checks queued, section packets and entries (and an estimate in KiB), border updates,
 chunks kept loaded, an estimate of prepared + undo memory; skipped (protected, guarded, unloaded); job clock vs game
 ticks. Inactive cost: nothing runs without jobs (the tick loop iterates empty lists).
+
+Since 0.21.x it also prints the server MSPT of the last 100 ticks (average, p50, p95, p99, worst) and, per compute
+lane, the mode, workers, queue capacity, pending and running tasks, worker utilization, accepted / refused (queue full)
+/ cancelled / taken back / done / failed tasks, submit cost, queue wait, run time and wait at the marker (p50/p95/p99),
+and for split plans the ranges run by the caller and by helpers. FPS p95/p99 stay in the client performance overlay.
+
+### 6b. Calamidade Compute Engine (0.21.x, phase B)
+
+Plans run on a lane of `compute/ComputeEngine` (decision 0005 in engineering-knowledge). `computeMode = VANILLA` (the
+default) is the pool of before, unchanged. `CPU_MULTI`:
+
+- the queue holds 64 plans; a full queue refuses the plan (backpressure) and the run stays `PLANNING` until a later tick
+  queues it, or its marker plans it on the server thread;
+- at the marker, a plan that no worker started is taken back and planned on the server thread, split by sections across
+  the lane's workers (`TerrainPlanner.plan(request, parallel)`); a plan already running is waited for, as before;
+- anchored instances (planned at the marker since 0.11) are split the same way;
+- the commit still writes its first batch in the marker's tick: the wait is shortened, never moved, so effects keep
+  their impact frame. Workers only run the pure planner (no world, entity or mod code).
+
+Split plans are checked equal to the sequential plan (entries, waves, classifier counters) for reversed, shuffled,
+threaded and engine splits (`testTerrain`); the lanes themselves in `testCompute`. Gains in game are not claimed until
+measured on a player's machine (in-game matrix in engineering-knowledge).
 
 ### 7. Measurements in game (dedicated server, `./gradlew testeJogo`, this container)
 

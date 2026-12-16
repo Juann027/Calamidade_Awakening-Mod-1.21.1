@@ -35,3 +35,22 @@ a hard per-tick budget. Calamidade's phase B should copy the *pattern* (no code 
 | Both | — | Route search worker count from a mode | [hypothesis]; LearnerLib's 1 worker may already be enough |
 
 LearnerLib must stay usable without Calamidade. Nothing here proposes a dependency.
+
+## Reusable from phase B (2026-12-16) [code in Calamidade, hypothesis for LearnerLib]
+
+Patterns that LearnerLib could copy into its own code if the user wants; nothing was changed there and no dependency
+is proposed.
+
+- **Refuse, then keep in order.** A bounded queue that returns "no room" instead of throwing lets the owner thread
+  keep refused work in arrival order and offer it again each tick. LearnerLib's route queue rejects with an
+  exception today [code, phase A read]; the Calamidade version (`ComputeLane.submit` returning `null`, `hasRoom()`)
+  avoids exception cost on a busy tick.
+- **Take back instead of waiting.** When the owner thread needs a result that is still queued, it can claim the
+  ticket and run it itself (`runHere`), with an atomic state so it runs exactly once. Useful wherever LearnerLib
+  would otherwise block on a future.
+- **Identity mode.** Keeping the old executor as a selectable mode (VANILLA) made every new behaviour opt-in and
+  reversible, and gave a same-binary baseline for measurements.
+- **Test under one CPU.** Concurrency tests that pass on four cores can hide ordering bugs; running them under
+  `taskset -c 0` found two in Calamidade.
+- **Latency histograms with fixed buckets** (256 quarter-power-of-two buckets, no allocation per sample) give
+  p50/p95/p99 for queue wait and run time cheaply enough to stay on in production.

@@ -122,8 +122,38 @@ public final class TerrainPlanner {
      * A progressive edit ({@link TerrainEdit#progression()}) is then ordered in waves by {@link TerrainSchedule}.
      */
     public static TerrainPlan plan(Request request) {
+        return plan(request, Parallel.SEQUENTIAL);
+    }
+
+    /**
+     * Runs {@code body} over the index range [0, n), split into ranges that may run at the same time on other threads
+     * (0.21.x compute study). The ranges cover every index exactly once; the call returns after all of them ran, with
+     * their writes visible to the caller, and rethrows the first failure.
+     */
+    @FunctionalInterface
+    public interface Parallel {
+        /** Everything on the calling thread, in order: the behaviour of {@link #plan(Request)}. */
+        Parallel SEQUENTIAL = (n, body) -> { if (n > 0) body.run(0, n); };
+
+        void forRanges(int n, Range body);
+
+        /** Work over the indices [from, to). Must touch only state owned by those indices, or read-only state. */
+        @FunctionalInterface
+        interface Range {
+            void run(int from, int to);
+        }
+    }
+
+    /**
+     * {@link #plan(Request)} with the per-section work of the fast path split by {@code parallel} (0.21.x): the analytic
+     * classification, the cell scan of partial sections and the emission each run over independent sections, then the
+     * counts, bounds and section list are merged in section order. Identical entry by entry to {@link #plan(Request)}
+     * for any split and any order of the ranges ({@code AdvancedTerrainCheck}). The progressive schedule stays
+     * sequential.
+     */
+    public static TerrainPlan plan(Request request, Parallel parallel) {
         long t0 = System.nanoTime();
-        TerrainPlan plan = TerrainFastPlanner.plan(request);
+        TerrainPlan plan = TerrainFastPlanner.plan(request, parallel);
         if (request.edit().progression() != null)
             plan = TerrainSchedule.schedule(plan, request.edit(), request.ox(), request.oy(), request.oz(),
                 Basis.of(request.yaw(), request.pitch()));
