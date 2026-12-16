@@ -5,11 +5,11 @@ license="MIT"
 [[mods]]
 modId="consumidor"
 version="1.0.0"
-displayName="Consumidor do Calamidade"
-description="Exemplo mínimo de um mod que depende do Calamidade_Awakening sem Maven."
+displayName="Calamidade Consumer"
+description="Minimal example of a mod that depends on Calamidade_Awakening without Maven."
 
-# Obrigatório: o jogo recusa carregar sem o Calamidade. Para integração opcional use type="optional" e isole o código
-# que chama o Calamidade (veja docs/ai/usar-como-dependencia.md).
+# Required: the game refuses to load without Calamidade. For an optional integration use type="optional" and isolate
+# the code that calls Calamidade (see docs/getting-started/depend-on-calamidade.md).
 [[dependencies.consumidor]]
 modId="calamidade_awakening"
 type="required"
