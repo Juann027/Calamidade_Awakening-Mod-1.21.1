@@ -15,12 +15,12 @@ neoForge {
     mods { consumidor { sourceSet sourceSets.main } }
 }
 
-// ---- Calamidade_Awakening como dependência, sem Maven ----------------------------------------------------------
-// O JAR do Calamidade vem do release do GitHub e a RimuLib (dependência dele) do CurseForge; os dois são conferidos
-// por SHA-256 e ficam em libs/ (fora do git). Nenhum dos dois entra no seu JAR: quem joga instala os dois na pasta
-// mods, ao lado do seu mod. Para outra versão, troque calamidadeVersao e calamidadeSha256 pelos do release
-// (o SHA-256 está nas notas do release e em SHA256SUMS.txt). -Pcalamidade.url=... troca o endereço (espelho ou
-// arquivo local, por exemplo file:///caminho/calamidade_awakening-0.14.0.jar); o SHA-256 continua valendo.
+// ---- Calamidade_Awakening as a dependency, without Maven ------------------------------------------------------
+// The Calamidade JAR comes from the GitHub release and RimuLib (its dependency) from CurseForge; both are checked by
+// SHA-256 and kept in libs/ (outside git). Neither goes into your JAR: players install both in the mods folder, next
+// to your mod. For another version, replace calamidadeVersao and calamidadeSha256 with the release's values (the
+// SHA-256 is in the release notes and in SHA256SUMS.txt). -Pcalamidade.url=... changes the address (a mirror or a
+// local file, for example file:///path/calamidade_awakening-0.14.0.jar); the SHA-256 still applies.
 def calamidadeVersao = '0.14.0'
 def calamidadeSha256 = '02851af9f70ae404783bc8eaec985b065221828f0ecad8f35bd22d287bcb0cb7'
 def dependenciasBaixadas = [
@@ -42,31 +42,31 @@ def sha256De = { File arquivo ->
 }
 def baixarDependencias = tasks.register('baixarDependencias') {
     group = 'build setup'
-    description = 'Baixa o Calamidade_Awakening (release do GitHub) e a RimuLib (CurseForge) para libs/ e confere o SHA-256.'
+    description = 'Downloads Calamidade_Awakening (GitHub release) and RimuLib (CurseForge) into libs/ and checks their SHA-256.'
     dependenciasBaixadas.each { outputs.file(it.arquivo) }
     doLast {
         dependenciasBaixadas.each { dep ->
             File destino = dep.arquivo
             if (!destino.exists()) {
-                logger.lifecycle("Baixando ${dep.url}")
+                logger.lifecycle("Downloading ${dep.url}")
                 destino.parentFile.mkdirs()
                 def parcial = new File(destino.parentFile, destino.name + '.part')
                 new URI(dep.url).toURL().withInputStream { input -> parcial.withOutputStream { it << input } }
                 def baixado = sha256De(parcial)
                 if (baixado != dep.sha256) {
                     parcial.delete()
-                    throw new GradleException("SHA-256 de ${destino.name} não confere: ${baixado} (esperado ${dep.sha256})")
+                    throw new GradleException("SHA-256 of ${destino.name} does not match: ${baixado} (expected ${dep.sha256})")
                 }
-                if (!parcial.renameTo(destino)) throw new GradleException("Não foi possível gravar ${destino}")
+                if (!parcial.renameTo(destino)) throw new GradleException("Could not write ${destino}")
             }
             def atual = sha256De(destino)
             if (atual != dep.sha256)
-                throw new GradleException("SHA-256 de ${destino} não confere: ${atual} (esperado ${dep.sha256}). Apague o arquivo e rode de novo.")
+                throw new GradleException("SHA-256 of ${destino} does not match: ${atual} (expected ${dep.sha256}). Delete the file and run again.")
         }
     }
 }
 def jarsBaixados = files(dependenciasBaixadas.collect { it.arquivo }).builtBy(baixarDependencias)
 dependencies {
-    compileOnly jarsBaixados   // compila contra a API do Calamidade (e os tipos da RimuLib que ela expõe), sem embutir
-    runtimeOnly jarsBaixados   // e carrega os dois mods no runClient e no runServer
+    compileOnly jarsBaixados   // compiles against the Calamidade API (and the RimuLib types it exposes) without bundling
+    runtimeOnly jarsBaixados   // and loads both mods in runClient and runServer
 }

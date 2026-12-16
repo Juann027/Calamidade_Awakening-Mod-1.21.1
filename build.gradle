@@ -746,7 +746,7 @@ tasks.register('checkCeuReferencia', Exec) {
 // 0.8.0: as receitas de docs/ai/receitas/ trazem o código dos efeitos reais do vfx-sample. Cada bloco de código
 // precedido por "<!-- arquivo: caminho -->" precisa ser idêntico ao arquivo. syncRecipes copia os arquivos para os
 // blocos; checkRecipes (parte do build) falha se algum bloco divergir. 0.10.0: o modelo de dependência
-// (docs/ai/usar-como-dependencia.md) é conferido do mesmo jeito contra examples/consumidor.
+// (docs/getting-started/depend-on-calamidade.md since the English docs) é conferido do mesmo jeito contra examples/consumidor.
 def recipeBlocks = ~/<!-- arquivo: (\S+) -->\n```(\w+)\n((?:(?!```)[\s\S])*)```/
 ['syncRecipes': false, 'checkRecipes': true].each { taskName, checkOnly ->
     tasks.register(taskName) {
@@ -755,7 +755,7 @@ def recipeBlocks = ~/<!-- arquivo: (\S+) -->\n```(\w+)\n((?:(?!```)[\s\S])*)```/
             : 'Copia o código do vfx-sample para os blocos das receitas em docs/ai/receitas/.'
         def root = layout.projectDirectory.asFile
         def docs = layout.projectDirectory.dir('docs/ai/receitas').asFile
-        def dependency = layout.projectDirectory.file('docs/ai/usar-como-dependencia.md').asFile
+        def dependency = layout.projectDirectory.file('docs/getting-started/depend-on-calamidade.md').asFile
         def trailsChapter = layout.projectDirectory.file('docs/systems/TRAILS.md').asFile
         inputs.file(trailsChapter)
         inputs.dir(docs)

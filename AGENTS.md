@@ -96,7 +96,7 @@ The client derives everything from the instance clock: no per-tick packets. Netw
    closest recipe in [docs/ai/receitas/](docs/ai/receitas/README.md).
 3. **Script.** Phases, tracks and markers on one `Timeline` ([Timeline](docs/systems/TIMELINE.md)); `sustain` for
    ambient effects ended with `release()`; `withPriority(HERO)` only for the protagonist.
-4. **Visuals.** Register each system after the timeline; read the "Agent notes" of its [system chapter](docs/README.md#systems)
+4. **Visuals.** Register each system after the timeline; read the "Agent notes" of its [system chapter](docs/README.md#3-system-guides)
    before using it. Registration order: `Effects.register` → `timeline` → `atmosphere` / `beams` → `lights` →
    `terrain` / `sky` → `cue`.
 5. **Gameplay.** Damage and consequences in `Effects.cue` on a marker; triggers with `EffectTriggers`; orientation with
@@ -137,9 +137,13 @@ A result already recorded in `docs/VALIDACAO.md` for the same relevant code may 
 
 ## Language
 
-English-first: everything new or substantially modified is English. Do not translate the historical Portuguese docs
-(postponed by the maintainer) and never rename persistent identifiers, packages, namespaces or compatibility aliases
-for language. Portuguese command and task names remain as deprecated aliases; docs recommend only the English names.
+English only for documentation: everything new or substantially modified is English, and the maintainer wants the
+remaining Portuguese chapters moved to English step by step, following the reading order in
+[docs/README.md](docs/README.md). When a Portuguese page gets an English replacement, copy the original unchanged to
+`docs/archive/pt/` and leave a short redirect at the old path so existing links keep working. Never rename persistent
+identifiers, packages, namespaces, file paths that tooling reads, or compatibility aliases for language. Portuguese
+command and task names remain as deprecated aliases; docs recommend only the English names. `pt_br.json` stays as an
+optional in-game translation.
 
 ## Documentation routing
 
@@ -147,11 +151,13 @@ Read only what the task needs.
 
 | Need | Read |
 |---|---|
+| Installing, first effect, publishing an addon | [docs/getting-started/](docs/README.md#1-getting-started) |
 | Which API for which visual | [docs/ai/DECISION-GUIDE.md](docs/ai/DECISION-GUIDE.md) |
-| A system's API, agent notes, limits and history | [docs/systems/](docs/README.md#systems) (Lighting, Beams, Trails, Terrain, Decals, Particles, Materials & Emission, Impact & Distortion, Sky & Atmosphere, Celestial, Models, Cinematics, Bosses, Timeline, Integration & Networking, Atlas) |
+| A system's API, agent notes, limits and history | [docs/systems/](docs/README.md#3-system-guides) (Lighting, Beams, Trails, Terrain, Decals, Particles, Materials & Emission, Impact & Distortion, Sky & Atmosphere, Celestial, Models, Cinematics, Bosses, Timeline, Integration & Networking, Atlas) |
+| Public types by module | [docs/api/README.md](docs/api/README.md) |
 | Exact signatures | [docs/ai/API-REFERENCIA.md](docs/ai/API-REFERENCIA.md) (generated, never edit by hand) |
 | Working examples | [docs/ai/receitas/](docs/ai/receitas/README.md), `examples/vfx-sample` |
-| Depending on Calamidade from another mod | [docs/ai/usar-como-dependencia.md](docs/ai/usar-como-dependencia.md) |
+| Depending on Calamidade from another mod | [docs/getting-started/depend-on-calamidade.md](docs/getting-started/depend-on-calamidade.md) |
 | Code locations, owners, build and test tasks | [docs/REPO_MAP.md](docs/REPO_MAP.md) |
 | Limits, budgets, known problems | [docs/LIMITATIONS.md](docs/LIMITATIONS.md) |
 | RimuLib boundaries and migration plan | [docs/RIMULIB.md](docs/RIMULIB.md) |

@@ -13,14 +13,15 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 
 /**
- * Mod mínimo que usa o Calamidade_Awakening como biblioteca (docs/ai/usar-como-dependencia.md): registra um efeito
- * no construtor e o dispara, preso ao jogador e virado para o alvo, a cada golpe que o jogador acerta.
+ * Minimal mod that uses Calamidade_Awakening as a library (docs/getting-started/depend-on-calamidade.md): registers
+ * an effect in the constructor and fires it, attached to the player and turned toward the target, on every hit the
+ * player lands.
  */
 @Mod("consumidor")
 public final class Consumidor {
     static final ResourceLocation GOLPE = ResourceLocation.fromNamespaceAndPath("consumidor", "golpe");
 
-    /** Feixe curto do peito do jogador para a frente, na direção do alvo; recarga de 10 ticks. */
+    /** Short beam from the player's chest forward, toward the target; 10-tick cooldown. */
     static final EffectTriggers.EntityTrigger GATILHO = EffectTriggers.entity(GOLPE).offset(0, 1.2, .4).cooldown(10);
 
     public Consumidor() {
