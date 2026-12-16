@@ -1,56 +1,92 @@
-# Calamidade_Awakening documentation
+# Calamidade Awakening documentation
 
-Documentation is organised **by system** since 0.17.2. Each system chapter starts with an English "At a glance" block
-(API, engine code, tests, laboratory), then the agent notes for that system, then the original chapters of every
-version that built it, verbatim, as numbered parts. The old version-named files (`LUZ-0.9.md`, `BEAM-0.16.5.md`...)
-are short redirect pages. English is canonical; older parts stay in Portuguese until a deliberate migration.
+Read the sections in order: each one assumes the ones before it. English is the project's language. Pages marked
+**(PT)** are older chapters still in Portuguese; every system chapter already opens with an English overview.
 
-## Start here
+## 1. Getting started
 
-| You want to... | Read |
+| Page | For |
 |---|---|
-| Install and play | [JOGAR.md](JOGAR.md) |
-| Pick the right API for a visual | [ai/DECISION-GUIDE.md](ai/DECISION-GUIDE.md) |
-| Write an addon effect | [systems/INTEGRATION.md](systems/INTEGRATION.md), [ai/receitas/](ai/receitas/README.md), [ai/API-REFERENCIA.md](ai/API-REFERENCIA.md) (generated) |
-| Depend on Calamidade from another mod | [ai/usar-como-dependencia.md](ai/usar-como-dependencia.md) |
-| Find code, owners, build and test tasks | [REPO_MAP.md](REPO_MAP.md) |
-| Know the limits and known problems | [LIMITATIONS.md](LIMITATIONS.md) |
-| Look up a command | [COMMANDS.md](COMMANDS.md) |
-| See what changed | [CHANGELOG.md](CHANGELOG.md) |
-| See what comes next | [ROADMAP.md](ROADMAP.md) |
-| Understand the RimuLib dependency | [RIMULIB.md](RIMULIB.md) |
-| Build, check and publish | [RELEASING.md](RELEASING.md) |
+| [Install and play](getting-started/installation.md) | Players and server owners: JARs, keys, Star Atlas, quality and accessibility. |
+| [Your first effect](getting-started/first-effect.md) | Mod developers: run the example addon, register, start and stop an effect. |
+| [Depend on Calamidade](getting-started/depend-on-calamidade.md) | Using Calamidade from your own repository, without Maven. |
+| [Publish an addon ability](getting-started/publish-an-addon.md) | Atlas and Focus cards, camera, HUD and custom shaders. |
 
-## Systems
+## 2. Choosing an API
 
-| System | Chapter | Consolidates |
+- [Decision guide](ai/DECISION-GUIDE.md): which API fits the visual you want.
+- [Timeline, priority and frame budget](systems/TIMELINE.md) **(PT)**: how every effect is scripted and budgeted.
+- [Integration and networking](systems/INTEGRATION.md): network channels, server cues, advanced client hooks and
+  integration with other mods (parts in PT).
+
+<a id="systems"></a>
+
+## 3. System guides
+
+Each chapter opens with an English "At a glance" block (API, engine code, tests, laboratory) and agent notes, then the
+original chapters of every version that built the system, as numbered parts.
+
+| System | Chapter | Language |
 |---|---|---|
-| Lighting | [systems/LIGHTING.md](systems/LIGHTING.md) | LUZ-0.9, LUZ-0.15 |
-| Beams | [systems/BEAMS.md](systems/BEAMS.md) | FEIXES-0.9, BEAM-0.16.5 |
-| Trails & Ribbons | [systems/TRAILS.md](systems/TRAILS.md) | TRAILS-0.16 |
-| Terrain | [systems/TERRAIN.md](systems/TERRAIN.md) | TERRENO-0.11, TERRAIN-0.16.6 |
-| Decals & Surface FX | [systems/DECALS.md](systems/DECALS.md) | DECALS-0.16.7 |
-| Particles | [systems/PARTICLES.md](systems/PARTICLES.md) | PARTICLES-0.16.8 |
-| Materials & Emission | [systems/MATERIALS_EMISSION.md](systems/MATERIALS_EMISSION.md) | EMISSION-0.16.1, MATERIAL-0.16.4 |
-| Impact & Distortion | [systems/IMPACT_DISTORTION.md](systems/IMPACT_DISTORTION.md) | IMPACT-0.16.3 |
-| Sky & Atmosphere | [systems/SKY_ATMOSPHERE.md](systems/SKY_ATMOSPHERE.md) | ATMOSFERA-0.8, CEU-0.12, CEU-PERSONALIZADO, SKY-0.16.2 |
-| Celestial Rendering | [systems/CELESTIAL.md](systems/CELESTIAL.md) | CELESTIAL-0.16.1, CELESTIAL-0.16.9 |
-| Models & Blockbench | [systems/MODELS.md](systems/MODELS.md) | MODELS-0.17.0 |
-| Cinematics & Synthetic Space | [systems/CINEMATICS.md](systems/CINEMATICS.md) | CINEMATIC-0.17.1 |
-| Bosses | [systems/BOSSES.md](systems/BOSSES.md) | BOSSES-0.13 |
-| Timeline, Priority & Frame Budget | [systems/TIMELINE.md](systems/TIMELINE.md) | TIMELINE-0.7, PRIORIDADE-0.9 |
-| Integration & Networking | [systems/INTEGRATION.md](systems/INTEGRATION.md) | API-0.3, ADDONS-0.4, GAMEPLAY-0.5, AVANCADO-0.6, INTEGRACAO-0.10 |
-| Star Atlas (in-world UI) | [systems/ATLAS.md](systems/ATLAS.md) | ATLAS-0.11.2 |
+| Lighting | [systems/LIGHTING.md](systems/LIGHTING.md) | English and PT parts |
+| Beams | [systems/BEAMS.md](systems/BEAMS.md) | English and PT parts |
+| Trails & Ribbons | [systems/TRAILS.md](systems/TRAILS.md) | English |
+| Particles | [systems/PARTICLES.md](systems/PARTICLES.md) | English |
+| Decals & Surface FX | [systems/DECALS.md](systems/DECALS.md) | English |
+| Materials & Emission | [systems/MATERIALS_EMISSION.md](systems/MATERIALS_EMISSION.md) | English |
+| Impact & Distortion | [systems/IMPACT_DISTORTION.md](systems/IMPACT_DISTORTION.md) | English |
+| Sky & Atmosphere | [systems/SKY_ATMOSPHERE.md](systems/SKY_ATMOSPHERE.md) | English and PT parts |
+| Celestial Rendering | [systems/CELESTIAL.md](systems/CELESTIAL.md) | English |
+| Models & Blockbench | [systems/MODELS.md](systems/MODELS.md) | English |
+| Cinematics & Synthetic Space | [systems/CINEMATICS.md](systems/CINEMATICS.md) | English |
+| Terrain | [systems/TERRAIN.md](systems/TERRAIN.md) | English and PT parts |
+| Bosses | [systems/BOSSES.md](systems/BOSSES.md) | PT, English overview |
+| Star Atlas (in-world UI) | [systems/ATLAS.md](systems/ATLAS.md) | PT, English overview |
 
-## Engine-wide chapters
+## 4. Recipes
 
-- [ARQUITETURA.md](ARQUITETURA.md) — engine architecture (Portuguese).
-- [HABILIDADES.md](HABILIDADES.md) — built-in abilities inside the engine (Portuguese).
-- [TESTE-REAL.md](TESTE-REAL.md) — manual tests on a real GPU and in multiplayer.
-- [VALIDACAO.md](VALIDACAO.md) — validation record: what was executed, measured and still pending, per version.
-- [REBRANDING.md](REBRANDING.md) — where the project identity lives, for a future rename.
-- [BRANCHES.md](BRANCHES.md) — remote branch inventory and safe cleanup list (nothing deleted).
-- [archive/](archive/ESTUDO-SA-SERIES.md) — historical studies outside the manual.
+[Effect recipes](ai/receitas/README.md): 30 complete effects taken from the example addon, each testable with
+`/vfxsample recipe <name>`. The code in each page is checked against the example by the build. Recipes 1 to 28 are
+**(PT)** prose around the shared code; 29 and 30 are in English.
+
+## 5. API reference
+
+- [API reference by module](api/README.md): the public types grouped by what they are for.
+- [Full API reference](ai/API-REFERENCIA.md): every public member with its Javadoc, generated from the compiled JAR
+  (`./gradlew apiDocs`; the build fails if it is out of date).
+- [GLSL guide](ai/glsl.md) **(PT)**: how RimuLib assembles shaders and the `calamidade_fx.glsl` library.
+
+## 6. Reference
+
+| Page | Contents |
+|---|---|
+| [COMMANDS.md](COMMANDS.md) | In-game commands and Gradle tasks. |
+| [LIMITATIONS.md](LIMITATIONS.md) | Known problems, limits and untested setups. |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each version (older entries in PT). |
+| [ROADMAP.md](ROADMAP.md) | What comes next. |
+| [RIMULIB.md](RIMULIB.md) | The RimuLib dependency. |
+| [ARQUITETURA.md](ARQUITETURA.md) **(PT)** | Engine architecture. |
+| [HABILIDADES.md](HABILIDADES.md) **(PT)** | The built-in abilities inside the engine. |
+
+## 7. Contributing
+
+| Page | Contents |
+|---|---|
+| [AGENTS.md](../AGENTS.md) | Rules and workflow for contributors and AI agents. |
+| [REPO_MAP.md](REPO_MAP.md) | Where the code is; build and test tasks. |
+| [RELEASING.md](RELEASING.md) | Build, check and publish a release. |
+| [VALIDACAO.md](VALIDACAO.md) | Validation record: what was executed, measured and still pending, per version (parts in PT). |
+| [TESTE-REAL.md](TESTE-REAL.md) | Manual tests on a real GPU and in multiplayer (parts in PT). |
+| [BRANCHES.md](BRANCHES.md) | Remote branch inventory. |
+| [REBRANDING.md](REBRANDING.md) | Where the project identity lives, for a future rename. |
+
+## 8. Archive
+
+- [archive/pt/](archive/pt/JOGAR.md): Portuguese originals of pages that now have an English version, kept unchanged
+  for history.
+- [archive/ESTUDO-SA-SERIES.md](archive/ESTUDO-SA-SERIES.md): historical study outside the manual.
+- The version-named files in `docs/` (`LUZ-0.9.md`, `BEAM-0.16.5.md`...) are short redirect pages to the system
+  chapters, kept so old links keep working.
 
 A single-file manual of all chapters can be generated with `python3 scripts/gerar_manual.py` (written to
 `build/docs/MANUAL-GERAL.md`, not tracked).
