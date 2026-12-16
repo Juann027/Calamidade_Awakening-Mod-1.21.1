@@ -26,6 +26,10 @@ free block, a checkerboard and a free layer pass the probes). The shortcut now r
 vanilla's code, keeps the probes as a second line, and has an off switch. Without the proof the behaviour is exactly
 the pre-0.21.x one.
 
+The independent review then showed that "no mixin names the method" missed refmap names, regex and dynamic selectors
+and class-level annotations. The proof now refuses on any selector it cannot resolve to a real member of the server
+classes, so an unknown name counts as a possible match ([phase B guard](../benchmarks/phase-b-guard.md)).
+
 ## Reversal
 
 Revert the commit on `dev/compute-b-guard`; `TerrainGuard` returns to per-position calls and hash matching.
