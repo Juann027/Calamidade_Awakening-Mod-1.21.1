@@ -91,22 +91,26 @@ public final class ComputeLane {
         if (settings.mode() == ComputeMode.VANILLA) {
             this.executor = VANILLA_POOLS.computeIfAbsent(spec.name() + "/" + settings.workers(), k ->
                 new ThreadPoolExecutor(settings.workers(), settings.workers(), 0L, TimeUnit.MILLISECONDS,
-                    new LinkedBlockingQueue<>(), factory(spec.threadName(), Thread.NORM_PRIORITY)));
+                    new LinkedBlockingQueue<>(), factory(spec.threadName(), INHERIT)));
             this.shared = true;
         } else {
             BlockingQueue<Runnable> queue = new ArrayBlockingQueue<>(settings.queueCapacity());
-            this.executor = new ThreadPoolExecutor(settings.workers(), settings.workers(), 30L, TimeUnit.SECONDS, queue,
-                factory(spec.threadName(), settings.lowPriority() ? Thread.NORM_PRIORITY - 1 : Thread.NORM_PRIORITY));
-            this.executor.allowCoreThreadTimeOut(true);
+            // Threads stay once started (parked while idle): a timeout would make the server thread create them again
+            // on the next plan. A retired lane's threads exit when its queue is empty.
+            this.executor = new ThreadPoolExecutor(settings.workers(), settings.workers(), 0L, TimeUnit.MILLISECONDS, queue,
+                factory(spec.threadName(), settings.lowPriority() ? Thread.NORM_PRIORITY - 1 : INHERIT));
             this.shared = false;
         }
     }
+
+    /** Thread priority left as the creating thread's, as {@code Executors.newFixedThreadPool} with a plain factory did. */
+    private static final int INHERIT = -1;
 
     private static ThreadFactory factory(String name, int priority) {
         return runnable -> {
             Thread thread = new Thread(runnable, name);
             thread.setDaemon(true);
-            thread.setPriority(priority);
+            if (priority != INHERIT) thread.setPriority(priority);
             return thread;
         };
     }
@@ -145,6 +149,11 @@ public final class ComputeLane {
         }
     }
 
+    /** True when {@link #submit} would accept work now (VANILLA always; CPU_MULTI while its queue has room). */
+    public boolean hasRoom() {
+        return shared || !retired && executor.getQueue().remainingCapacity() > 0;
+    }
+
     /** Records how long a caller waited for a ticket of this lane at a point where it needed the result. */
     public void recordMarkerWait(long nanos) { markerWait.record(nanos); }
 
@@ -157,14 +166,15 @@ public final class ComputeLane {
     /**
      * Runs {@code body} over [0, n) and returns when every index ran, with the ranges' writes visible to the caller;
      * rethrows the first failure (the other ranges still finish or are skipped). VANILLA: one range, on the caller.
-     * CPU_MULTI: up to {@code 4 × (workers + 1)} contiguous ranges; helpers are offered to the pool (refused ones are
-     * simply not used) and the caller takes ranges too, so it never waits for a range nobody started.
+     * CPU_MULTI: up to {@code 16 × (workers + 1)} contiguous ranges, small so the caller never waits long for a range a
+     * helper took; helpers are offered to the pool (refused ones are simply not used) and run at normal priority while
+     * they serve the caller; the caller takes ranges too, so it never waits for a range nobody started.
      */
     public void forRanges(int n, RangeBody body) {
         if (n <= 0) return;
         parallelCalls.increment();
         int helpers = settings.mode() == ComputeMode.CPU_MULTI && !retired ? settings.workers() : 0;
-        int ranges = Math.min(n, (helpers + 1) * 4);
+        int ranges = Math.min(n, (helpers + 1) * 16);
         if (helpers == 0 || ranges <= 1) {
             parallelInline.increment();
             body.run(0, n);
@@ -205,8 +215,16 @@ public final class ComputeLane {
 
         void help() {
             long t0 = System.nanoTime();
-            work(false);
-            busyNanos.add(System.nanoTime() - t0);
+            Thread self = Thread.currentThread();
+            int priority = self.getPriority();
+            // The caller (the server thread at a marker) waits for the ranges a helper takes: serve it at normal priority.
+            if (priority < Thread.NORM_PRIORITY) self.setPriority(Thread.NORM_PRIORITY);
+            try {
+                work(false);
+            } finally {
+                if (self.getPriority() != priority) self.setPriority(priority);
+                busyNanos.add(System.nanoTime() - t0);
+            }
         }
 
         void work(boolean caller) {
@@ -228,7 +246,7 @@ public final class ComputeLane {
             synchronized (this) {
                 while (done.get() < ranges) {
                     try {
-                        wait(1);
+                        wait();   // the last range notifies under this monitor: no lost wake-up
                     } catch (InterruptedException e) {
                         interrupted = true;
                     }

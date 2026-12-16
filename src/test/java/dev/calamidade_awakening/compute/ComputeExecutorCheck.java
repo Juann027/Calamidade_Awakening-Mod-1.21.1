@@ -62,10 +62,19 @@ public final class ComputeExecutorCheck {
         for (var t : tickets) {
             require(t != null, "VANILLA never refuses");
             Thread thread = t.future().join();
-            require(thread.getName().equals("Calamidade check worker") && thread.isDaemon()
-                && thread.getPriority() == Thread.NORM_PRIORITY, "VANILLA threads as before: " + thread);
+            require(thread.getName().equals("Calamidade check worker") && thread.isDaemon(), "VANILLA threads as before: " + thread);
         }
         require(b.submit(Thread::currentThread).future().join().getName().equals("Calamidade check worker"), "shared pool");
+        // Priority: inherited from the thread that creates the pool's threads (the server thread in game, priority 8
+        // on machines with more than 4 processors), as Executors.newFixedThreadPool with a plain factory did.
+        ComputeLane.Spec raised = new ComputeLane.Spec("check priority", "Calamidade check priority", 1);
+        Thread[] seen = new Thread[1];
+        Thread creator = new Thread(() -> seen[0] = new ComputeLane(raised, ComputeLane.settings(raised, ComputeMode.VANILLA, 0, 12))
+            .submit(Thread::currentThread).future().join(), "check server thread");
+        creator.setPriority(8);
+        creator.start();
+        try { creator.join(20_000); } catch (InterruptedException e) { throw new AssertionError(e); }
+        require(seen[0] != null && seen[0].getPriority() == 8, "VANILLA workers inherit the creating thread's priority: " + seen[0]);
         // A cancelled ticket is skipped when a worker reaches it (as a cancelled supplyAsync).
         CountDownLatch gate = new CountDownLatch(1);
         AtomicInteger ran = new AtomicInteger();
@@ -119,6 +128,10 @@ public final class ComputeExecutorCheck {
         require(lane.pending() == 0, "cancel takes it out of the queue");
         require(!victim.cancel() && !victim.runHere(() -> 9), "a cancelled ticket cannot be cancelled or run again");
         require(!blocker.cancel(), "a running ticket is not stopped by cancel");
+        var takeBack = lane.submit(() -> -1);
+        require(takeBack.runHere(() -> 7) && takeBack.future().join() == 7 && lane.pending() == 0 && lane.stolen.sum() == 1,
+            "a queued ticket is taken back by the caller and leaves the queue");
+        require(!takeBack.runHere(() -> 8) && !takeBack.cancel(), "a ticket taken back runs once");
         gate.countDown();
         require(blocker.future().isCancelled(), "its future reads cancelled, as before");
         lane.submit(() -> 0).future().join();
@@ -152,7 +165,7 @@ public final class ComputeExecutorCheck {
         while (!lane.terminated() && System.nanoTime() < deadline) Thread.onSpinWait();
         require(lane.terminated(), "retired lane finishes its accepted work");
         for (int i = 0; i < n; i++) require(runs.get(i) == 1, "ticket " + i + " ran " + runs.get(i) + " times");
-        require(here.get() > 0, "the caller took some queued tickets (" + here.get() + ", " + refused.get() + " refused)");
+        System.out.println("  exactly once on " + n + " tickets (" + here.get() + " taken back by the caller, " + refused.get() + " refused)");
     }
 
     /** Every index of [0, n) runs exactly once, and the writes of helpers are visible to the caller. */
@@ -166,6 +179,20 @@ public final class ComputeExecutorCheck {
             for (int i = 0; i < n; i++) require(hits[i] == 1, "round " + round + " index " + i + " ran " + hits[i] + " times");
         }
         require(lane.rangesByHelpers.sum() > 0, "helpers took part");
+        int[] priorities = new int[64];
+        AtomicInteger k = new AtomicInteger();
+        for (int round = 0; round < 20; round++)
+            lane.forRanges(4000, (from, to) -> {
+                if (!Thread.currentThread().getName().startsWith("main")) {
+                    int i = k.getAndIncrement();
+                    if (i < priorities.length) priorities[i] = Thread.currentThread().getPriority();
+                }
+                for (long spin = System.nanoTime(); System.nanoTime() - spin < 2_000; ) Thread.onSpinWait();
+            });
+        for (int i = 0; i < Math.min(k.get(), priorities.length); i++)
+            require(priorities[i] == Thread.NORM_PRIORITY, "helpers serve the caller at normal priority: " + priorities[i]);
+        Thread after = lane.submit(Thread::currentThread).future().join();
+        require(after.getPriority() == Thread.NORM_PRIORITY - 1, "a helper goes back to low priority afterwards");
         lane.retire();
     }
 

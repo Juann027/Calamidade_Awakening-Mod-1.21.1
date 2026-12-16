@@ -27,7 +27,8 @@ public final class ComputeEngine {
         if (current != null && current.settings().equals(want)) return current;
         if (current != null) {
             current.retire();
-            RETIRED.add(current);
+            // A VANILLA lane shares the process-wide pool and never terminates: nothing of it to wait for.
+            if (current.mode() != ComputeMode.VANILLA) RETIRED.add(current);
             switches++;
         }
         RETIRED.removeIf(ComputeLane::terminated);

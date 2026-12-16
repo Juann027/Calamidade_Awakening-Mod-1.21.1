@@ -73,6 +73,8 @@ public final class TerrainWorks {
         Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors() - 2)));
     private static final Map<Long, Instance> INSTANCES = new HashMap<>();
     private static final List<TerrainJob> JOBS = new ArrayList<>();
+    /** 0.21.x: runs a full CPU_MULTI queue refused, offered again in arrival order as the queue frees up. */
+    private static final List<Run> DEFERRED = new ArrayList<>();
     /** (0.16.6) Runs waiting for an overlapping commit to finish, in arrival order. */
     private static final List<Run> QUEUED = new ArrayList<>();
     /** (0.16.6) Ticks after which a protection check made before the marker is run again at the commit. */
@@ -284,17 +286,36 @@ public final class TerrainWorks {
     private static void submit(Run run) {
         run.state = State.PLANNING;
         run.request = request(run);
-        offer(run);
+        submitOrDefer(run);
     }
 
     /**
      * Queues the plan of a PLANNING run. A full CPU_MULTI queue refuses it (backpressure): the run stays PLANNING with
-     * no future and is offered again every tick, or planned on the server thread at its marker if it gets there first.
+     * no future, waits in {@link #DEFERRED} and is offered again, in arrival order, when the queue has room, or is
+     * planned on the server thread at its marker if it gets there first. True when queued.
      */
-    private static void offer(Run run) {
+    private static boolean offer(Run run) {
         TerrainPlanner.Request request = run.request;
         run.ticket = lane().submit(() -> TerrainPlanner.plan(request));
         run.future = run.ticket == null ? null : run.ticket.future();
+        return run.ticket != null;
+    }
+
+    private static void submitOrDefer(Run run) {
+        if (!DEFERRED.isEmpty() || !offer(run)) DEFERRED.add(run);   // never overtake runs already waiting
+    }
+
+    /** Offers deferred runs again, oldest first, while the lane has room; drops those planned or ended meanwhile. */
+    private static void offerDeferred() {
+        for (Iterator<Run> it = DEFERRED.iterator(); it.hasNext(); ) {
+            Run run = it.next();
+            if (run.state != State.PLANNING || run.future != null || !INSTANCES.containsKey(run.instance.event.order())) {
+                it.remove();
+                continue;
+            }
+            if (!lane().hasRoom() || !offer(run)) return;
+            it.remove();
+        }
     }
 
     /** Drops a plan that will not be used: a queued one never runs, a running one finishes and is ignored. */
@@ -312,9 +333,10 @@ public final class TerrainWorks {
         long t0 = System.nanoTime();
         if (run.future == null) {
             ComputeLane lane = lane();
+            DEFERRED.remove(run);
             try {
                 run.future = CompletableFuture.completedFuture(TerrainPlanner.plan(run.request, split(lane)));
-            } catch (RuntimeException failure) {
+            } catch (Throwable failure) {   // as a worker would: any failure refuses the edit, never the server tick
                 run.future = CompletableFuture.failedFuture(failure);
             }
             lane.recordMarkerWait(System.nanoTime() - t0);
@@ -542,10 +564,8 @@ public final class TerrainWorks {
     public static void tick(MinecraftServer server) {
         for (Instance instance : INSTANCES.values())
             for (Run run : instance.runs)
-                if (run != null && run.state == State.PLANNING) {
-                    if (run.future == null) offer(run);
-                    else if (run.future.isDone()) planned(run, true);
-                }
+                if (run != null && run.state == State.PLANNING && run.future != null && run.future.isDone()) planned(run, true);
+        if (!DEFERRED.isEmpty()) offerDeferred();
         // 0.16.6: runs waiting for an overlapping commit start once it is gone, after a fresh protection check.
         for (Iterator<Run> it = QUEUED.iterator(); it.hasNext(); ) {
             Run run = it.next();
@@ -893,6 +913,7 @@ public final class TerrainWorks {
         for (Instance instance : INSTANCES.values())
             for (Run run : instance.runs) if (run != null) dropPlan(run);
         ComputeEngine.stopAll();
+        DEFERRED.clear();
         INSTANCES.clear();
         JOBS.clear();
         QUEUED.clear();
