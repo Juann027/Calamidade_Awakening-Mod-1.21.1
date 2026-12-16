@@ -290,7 +290,7 @@ def main() -> int:
 
     print(f"""
 Done: {a.namespace}:{a.nome} ({pacote}.{classe}).
-1. Build the addon (the Calamidade JAR and RimuLib on the classpath; see docs/ai/usar-como-dependencia.md) and check the
+1. Build the addon (the Calamidade JAR and RimuLib on the classpath; see docs/getting-started/depend-on-calamidade.md) and check the
    manifest: calamidade_awakening with the versionRange of the engine you build against (e.g. "[0.15.0,0.16.0)") and
    rimulib "[1.3.0,2.0)".
 2. In game: /{a.namespace} effect {a.nome}{" or the card in the Atlas (N)" if a.cartao else ""}.

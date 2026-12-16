@@ -18,7 +18,11 @@ OUT = ROOT / "build" / "docs" / "MANUAL-GERAL.md"
 VERSION = re.search(r"^version = '([^']+)'", (ROOT / "build.gradle").read_text(encoding="utf-8"), re.M).group(1)
 
 CHAPTERS = [
-    ("JOGAR.md", "Playing and installing"),
+    ("getting-started/installation.md", "Install and play"),
+    ("getting-started/first-effect.md", "Your first effect"),
+    ("getting-started/depend-on-calamidade.md", "Depend on Calamidade"),
+    ("getting-started/publish-an-addon.md", "Publish an addon ability"),
+    ("api/README.md", "API reference by module"),
     ("systems/INTEGRATION.md", "Integration & Networking"),
     ("systems/TIMELINE.md", "Timeline, Priority & Frame Budget"),
     ("systems/SKY_ATMOSPHERE.md", "Sky & Atmosphere"),

@@ -8,7 +8,7 @@
 - **Public API:** `Effects` (register, start, cue, `Impact`), `Addons` (cards), `Point`, `Placement`, `EffectSource`, `EffectTriggers`; client `AddonLayers` (`world`, `hud`, `panel`, `post`, `film`, `start`).
 - **Engine code:** `net/StageNetwork` and the packets in `net/`, `client/ClientHooks`, `client/StageScene`, `client/RimuStageBackend`, `client/StageFilms`, `item/`.
 - **Tests:** `checkBudget` (`OrientationCheck`, `StageEventCheck`, `SourceCheck`, `TriggerCheck`), `./gradlew testGame`, `testOrphans`, `./gradlew -p examples/consumidor build`.
-- **Guides:** [docs/ai/usar-como-dependencia.md](../ai/usar-como-dependencia.md) (dependency without Maven), [docs/ai/glsl.md](../ai/glsl.md), [recipes](../ai/receitas/README.md) 1 to 6 and 14 to 17, [RimuLib boundaries](../RIMULIB.md).
+- **Guides:** [Depend on Calamidade](../getting-started/depend-on-calamidade.md) (dependency without Maven), [Your first effect](../getting-started/first-effect.md), [Publish an addon ability](../getting-started/publish-an-addon.md), [docs/ai/glsl.md](../ai/glsl.md), [recipes](../ai/receitas/README.md) 1 to 6 and 14 to 17, [RimuLib boundaries](../RIMULIB.md).
 
 ## Network channels
 
@@ -74,7 +74,7 @@ Task guidance moved here from `AGENTS.md` and the `calamidade-efeitos` skill in 
 - **Triggers (`EffectTriggers`, `static final`):** `item(id).offset(.3, -.25, .4).cooldown(30).durability(1)` with `use(...)` in `Item#use` and `attack(...)` in `hurtEnemy` (points EYES, CASTER, AIM, TARGET); `blockEntity(id).redstone().period(20)` / `.periodic(60)` / `.proximity(6)` with one `Component` per block entity and `tick()` in the server ticker (the instance ends when the block breaks or the chunk unloads); `entity(id).offset(0, 1.3, .4).cooldown(20)` with `fire(mob)` or `fire(mob, target)`.
 - **Sources and limits:** every instance has an `EffectSource` (PLAYER, ENTITY, BLOCK, SCRIPT). Server default: 16 per player, 4 per mob, 2 per block, 16 of the 64 slots only for players. Over the limit, `Optional.empty()` without an error: handle the empty case. Cooldown per source and effect: `Placement.withCooldown`, `Effects.cooldownReady/cooldownLeft/startCooldown`.
 - **GeckoLib/rigs:** the animation runs on the client, the effect starts on the server on the same tick as `triggerAnim`; align Timeline markers to the keyframes (seconds × 20). Calamidade does not depend on GeckoLib.
-- Chapter: `docs/systems/INTEGRATION.md`. Recipes: 14 (oriented fan), 15 (staff), 16 (pillars), 17 (zombie). Dependency without Maven: `docs/ai/usar-como-dependencia.md`.
+- Chapter: `docs/systems/INTEGRATION.md`. Recipes: 14 (oriented fan), 15 (staff), 16 (pillars), 17 (zombie). Dependency without Maven: `docs/getting-started/depend-on-calamidade.md`.
 
 ### From the effect skill — Post-processing and shaders
 

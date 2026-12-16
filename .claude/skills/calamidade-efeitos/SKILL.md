@@ -17,7 +17,7 @@ examples: `docs/ai/receitas/`. Commands and tasks: `docs/REPO_MAP.md`, `docs/COM
 - Changing the script, visuals, camera or gameplay of an existing effect.
 - Giving a fight or an area a mood (sky, fog, darkness), a sky event, a planet, a sky model or a space scene.
 - Triggering an effect from an item, a block (block entity) or a mob's attack, or turning it toward a direction.
-- Using Calamidade from another mod: [usar-como-dependencia.md](../../../docs/ai/usar-como-dependencia.md).
+- Using Calamidade from another mod: [depend-on-calamidade.md](../../../docs/getting-started/depend-on-calamidade.md).
 
 Do not use it to change the engine itself (internal rendering, network, registry): follow `docs/ARQUITETURA.md`,
 `docs/REPO_MAP.md` and `docs/RIMULIB.md`.
