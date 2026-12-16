@@ -166,8 +166,11 @@ public final class GuardRulesCheck {
     /** Stand-in for ASM's AnnotationNode: a public {@code values} list of alternating names and values. */
     public static final class FakeAnnotation {
         public final List<Object> values;
+        public String desc = "Lorg/spongepowered/asm/mixin/injection/Inject;";
 
         FakeAnnotation(Object... values) { this.values = List.of(values); }
+
+        FakeAnnotation desc(String value) { desc = value; return this; }
     }
 
     private static void mixinMentions() {
@@ -191,6 +194,44 @@ public final class GuardRulesCheck {
         require(GuardRules.mentions(List.of(new Object()), m), "unreadable value counts as a mention");
         require(!GuardRules.mentions(List.of(new FakeAnnotation("ordinal", 2, "remap", false, "bytes", new int[] {1})), m),
             "numbers and primitive arrays");
+        // Phase B review: selectors that reach the method without its Mojang name.
+        require(GuardRules.mentions(List.of(new FakeAnnotation("method", List.of("name=/Protection/"))), m), "regex in a name part");
+        require(GuardRules.mentions(List.of(new FakeAnnotation("method", List.of("Lnet/minecraft/server/MinecraftServer; desc=/Z$/"))), m),
+            "regex in a descriptor part");
+        require(GuardRules.mentions(List.of(new FakeAnnotation("method", List.of("@spawnCheck"))), m), "dynamic selector");
+        require(GuardRules.mentions(List.of(new FakeAnnotation("method", List.of("method_3785"))), m,
+            text -> text.equals("method_3785") ? "isUnderSpawnProtection" : text), "a name the reference map turns into the method");
+        require(!GuardRules.mentions(List.of(new FakeAnnotation("method", List.of("tickServer"))), m,
+            text -> text.equals("method_3785") ? "isUnderSpawnProtection" : text), "a reference map that leaves other names alone");
+
+        Set<String> names = Set.of("tickServer", "isUnderSpawnProtection", "running", "<init>", "lambda$tickServer$3");
+        Set<String> owners = Set.of("net/minecraft/server/MinecraftServer", "net/minecraft/server/dedicated/DedicatedServer");
+        require(!GuardRules.unresolved(List.of(new FakeAnnotation("method", List.of("tickServer"))), names, owners), "Mojang name");
+        require(!GuardRules.unresolved(List.of(new FakeAnnotation("method", List.of("tickServer(Ljava/util/function/BooleanSupplier;)V"))),
+            names, owners), "Mojang name with descriptor");
+        require(!GuardRules.unresolved(List.of(new FakeAnnotation("method", List.of("lambda$tickServer$3", "<init>"))), names, owners),
+            "lambda and constructor");
+        require(GuardRules.unresolved(List.of(new FakeAnnotation("method", List.of("method_3748"))), names, owners),
+            "intermediary name (another mapping)");
+        require(GuardRules.unresolved(List.of(new FakeAnnotation("method", List.of("isSpawnProtected"))), names, owners),
+            "Yarn name (another mapping)");
+        require(GuardRules.unresolved(List.of(new FakeAnnotation("method", List.of("tickServer"), "at",
+                new FakeAnnotation("value", "INVOKE", "target", "Lnet/minecraft/server/MinecraftServer;isSpawnProtected(Lnet/minecraft/class_3218;)Z"))),
+            names, owners), "@At target on a server class by another mapping's name");
+        require(!GuardRules.unresolved(List.of(new FakeAnnotation("method", List.of("tickServer"), "at",
+                new FakeAnnotation("value", "INVOKE", "target", "Lnet/minecraft/server/level/ServerLevel;tick(Ljava/util/function/BooleanSupplier;)V"))),
+            names, owners), "@At target on another class is not about the spawn rule");
+        require(!GuardRules.unresolved(List.of(new FakeAnnotation("method", List.of("tickServer"), "at",
+                new FakeAnnotation("value", "FIELD", "target", "Lnet/minecraft/server/MinecraftServer;running:Z"))),
+            names, owners), "field target by its Mojang name");
+        require(!GuardRules.unresolved(List.of(new FakeAnnotation("method", List.of("net.minecraft.server.MinecraftServer.tickServer"))),
+            names, owners), "dotted owner");
+        require(GuardRules.unresolved(List.of(new Object()), names, owners), "unreadable annotation counts as unresolved");
+        require(!GuardRules.unresolved(List.of(new FakeAnnotation("value", "net/minecraft/server/MinecraftServer")), names, owners),
+            "values that are not selectors");
+        require(GuardRules.annotated(List.of(new FakeAnnotation().desc("Lorg/spongepowered/asm/mixin/Overwrite;")),
+            "Lorg/spongepowered/asm/mixin/Overwrite;"), "overwrite found");
+        require(!GuardRules.annotated(List.of(new FakeAnnotation()), "Lorg/spongepowered/asm/mixin/Overwrite;"), "inject is not an overwrite");
     }
 
     private static void require(boolean ok, String message) {

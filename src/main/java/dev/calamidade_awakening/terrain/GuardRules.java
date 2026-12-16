@@ -2,6 +2,7 @@ package dev.calamidade_awakening.terrain;
 
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.lang.reflect.Field;
+import java.util.function.UnaryOperator;
 import java.util.List;
 import java.util.function.IntConsumer;
 import java.util.function.ToLongFunction;
@@ -125,36 +126,154 @@ public final class GuardRules {
      * ({@code "/.../"}). Lists and arrays are walked; any other object is walked through a {@code values} field (ASM's
      * {@code AnnotationNode}), so a nested {@code @At} or {@code @Desc} is seen too. Used on the mixins applied to the
      * server classes; anything it cannot read counts as a mention (conservative).
+     *
+     * <p>Since the review of phase B it also counts Mixin's other ways to select a method without its Mojang name: a
+     * target selector with a regular expression in a part ({@code name=/.../}, {@code desc=/.../}, {@code owner=/.../}), a
+     * dynamic selector ({@code "@..."}, resolved from an {@code @Desc} elsewhere) and, through {@code remap}, a name that
+     * only becomes the method after the mixin's reference map translates it (mixins written against other mappings).
      */
     public static boolean mentions(Object node, String method) {
-        return mentions(node, method, 0);
+        return mentions(node, method, UnaryOperator.identity(), 0);
     }
 
-    private static boolean mentions(Object node, String method, int depth) {
+    /** As {@link #mentions(Object, String)}, also testing each string after {@code remap} (a mixin's reference map). */
+    public static boolean mentions(Object node, String method, UnaryOperator<String> remap) {
+        return mentions(node, method, remap, 0);
+    }
+
+    private static final java.util.regex.Pattern REGEX_PART = java.util.regex.Pattern.compile("(?:owner|name|desc)\\s*=\\s*/");
+
+    static boolean selects(String text, String method) {
+        String t = text.strip();
+        return t.contains(method) || t.equals("*") || t.startsWith("*") || (t.length() > 1 && t.startsWith("/") && t.endsWith("/"))
+            || t.startsWith("@") || REGEX_PART.matcher(t).find();
+    }
+
+    private static boolean mentions(Object node, String method, UnaryOperator<String> remap, int depth) {
         if (node == null) return false;
         if (depth > 32) return true;
         if (node instanceof String text) {
-            String t = text.strip();
-            return t.contains(method) || t.equals("*") || t.startsWith("*") || (t.length() > 1 && t.startsWith("/") && t.endsWith("/"));
+            if (selects(text, method)) return true;
+            String mapped = remap.apply(text);
+            return mapped != null && !mapped.equals(text) && selects(mapped, method);
         }
         if (node instanceof Number || node instanceof Boolean || node instanceof Character || node instanceof Enum<?>)
             return false;
         if (node instanceof Iterable<?> list) {
-            for (Object o : list) if (mentions(o, method, depth + 1)) return true;
+            for (Object o : list) if (mentions(o, method, remap, depth + 1)) return true;
             return false;
         }
         if (node instanceof Object[] array) {
-            for (Object o : array) if (mentions(o, method, depth + 1)) return true;
+            for (Object o : array) if (mentions(o, method, remap, depth + 1)) return true;
             return false;
         }
         if (node.getClass().isArray()) return false;   // primitive arrays hold no names
         try {
             Field values = node.getClass().getField("values");
-            return mentions(values.get(node), method, depth + 1);
+            return mentions(values.get(node), method, remap, depth + 1);
         } catch (ReflectiveOperationException | RuntimeException unreadable) {
             // ASM's enum values are String[2] {descriptor, name} (handled above); a Type names a class, not a method.
             return !node.getClass().getName().equals("org.objectweb.asm.Type");
         }
+    }
+
+    /**
+     * True when a mixin's annotations use a method name that the target cannot be shown to have: a {@code method}
+     * selector (implicit owner, or one of {@code owners}) or an {@code @At} {@code target} on one of {@code owners}
+     * whose name is not among {@code names} (the methods the server classes really have at run time, Mojang names on
+     * NeoForge). Such a name only becomes a real method after a reference map translates it (a mixin written against
+     * other mappings), so what it targets cannot be known here and the caller must count it as touching the spawn rule.
+     * Owners are internal names ({@code net/minecraft/server/MinecraftServer}). Unreadable values count as unresolved.
+     */
+    public static boolean unresolved(Object node, java.util.Set<String> names, java.util.Set<String> owners) {
+        return unresolved(node, names, owners, 0);
+    }
+
+    private static boolean unresolved(Object node, java.util.Set<String> names, java.util.Set<String> owners, int depth) {
+        if (node == null || node instanceof String || node instanceof Number || node instanceof Boolean
+            || node instanceof Character || node instanceof Enum<?>) return false;
+        if (depth > 32) return true;
+        if (node instanceof Iterable<?> list) {
+            for (Object o : list) if (unresolved(o, names, owners, depth + 1)) return true;
+            return false;
+        }
+        if (node instanceof Object[] array) {
+            for (Object o : array) if (unresolved(o, names, owners, depth + 1)) return true;
+            return false;
+        }
+        if (node.getClass().isArray()) return false;
+        List<?> values;
+        try {
+            Object v = node.getClass().getField("values").get(node);
+            if (v == null) return false;
+            values = (List<?>) v;
+        } catch (ReflectiveOperationException | RuntimeException unreadable) {
+            return !node.getClass().getName().equals("org.objectweb.asm.Type");
+        }
+        for (int i = 0; i + 1 < values.size(); i += 2) {
+            Object key = values.get(i), value = values.get(i + 1);
+            if ("method".equals(key) || "target".equals(key)) {
+                boolean implicit = "method".equals(key);
+                for (String selector : strings(value))
+                    if (!resolves(selector, implicit, names, owners)) return true;
+            }
+            if (unresolved(value, names, owners, depth + 1)) return true;
+        }
+        return false;
+    }
+
+    private static List<String> strings(Object value) {
+        if (value instanceof String text) return List.of(text);
+        List<String> out = new java.util.ArrayList<>();
+        if (value instanceof Iterable<?> list) for (Object o : list) if (o instanceof String text) out.add(text);
+        if (value instanceof Object[] array) for (Object o : array) if (o instanceof String text) out.add(text);
+        return out;
+    }
+
+    /**
+     * True when {@code selector} names a method the target is known to have, or a member of a class that is not a
+     * server class (not about the spawn rule). Wildcards, regular expressions and dynamic selectors are left to
+     * {@link #mentions}. A selector with no owner refers to the mixin's target when {@code implicit}.
+     */
+    static boolean resolves(String selector, boolean implicit, java.util.Set<String> names, java.util.Set<String> owners) {
+        String t = selector.strip();
+        if (t.isEmpty() || t.equals("*") || t.startsWith("*") || t.startsWith("/") || t.startsWith("@")) return true;
+        String owner = null, rest = t;
+        if (t.startsWith("L") && t.indexOf(';') > 0 && (t.indexOf('(') < 0 || t.indexOf(';') < t.indexOf('('))) {
+            owner = t.substring(1, t.indexOf(';'));
+            rest = t.substring(t.indexOf(';') + 1);
+        } else {
+            int cut = firstOf(t, '(', ':');
+            String head = cut < 0 ? t : t.substring(0, cut);
+            int dot = head.lastIndexOf('.');
+            if (dot > 0) {
+                owner = head.substring(0, dot).replace('.', '/');
+                rest = t.substring(dot + 1);
+            }
+        }
+        if (owner == null ? !implicit : !owners.contains(owner)) return true;
+        int cut = firstOf(rest, '(', ':');
+        String name = (cut < 0 ? rest : rest.substring(0, cut)).strip();
+        if (name.endsWith("*")) return true;
+        return names.contains(name);
+    }
+
+    /** True when a list of annotation nodes holds one whose {@code desc} is {@code desc}; unreadable nodes count. */
+    public static boolean annotated(Object list, String desc) {
+        if (!(list instanceof Iterable<?> nodes)) return false;
+        for (Object node : nodes) {
+            try {
+                if (desc.equals(node.getClass().getField("desc").get(node))) return true;
+            } catch (ReflectiveOperationException | RuntimeException unreadable) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int firstOf(String text, char a, char b) {
+        int i = text.indexOf(a), j = text.indexOf(b);
+        return i < 0 ? j : j < 0 ? i : Math.min(i, j);
     }
 
     /**

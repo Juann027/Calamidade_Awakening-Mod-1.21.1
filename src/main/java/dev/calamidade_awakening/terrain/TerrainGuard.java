@@ -20,6 +20,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -168,16 +169,38 @@ final class TerrainGuard {
             var applied = classInfo.getMethod("getAppliedMixins");
             var classNode = mixinInfo.getMethod("getClassNode", int.class);
             var mixinName = mixinInfo.getMethod("getClassName");
+            // Names the server classes really have now (Mojang names on NeoForge, mixin-added members included): a
+            // selector naming anything else was written against other mappings and is translated by a reference map,
+            // so what it targets cannot be known here.
+            Set<String> names = new HashSet<>(Set.of("<init>", "<clinit>"));
+            Set<String> owners = new HashSet<>();
+            for (Class<?> c = serverClass; c != null; c = c.getSuperclass()) {
+                owners.add(c.getName().replace('.', '/'));
+                for (var m : c.getDeclaredMethods()) names.add(m.getName());
+                for (var f : c.getDeclaredFields()) names.add(f.getName());
+            }
+            for (var m : serverClass.getMethods()) names.add(m.getName());
             for (Class<?> c = serverClass; c != null && c != Object.class; c = c.getSuperclass()) {
                 Object info = forName.invoke(null, c.getName().replace('.', '/'));
                 if (info == null) return "no mixin information for " + c.getName();
                 for (Object mixin : (Iterable<?>) applied.invoke(info)) {
                     Object node = classNode.invoke(mixin, 0);
+                    String why = "mixin " + mixinName.invoke(mixin);
+                    for (String field : new String[] {"visibleAnnotations", "invisibleAnnotations"}) {
+                        Object annotations = node.getClass().getField(field).get(node);
+                        if (GuardRules.mentions(annotations, SPAWN_METHOD)) return why + " may change it";
+                    }
                     for (Object m : (Iterable<?>) node.getClass().getField("methods").get(node)) {
-                        if (SPAWN_METHOD.equals(m.getClass().getField("name").get(m))
-                            || GuardRules.mentions(m.getClass().getField("visibleAnnotations").get(m), SPAWN_METHOD)
-                            || GuardRules.mentions(m.getClass().getField("invisibleAnnotations").get(m), SPAWN_METHOD))
-                            return "mixin " + mixinName.invoke(mixin) + " may change it";
+                        Object name = m.getClass().getField("name").get(m);
+                        if (SPAWN_METHOD.equals(name)) return why + " may change it";
+                        for (String field : new String[] {"visibleAnnotations", "invisibleAnnotations"}) {
+                            Object annotations = m.getClass().getField(field).get(m);
+                            if (GuardRules.mentions(annotations, SPAWN_METHOD)) return why + " may change it";
+                            if (GuardRules.unresolved(annotations, names, owners))
+                                return why + " targets names of another mapping";
+                            if (!names.contains(name) && GuardRules.annotated(annotations, "Lorg/spongepowered/asm/mixin/Overwrite;"))
+                                return why + " overwrites a method by another mapping's name";
+                        }
                     }
                 }
                 if (c.getName().equals("net.minecraft.server.MinecraftServer")) break;
