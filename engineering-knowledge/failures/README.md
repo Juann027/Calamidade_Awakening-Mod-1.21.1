@@ -72,6 +72,15 @@ late reports in the next step. Fixed before any run: a stop or timeout keeps the
 false, then undoes every reported snapshot. Lesson: any harness that edits the world must drain in-flight work before
 it lets go of its listeners.
 
+## A dark load pen would have spawned monsters (PR #12, caught in review)
+
+[code] The first vanilla load pen had a stone roof, so its 64 by 64 floor sat at light 0, inside the 24 to 128 block
+spawn band of the player. Monsters would have spawned among the 1000 zombies, and a storm could turn villagers into
+witches; none of them carried the bench tag, so the clean-up would have dropped them 48 blocks or left them roaming.
+Fixed before any run: a glowstone roof, the clean-up also removes hostile mobs and orbs in the box, and only blocks the
+arena placed go back to air. Still open: a crash during a load step leaves the pen and its forced chunks; the log has
+its position. Lesson: a test fixture in a live world is a world feature; ask what vanilla does to it while it stands.
+
 ## Earlier negative results in LearnerLib (read, not re-measured)
 
 Distance-based decision degradation, per-step memoisation, collision-based terrain geometry and squad route sharing

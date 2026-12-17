@@ -8,6 +8,8 @@ import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -26,10 +28,13 @@ import java.util.List;
 /**
  * Vanilla server load for {@code /autobenchmark} (0.21.x), rows S2 to S4 of the in-game matrix: 1000 zombies or 500
  * villagers in a closed stone and glass pen (roofed, so no mob burns or escapes), or 512 hoppers in chains moving
- * cobblestone into chests. Built in the air behind the player, only where every block of the box is air, so taking it
- * down is setting the box back to air. Every mob carries the tag {@link #TAG} and is removed without drops; containers
- * are emptied before their blocks go, so nothing drops. Chunks are force-loaded while the load runs and released after,
- * except those that were force-loaded before. Server thread only.
+ * cobblestone into chests. Built in the air behind the player, only where every block of the box is air; every block it
+ * places is recorded and only those are set back to air. The pen's roof is glowstone, so the dark floor cannot spawn
+ * monsters that would outlive the arena. Every mob carries the tag {@link #TAG} and is removed without drops; hostile
+ * mobs and experience orbs that still got into the box (or onto its roof) are removed too, as are witches a storm made
+ * from villagers. Containers are emptied before their blocks go, so nothing drops. Chunks are force-loaded while the load
+ * runs and released after, except those that were force-loaded before. A crash during a load step leaves the arena in
+ * the world: its box is in the log. Server thread only.
  */
 final class LoadArena {
     static final String TAG = "cce_bench";
@@ -40,6 +45,7 @@ final class LoadArena {
     private final BlockPos min;
     private final BlockPos max;
     private final List<Long> forced = new ArrayList<>();
+    private final List<Long> placed = new ArrayList<>();
     private boolean built;
 
     private LoadArena(ServerLevel level, BenchPlan.Load load, BlockPos min, BlockPos max) {
@@ -88,13 +94,17 @@ final class LoadArena {
         return null;
     }
 
-    private void set(BlockPos pos, BlockState state) { level.setBlock(pos, state, Block.UPDATE_CLIENTS); }
+    private void set(BlockPos pos, BlockState state) {
+        level.setBlock(pos, state, Block.UPDATE_CLIENTS);
+        placed.add(pos.asLong());
+    }
 
     private void pen(EntityType<? extends Mob> type) {
         for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
             boolean floor = pos.getY() == min.getY(), roof = pos.getY() == max.getY();
             boolean wall = pos.getX() == min.getX() || pos.getX() == max.getX() || pos.getZ() == min.getZ() || pos.getZ() == max.getZ();
-            if (floor || roof) set(pos, Blocks.STONE.defaultBlockState());
+            if (floor) set(pos, Blocks.STONE.defaultBlockState());
+            else if (roof) set(pos, Blocks.GLOWSTONE.defaultBlockState());   // lit pen: no natural spawns inside or on top
             else if (wall) set(pos, Blocks.GLASS.defaultBlockState());
         }
         int side = max.getX() - min.getX() - 1;
@@ -122,16 +132,24 @@ final class LoadArena {
         }
     }
 
-    /** Takes everything down: tagged mobs removed, containers emptied, the box set back to air, chunks released. */
+    /**
+     * Takes everything down: tagged mobs, hostile mobs and orbs in the box removed, containers emptied, the placed blocks
+     * set back to air, drops in the box removed, chunks released.
+     */
     void clear() {
         for (Entity e : level.getEntities(EntityTypeTest.forClass(Entity.class), e -> e.getTags().contains(TAG)))
             e.discard();
         if (built) {
-            for (BlockPos pos : BlockPos.betweenClosed(min, max))
-                if (level.getBlockEntity(pos) instanceof Container c) c.clearContent();
-            for (BlockPos pos : BlockPos.betweenClosed(min, max))
-                if (!level.getBlockState(pos).isAir()) set(pos, Blocks.AIR.defaultBlockState());
-            AABB box = new AABB(min.getX(), min.getY(), min.getZ(), max.getX() + 1, max.getY() + 1, max.getZ() + 1);
+            AABB box = new AABB(min.getX(), min.getY(), min.getZ(), max.getX() + 1, max.getY() + 4, max.getZ() + 1);
+            for (Mob mob : level.getEntitiesOfClass(Mob.class, box, m -> m instanceof Enemy)) mob.discard();
+            for (ExperienceOrb orb : level.getEntitiesOfClass(ExperienceOrb.class, box)) orb.discard();
+            for (long key : placed)
+                if (level.getBlockEntity(BlockPos.of(key)) instanceof Container c) c.clearContent();
+            for (long key : placed) {
+                BlockPos pos = BlockPos.of(key);
+                if (!level.getBlockState(pos).isAir()) level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+            placed.clear();
             for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, box)) item.discard();
             built = false;
         }

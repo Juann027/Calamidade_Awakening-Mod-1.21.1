@@ -167,6 +167,8 @@ public final class BenchReportCheck {
             require(z.size() == rounds * 4 && z.get(0).id().equals("Z1000.idle") && z.get(1).id().equals("Z1000.T6")
                 && z.get(0).mode() == ComputeMode.VANILLA && z.get(2).mode() == ComputeMode.CPU_MULTI,
                 "zombie steps: idle then crater, in ABBA order");
+            require(full.stream().filter(s -> s.load() != null && s.load() != BenchPlan.Load.ZOMBIES && s.measured())
+                .allMatch(s -> s.mode() == ComputeMode.VANILLA), "villager and hopper baselines run in VANILLA");
         }
     }
 

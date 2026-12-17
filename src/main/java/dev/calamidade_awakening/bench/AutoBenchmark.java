@@ -86,7 +86,8 @@ public final class AutoBenchmark {
         + " T3=1 sphere r24 anchored (planned at the marker); T6=crater r48 free; T7=crater r48 anchored;"
         + " T5=mode switch V>C>V with 8 spheres; FX=16 engine effects " + FX_TICKS + " ticks;"
         + " Z1000/V500/H512=1000 zombies, 500 villagers, 512 hoppers in a closed arena (S2 to S4), measured "
-        + LOAD_SETTLE_TICKS + " ticks after they are built; .idle=no edit, .T6=crater r48 under that load";
+        + LOAD_SETTLE_TICKS + " ticks after they are built (the hopper chains are still moving items then);"
+        + " .idle=no edit, .T6=crater r48 under that load; V500 and H512 run in VANILLA";
 
     enum Phase { START, RUN, TAIL, CHECK, UNDO, SETTLE, ABORT, ABORT_UNDO }
 
@@ -184,6 +185,7 @@ public final class AutoBenchmark {
                 else s.abort("error: " + failure);
             } catch (RuntimeException again) {
                 LOGGER.error("Autobenchmark could not stop cleanly", again);
+                s.clearArena();                             // never throws
                 TerrainWorks.benchMode(null);
                 TerrainWorks.benchProbe(null);
                 FrameLog.stop();
@@ -331,7 +333,11 @@ public final class AutoBenchmark {
                     if (why != null) {
                         problems.add(why);
                         arena = null;
-                    } else wait = LOAD_SETTLE_TICKS;
+                    } else {
+                        wait = LOAD_SETTLE_TICKS;
+                        LOGGER.info("Autobenchmark load {} built at {} in {} (taken down at the end of the run)",
+                            step.id(), arena.min().toShortString(), level.dimension().location());
+                    }
                 } else clearArena();
                 next(Phase.SETTLE);
                 phaseTicks = SETTLE_TICKS - wait;

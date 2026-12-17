@@ -65,10 +65,10 @@ public final class BenchPlan {
                     steps.add(new Step(z.id + ".T6", Kind.CRATER, mode, r, z));
                 }
             steps.add(new Step(z.id, Kind.LOAD_CLEAR, null, 0, z));
-            // S3 and S4: vanilla baselines, no compute work, measured once.
+            // S3 and S4: vanilla baselines, no compute work, measured once in VANILLA (not whichever mode came last).
             for (Load load : new Load[] {Load.VILLAGERS, Load.HOPPERS}) {
                 steps.add(new Step(load.id, Kind.LOAD_SETUP, null, 0, load));
-                steps.add(new Step(load.id + ".idle", Kind.IDLE, null, 1, load));
+                steps.add(new Step(load.id + ".idle", Kind.IDLE, ComputeMode.VANILLA, 1, load));
                 steps.add(new Step(load.id, Kind.LOAD_CLEAR, null, 0, load));
             }
         }
