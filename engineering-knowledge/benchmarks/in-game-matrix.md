@@ -55,7 +55,7 @@ effects), undoing every edit. It prints a pasteable `CCE-BENCH v1` block (header
 heap, GC, JVM flags, server kind, distances, client renderer and the terrain and compute config, including the spawn
 shortcut state; one row per step; a V against C summary of medians; the checks) and writes the raw tick and frame times
 to `calamidade_bench/`. Rule from 2026-12-17: every new in-game benchmark is added there as a step, never as a manual
-procedure. The manual rows S1 to S6, G1, G2 and D1 are not automated yet.
+procedure. S2 to S4 run too (1000 zombies with idle and r48 crater steps in both modes, 500 villagers, 512 hoppers, in a closed arena that is removed after); `terrain` leaves them out. The manual rows S1, S5, S6, G1, G2 and D1 are not automated yet.
 
 How to read a block: compare `=T…` summary lines only when the idle rows of V and C agree within their own spread;
 `plans same N` must hold everywhere; any `#problem` line is a finding before any speed number.

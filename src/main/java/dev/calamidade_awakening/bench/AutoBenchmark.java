@@ -74,7 +74,9 @@ public final class AutoBenchmark {
         ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "lattice"),
         ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "aurora"));
     static final int IDLE_TICKS = 100, FX_TICKS = 200, TAIL_TICKS = 10, SETTLE_TICKS = 40, STEP_TIMEOUT = 1200,
-        UNDO_TIMEOUT = 2400;
+        UNDO_TIMEOUT = 2400, LOAD_SETTLE_TICKS = 200;
+    /** The load arena sits behind the player (blocks back) and up in the air (blocks up), away from the crater sites. */
+    private static final double ARENA_BACK = 90, ARENA_UP = 48;
     /** Bench sites, in blocks from the player: forward distance and sideways offset (8 spheres, crater at the middle). */
     private static final double[][] SITES = {{72, -72}, {72, -24}, {72, 24}, {72, 72},
         {120, -72}, {120, -24}, {120, 24}, {120, 72}};
@@ -82,7 +84,9 @@ public final class AutoBenchmark {
     /** Legend of the step ids, printed in the header. */
     static final String LEGEND = "idle=no edit " + IDLE_TICKS + " ticks; T1=1 sphere r24 free; T2=4 spheres r24 at once;"
         + " T3=1 sphere r24 anchored (planned at the marker); T6=crater r48 free; T7=crater r48 anchored;"
-        + " T5=mode switch V>C>V with 8 spheres; FX=16 engine effects " + FX_TICKS + " ticks";
+        + " T5=mode switch V>C>V with 8 spheres; FX=16 engine effects " + FX_TICKS + " ticks;"
+        + " Z1000/V500/H512=1000 zombies, 500 villagers, 512 hoppers in a closed arena (S2 to S4), measured "
+        + LOAD_SETTLE_TICKS + " ticks after they are built; .idle=no edit, .T6=crater r48 under that load";
 
     enum Phase { START, RUN, TAIL, CHECK, UNDO, SETTLE, ABORT, ABORT_UNDO }
 
@@ -98,12 +102,15 @@ public final class AutoBenchmark {
         event.getDispatcher().register(Commands.literal("autobenchmark").requires(source -> source.hasPermission(2))
             .then(Commands.literal("stop").executes(ctx -> stop(ctx.getSource())))
             .then(Commands.argument("name", StringArgumentType.word())
-                .executes(ctx -> start(ctx, 2))
+                .executes(ctx -> start(ctx, 2, true))
                 .then(Commands.argument("rounds", IntegerArgumentType.integer(1, 5))
-                    .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"))))));
+                    .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), true))
+                    // "terrain" leaves out the vanilla load steps (no arena, no mobs): shorter, nothing built.
+                    .then(Commands.literal("terrain")
+                        .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false))))));
     }
 
-    private static int start(CommandContext<CommandSourceStack> ctx, int rounds) throws CommandSyntaxException {
+    private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads) throws CommandSyntaxException {
         CommandSourceStack source = ctx.getSource();
         ServerPlayer player = source.getPlayerOrException();
         String name = StringArgumentType.getString(ctx, "name").replaceAll("[^A-Za-z0-9_.-]", "_");
@@ -124,11 +131,12 @@ public final class AutoBenchmark {
         Vec3 crater = site(level, feet, forward, right, CRATER_SITE, 0);
         for (Vec3 s : sites) if (s == null) return fail(source, "far", "Bench sites up to 140 blocks ahead are not loaded: raise the view distance or turn toward open ground.");
         if (crater == null) return fail(source, "far", "Bench sites up to 140 blocks ahead are not loaded: raise the view distance or turn toward open ground.");
-        session = new Session(name, player, level, rounds, sites, crater, yaw);
+        Vec3 arena = feet.subtract(forward.scale(ARENA_BACK)).add(0, ARENA_UP, 0);
+        session = new Session(name, player, level, rounds, sites, crater, yaw, loads, arena);
         FrameLog.requestInfo();
         TerrainWorks.benchProbe(session::report);
         source.sendSuccess(() -> Component.translatableWithFallback(PREFIX + "start",
-            "Benchmark %s: %s steps, about %s minutes. Craters open about 70 to 140 blocks ahead and are undone after each step. Stay still and keep the game unpaused; use a copy of the world.",
+            "Benchmark %s: %s steps, about %s minutes. Craters open about 70 to 140 blocks ahead and are undone after each step; the load steps build a closed pen in the air about 90 blocks behind you and remove it after. Stay still and keep the game unpaused; use a copy of the world.",
             name, session.steps.size(), Math.max(1, session.steps.size() * 7 / 60)).withStyle(ChatFormatting.GOLD), true);
         return 1;
     }
@@ -190,6 +198,7 @@ public final class AutoBenchmark {
             TerrainWorks.benchMode(null);
             TerrainWorks.benchProbe(null);
             FrameLog.stop();
+            session.clearArena();
             session = null;
         }
     }
@@ -225,10 +234,14 @@ public final class AutoBenchmark {
         String note = "";
         int switchCount = -1, switchOk;
 
-        Session(String name, ServerPlayer player, ServerLevel level, int rounds, Vec3[] sites, Vec3 crater, float yaw) {
+        final Vec3 arenaCenter;
+        LoadArena arena;
+
+        Session(String name, ServerPlayer player, ServerLevel level, int rounds, Vec3[] sites, Vec3 crater, float yaw,
+                boolean loads, Vec3 arenaCenter) {
             this.name = name; this.player = player; this.playerId = player.getUUID(); this.level = level; this.rounds = rounds; this.sites = sites;
-            this.crater = crater; this.yaw = yaw;
-            this.steps = BenchPlan.plan(rounds);
+            this.crater = crater; this.yaw = yaw; this.arenaCenter = arenaCenter;
+            this.steps = BenchPlan.plan(rounds, loads);
             this.header = header(level.getServer());
         }
 
@@ -306,6 +319,29 @@ public final class AutoBenchmark {
         private void begin() {
             Step step = step();
             if (session != this) return;
+            if (!step.measured()) {
+                // Builds or takes down a load between measurements; nothing of it is reported as a step.
+                int wait = 0;
+                if (step.kind() == Kind.LOAD_SETUP) {
+                    clearArena();
+                    arena = LoadArena.at(level, step.load(), arenaCenter);
+                    player.displayClientMessage(Component.literal("autobenchmark " + name + ": building " + step.id()
+                        + " (" + (index + 1) + "/" + steps.size() + ")").withStyle(ChatFormatting.GRAY), true);
+                    String why = arena.build();
+                    if (why != null) {
+                        problems.add(why);
+                        arena = null;
+                    } else wait = LOAD_SETTLE_TICKS;
+                } else clearArena();
+                next(Phase.SETTLE);
+                phaseTicks = SETTLE_TICKS - wait;
+                return;
+            }
+            if (step.load() != null && arena == null) {           // its load could not be built: skip, said once
+                next(Phase.SETTLE);
+                phaseTicks = SETTLE_TICKS;
+                return;
+            }
             if (step.mode() != null) TerrainWorks.benchMode(step.mode());
             handles.clear();
             if (!reports.isEmpty()) {
@@ -322,7 +358,7 @@ public final class AutoBenchmark {
             FrameLog.start();
             sampling = true;
             switch (step.kind()) {
-                case IDLE -> {}
+                case IDLE, LOAD_SETUP, LOAD_CLEAR -> {}
                 case ONE -> free(BenchEffects.SPHERE, sites[0]);
                 case FOUR -> { for (int i = 0; i < 4; i++) free(BenchEffects.SPHERE, sites[i]); }
                 case ANCHORED -> anchored(BenchEffects.SPHERE, sites[0]);
@@ -442,7 +478,20 @@ public final class AutoBenchmark {
             next(Phase.ABORT);
         }
 
+        /** Takes down the load arena if one stands; never throws. */
+        void clearArena() {
+            if (arena == null) return;
+            try {
+                arena.clear();
+            } catch (RuntimeException failure) {
+                LOGGER.warn("Autobenchmark load arena not cleared: {}", failure.toString());
+                problems.add("load arena at " + arena.min().toShortString() + " not cleared: " + failure);
+            }
+            arena = null;
+        }
+
         void finish() {
+            clearArena();
             TerrainWorks.benchMode(null);
             TerrainWorks.benchProbe(null);
             session = null;

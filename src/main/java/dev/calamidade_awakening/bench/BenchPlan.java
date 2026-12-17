@@ -7,27 +7,45 @@ import java.util.List;
 
 /**
  * The step list of {@code /autobenchmark} (0.21.x), pure so its order is tested without the game: a warm-up round,
- * then every terrain step in VANILLA and CPU_MULTI per round in ABBA order, then the mode switch and the effects step.
+ * then every terrain step in VANILLA and CPU_MULTI per round in ABBA order, then (in the full suite) the vanilla load
+ * steps, then the mode switch and the effects step.
  */
 public final class BenchPlan {
-    /** What a step starts. */
-    public enum Kind { IDLE, ONE, FOUR, ANCHORED, CRATER, ANCHORED_CRATER, SWITCH, EFFECTS }
+    /** What a step starts. LOAD_SETUP and LOAD_CLEAR build and remove a load arena and are not measured. */
+    public enum Kind { IDLE, ONE, FOUR, ANCHORED, CRATER, ANCHORED_CRATER, SWITCH, EFFECTS, LOAD_SETUP, LOAD_CLEAR }
 
-    /** One step: report id, what it starts, the forced planner mode (null: left as it is) and its round (0 = warm-up). */
-    public record Step(String id, Kind kind, ComputeMode mode, int round) {}
+    /** Vanilla server loads of the in-game matrix (rows S2 to S4), built in a closed arena behind the player. */
+    public enum Load {
+        ZOMBIES("Z1000", 1000), VILLAGERS("V500", 500), HOPPERS("H512", 512);
+
+        public final String id;
+        public final int count;
+
+        Load(String id, int count) { this.id = id; this.count = count; }
+    }
+
+    /**
+     * One step: report id, what it starts, the forced planner mode (null: left as it is), its round (0 = warm-up) and
+     * the load it runs under (null: none).
+     */
+    public record Step(String id, Kind kind, ComputeMode mode, int round, Load load) {
+        public Step(String id, Kind kind, ComputeMode mode, int round) { this(id, kind, mode, round, null); }
+
+        /** Setup and clear steps change the world between measurements and are not reported. */
+        public boolean measured() { return kind != Kind.LOAD_SETUP && kind != Kind.LOAD_CLEAR; }
+    }
 
     private BenchPlan() {}
 
-    public static List<Step> plan(int rounds) {
+    public static List<Step> plan(int rounds) { return plan(rounds, false); }
+
+    public static List<Step> plan(int rounds, boolean loads) {
         List<Step> steps = new ArrayList<>();
         // Round 0 warms the planner and the JIT in both modes; it is reported but left out of the summary.
         steps.add(new Step("T6", Kind.CRATER, ComputeMode.VANILLA, 0));
         steps.add(new Step("T6", Kind.CRATER, ComputeMode.CPU_MULTI, 0));
         for (int r = 1; r <= rounds; r++) {
-            // ABBA order: V C, C V, ... so a slow drift of the machine does not favour one mode.
-            ComputeMode[] order = r % 2 == 1 ? new ComputeMode[] {ComputeMode.VANILLA, ComputeMode.CPU_MULTI}
-                : new ComputeMode[] {ComputeMode.CPU_MULTI, ComputeMode.VANILLA};
-            for (ComputeMode mode : order) {
+            for (ComputeMode mode : abba(r)) {
                 steps.add(new Step("idle", Kind.IDLE, mode, r));
                 steps.add(new Step("T1", Kind.ONE, mode, r));
                 steps.add(new Step("T2", Kind.FOUR, mode, r));
@@ -36,8 +54,32 @@ public final class BenchPlan {
                 steps.add(new Step("T7", Kind.ANCHORED_CRATER, mode, r));
             }
         }
+        if (loads) {
+            // S2 with the question of T4: does CPU_MULTI lower the crater's marker tick on a busy server without
+            // raising its ticks? Same ABBA order, idle under load first so the two modes have their own baseline.
+            Load z = Load.ZOMBIES;
+            steps.add(new Step(z.id, Kind.LOAD_SETUP, null, 0, z));
+            for (int r = 1; r <= rounds; r++)
+                for (ComputeMode mode : abba(r)) {
+                    steps.add(new Step(z.id + ".idle", Kind.IDLE, mode, r, z));
+                    steps.add(new Step(z.id + ".T6", Kind.CRATER, mode, r, z));
+                }
+            steps.add(new Step(z.id, Kind.LOAD_CLEAR, null, 0, z));
+            // S3 and S4: vanilla baselines, no compute work, measured once.
+            for (Load load : new Load[] {Load.VILLAGERS, Load.HOPPERS}) {
+                steps.add(new Step(load.id, Kind.LOAD_SETUP, null, 0, load));
+                steps.add(new Step(load.id + ".idle", Kind.IDLE, null, 1, load));
+                steps.add(new Step(load.id, Kind.LOAD_CLEAR, null, 0, load));
+            }
+        }
         steps.add(new Step("T5", Kind.SWITCH, ComputeMode.VANILLA, 1));
         steps.add(new Step("FX", Kind.EFFECTS, null, 1));
         return steps;
+    }
+
+    /** ABBA order: V C, C V, ... so a slow drift of the machine does not favour one mode. */
+    static ComputeMode[] abba(int round) {
+        return round % 2 == 1 ? new ComputeMode[] {ComputeMode.VANILLA, ComputeMode.CPU_MULTI}
+            : new ComputeMode[] {ComputeMode.CPU_MULTI, ComputeMode.VANILLA};
     }
 }

@@ -26,6 +26,7 @@ public final class BenchReportCheck {
         compact();
         digest();
         plan();
+        loadPlan();
         System.out.println("BenchReportCheck PASS");
     }
 
@@ -138,6 +139,34 @@ public final class BenchReportCheck {
             require(steps.get(steps.size() - 2).kind() == BenchPlan.Kind.SWITCH
                 && steps.get(steps.size() - 1).kind() == BenchPlan.Kind.EFFECTS && steps.get(steps.size() - 1).mode() == null,
                 "switch, then effects with the mode left alone, last");
+        }
+    }
+
+    private static void loadPlan() {
+        for (int rounds = 1; rounds <= 3; rounds++) {
+            List<BenchPlan.Step> plain = BenchPlan.plan(rounds, false), full = BenchPlan.plan(rounds, true);
+            require(plain.equals(BenchPlan.plan(rounds)), "the terrain suite is the default plan");
+            require(full.size() == plain.size() + 2 + rounds * 4 + 2 * 3, "load steps for " + rounds + " rounds: " + full.size());
+            require(full.subList(0, plain.size() - 2).equals(plain.subList(0, plain.size() - 2))
+                && full.subList(full.size() - 2, full.size()).equals(plain.subList(plain.size() - 2, plain.size())),
+                "loads sit between the terrain rounds and the switch");
+            int built = 0;
+            BenchPlan.Load standing = null;
+            for (BenchPlan.Step s : full) {
+                if (s.kind() == BenchPlan.Kind.LOAD_SETUP) {
+                    require(standing == null && !s.measured(), "one arena at a time, setup not measured");
+                    standing = s.load();
+                    built++;
+                } else if (s.kind() == BenchPlan.Kind.LOAD_CLEAR) {
+                    require(standing == s.load() && !s.measured(), "each arena is cleared, clear not measured");
+                    standing = null;
+                } else require(s.measured() && s.load() == standing, "a step under load names the load standing");
+            }
+            require(standing == null && built == 3, "every arena built once and cleared");
+            List<BenchPlan.Step> z = full.stream().filter(s -> s.load() == BenchPlan.Load.ZOMBIES && s.measured()).toList();
+            require(z.size() == rounds * 4 && z.get(0).id().equals("Z1000.idle") && z.get(1).id().equals("Z1000.T6")
+                && z.get(0).mode() == ComputeMode.VANILLA && z.get(2).mode() == ComputeMode.CPU_MULTI,
+                "zombie steps: idle then crater, in ABBA order");
         }
     }
 

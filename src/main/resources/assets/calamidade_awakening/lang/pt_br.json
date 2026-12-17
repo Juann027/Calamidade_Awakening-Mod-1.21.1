@@ -281,7 +281,7 @@
   "calamidade_awakening.configuration.computeMode.tooltip": "VANILLA roda exatamente como antes. CPU_MULTI usa fila limitada, mais workers de prioridade baixa e divide um plano grande entre eles. AUTO está reservado e por enquanto roda como VANILLA.",
   "calamidade_awakening.configuration.computeWorkers": "Workers de computação",
   "calamidade_awakening.configuration.computeWorkers.tooltip": "Workers do CPU_MULTI. 0 escolhe um orçamento que deixa espaço para o Minecraft, o coletor de lixo e outros mods (no máximo 4).",
-  "command.calamidade_awakening.autobench.start": "Benchmark %s: %s etapas, cerca de %s minutos. Crateras abrem de 70 a 140 blocos à frente e são desfeitas após cada etapa. Fique parado e não pause o jogo; use uma cópia do mundo.",
+  "command.calamidade_awakening.autobench.start": "Benchmark %s: %s etapas, cerca de %s minutos. Crateras abrem de 70 a 140 blocos à frente e são desfeitas após cada etapa; as etapas de carga constroem um cercado no ar uns 90 blocos atrás de você e o removem depois. Fique parado e não pause o jogo; use uma cópia do mundo.",
   "command.calamidade_awakening.autobench.running": "Já há um benchmark rodando (%s). /autobenchmark stop encerra.",
   "command.calamidade_awakening.autobench.busy": "Ainda há edições de terreno sendo escritas; espere terminarem.",
   "command.calamidade_awakening.autobench.terrain": "Edições de terreno estão desligadas aqui (terrainEnabled / terrainDimensions); o benchmark precisa delas.",
