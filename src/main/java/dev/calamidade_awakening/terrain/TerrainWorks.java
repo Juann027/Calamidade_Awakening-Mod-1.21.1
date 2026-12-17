@@ -444,7 +444,8 @@ public final class TerrainWorks {
         Run run = instance.runs[index];
         if (run == null || run.state == State.REFUSED || run.state.ordinal() >= State.COMMITTING.ordinal()) return;
         run.markerTick = instance.level.getServer().getTickCount();
-        run.markerMode = lane().mode();
+        // Bench only: the mode of the lane that made the plan (the queued plan), else the one that will make it now.
+        if (benchProbe != null) run.markerMode = run.ticket != null ? run.ticket.lane().mode() : lane().mode();
         if (instance.anchor != null) {
             run.origin = ctx.center();
             run.yaw = ctx.yaw();
@@ -923,7 +924,6 @@ public final class TerrainWorks {
     /** Last commit or undo report (empty before the first). */
     public static String lastReport() { return lastReport; }
 
-    /** Snapshots kept, running jobs, commits, undos, blocks written and refusals by {@link Reason}. */
     /** 0.21.x: forces the planner mode for the in-game benchmark (null gives the config's mode back). */
     public static void benchMode(ComputeMode mode) { benchMode = mode; }
 
@@ -952,6 +952,7 @@ public final class TerrainWorks {
         }
     }
 
+    /** Snapshots kept, running jobs, commits, undos, blocks written and refusals by {@link Reason}. */
     public static int[] counters() {
         int[] out = new int[5 + REFUSED.length];
         out[0] = HISTORY.size(); out[1] = JOBS.size(); out[2] = commits; out[3] = undos;

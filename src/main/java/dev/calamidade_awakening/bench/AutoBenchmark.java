@@ -74,9 +74,9 @@ public final class AutoBenchmark {
     static final int IDLE_TICKS = 100, FX_TICKS = 200, TAIL_TICKS = 10, SETTLE_TICKS = 40, STEP_TIMEOUT = 1200,
         UNDO_TIMEOUT = 2400;
     /** Bench sites, in blocks from the player: forward distance and sideways offset (8 spheres, crater at the middle). */
-    private static final double[][] SITES = {{96, -96}, {96, -32}, {96, 32}, {96, 96},
-        {160, -96}, {160, -32}, {160, 32}, {160, 96}};
-    private static final double[] CRATER_SITE = {128, 0};
+    private static final double[][] SITES = {{72, -72}, {72, -24}, {72, 24}, {72, 72},
+        {120, -72}, {120, -24}, {120, 24}, {120, 72}};
+    private static final double[] CRATER_SITE = {96, 0};
     /** Legend of the step ids, printed in the header. */
     static final String LEGEND = "idle=no edit " + IDLE_TICKS + " ticks; T1=1 sphere r24 free; T2=4 spheres r24 at once;"
         + " T3=1 sphere r24 anchored (planned at the marker); T6=crater r48 free; T7=crater r48 anchored;"
@@ -84,7 +84,7 @@ public final class AutoBenchmark {
 
     enum Kind { IDLE, ONE, FOUR, ANCHORED, CRATER, ANCHORED_CRATER, SWITCH, EFFECTS }
 
-    enum Phase { START, RUN, TAIL, CHECK, UNDO, SETTLE }
+    enum Phase { START, RUN, TAIL, CHECK, UNDO, SETTLE, ABORT, ABORT_UNDO }
 
     record Step(String id, Kind kind, ComputeMode mode, int round) {}
 
@@ -124,13 +124,13 @@ public final class AutoBenchmark {
         Vec3[] sites = new Vec3[SITES.length];
         for (int i = 0; i < SITES.length; i++) sites[i] = site(level, feet, forward, right, SITES[i], 8);
         Vec3 crater = site(level, feet, forward, right, CRATER_SITE, 0);
-        for (Vec3 s : sites) if (s == null) return fail(source, "far", "Bench sites up to 190 blocks ahead are not loaded: raise the view distance or turn toward open ground.");
-        if (crater == null) return fail(source, "far", "Bench sites up to 190 blocks ahead are not loaded: raise the view distance or turn toward open ground.");
+        for (Vec3 s : sites) if (s == null) return fail(source, "far", "Bench sites up to 140 blocks ahead are not loaded: raise the view distance or turn toward open ground.");
+        if (crater == null) return fail(source, "far", "Bench sites up to 140 blocks ahead are not loaded: raise the view distance or turn toward open ground.");
         session = new Session(name, player, level, rounds, sites, crater, yaw);
         FrameLog.requestInfo();
         TerrainWorks.benchProbe(session::report);
         source.sendSuccess(() -> Component.translatableWithFallback(PREFIX + "start",
-            "Benchmark %s: %s steps, about %s minutes. Craters open about 100 to 190 blocks ahead and are undone after each step. Stay still and keep the game unpaused; use a copy of the world.",
+            "Benchmark %s: %s steps, about %s minutes. Craters open about 70 to 140 blocks ahead and are undone after each step. Stay still and keep the game unpaused; use a copy of the world.",
             name, session.steps.size(), Math.max(1, session.steps.size() * 7 / 60)).withStyle(ChatFormatting.GOLD), true);
         return 1;
     }
@@ -146,6 +146,7 @@ public final class AutoBenchmark {
 
     private static int stop(CommandSourceStack source) {
         if (session == null) return fail(source, "none", "No benchmark is running.");
+        if (session.aborting) return fail(source, "stopping", "The benchmark is already stopping: it waits for running edits, then undoes them.");
         session.abort("stopped by /autobenchmark stop");
         return 1;
     }
@@ -171,7 +172,17 @@ public final class AutoBenchmark {
             s.tick(event.getServer(), spent);
         } catch (RuntimeException failure) {
             LOGGER.error("Autobenchmark failed", failure);
-            s.abort("error: " + failure);
+            if (session != s) return;                       // failed while finishing: already cleaned up
+            try {
+                if (s.aborting) s.finish();                 // a second failure while stopping: report what there is
+                else s.abort("error: " + failure);
+            } catch (RuntimeException again) {
+                LOGGER.error("Autobenchmark could not stop cleanly", again);
+                TerrainWorks.benchMode(null);
+                TerrainWorks.benchProbe(null);
+                FrameLog.stop();
+                session = null;
+            }
         }
     }
 
@@ -212,7 +223,9 @@ public final class AutoBenchmark {
 
     static final class Session {
         final String name;
-        final ServerPlayer player;
+        final java.util.UUID playerId;
+        ServerPlayer player;
+        boolean aborting;
         final ServerLevel level;
         final int rounds;
         final Vec3[] sites;
@@ -238,7 +251,7 @@ public final class AutoBenchmark {
         int switchCount = -1, switchOk;
 
         Session(String name, ServerPlayer player, ServerLevel level, int rounds, Vec3[] sites, Vec3 crater, float yaw) {
-            this.name = name; this.player = player; this.level = level; this.rounds = rounds; this.sites = sites;
+            this.name = name; this.player = player; this.playerId = player.getUUID(); this.level = level; this.rounds = rounds; this.sites = sites;
             this.crater = crater; this.yaw = yaw;
             this.steps = plan(rounds);
             this.header = header(level.getServer());
@@ -251,7 +264,9 @@ public final class AutoBenchmark {
         }
 
         void tick(MinecraftServer server, long spent) {
-            if (player.isRemoved() || player.hasDisconnected()) {
+            ServerPlayer now = server.getPlayerList().getPlayer(playerId);
+            if (now != null) player = now;                  // the same player after a respawn
+            else if (!aborting) {
                 abort("the player left");
                 return;
             }
@@ -264,11 +279,13 @@ public final class AutoBenchmark {
                 case START -> begin();
                 case RUN -> {
                     if (done()) next(Phase.TAIL);
-                    else if (phaseTicks > STEP_TIMEOUT) {
+                    else if (phaseTicks > STEP_TIMEOUT && note.isEmpty()) {
+                        // Stop the effects: plans not committed are dropped, running commits finish and still report.
                         note = "timeout";
                         problems.add(label() + ": timeout after " + STEP_TIMEOUT + " ticks");
-                        next(Phase.TAIL);
+                        for (Effects.Handle h : handles) h.stop();
                     }
+                    if (!note.isEmpty() && !TerrainWorks.busy()) next(Phase.TAIL);
                 }
                 case TAIL -> { if (phaseTicks >= TAIL_TICKS) finishMeasure(); }
                 case CHECK -> check();
@@ -278,6 +295,17 @@ public final class AutoBenchmark {
                         problems.add(label() + ": undo still writing after " + UNDO_TIMEOUT + " ticks");
                         next(Phase.SETTLE);
                     }
+                }
+                case ABORT -> {
+                    // Running commits finish after their effect stops: wait for them, then undo everything reported.
+                    if (TerrainWorks.busy() && phaseTicks <= UNDO_TIMEOUT) return;
+                    undoReported();
+                    next(Phase.ABORT_UNDO);
+                }
+                case ABORT_UNDO -> {
+                    if (TerrainWorks.busy() && phaseTicks <= UNDO_TIMEOUT) return;
+                    if (TerrainWorks.busy()) problems.add("undo still writing after " + UNDO_TIMEOUT + " ticks");
+                    finish();
                 }
                 case SETTLE -> {
                     if (phaseTicks < SETTLE_TICKS) return;
@@ -305,7 +333,10 @@ public final class AutoBenchmark {
             if (session != this) return;
             if (step.mode() != null) TerrainWorks.benchMode(step.mode());
             handles.clear();
-            reports.clear();
+            if (!reports.isEmpty()) {
+                problems.add(label() + ": " + reports.size() + " late edits of the previous step, undone before it");
+                undoReported();
+            }
             ticks.clear();
             tickByCount.clear();
             note = "";
@@ -390,7 +421,7 @@ public final class AutoBenchmark {
                 }
                 if ("DIFF".equals(digest)) problems.add(label() + ": plan of " + run.effect() + " differs from the sequential plan");
                 if (run.refusal() != null) problems.add(label() + ": " + run.effect() + " refused (" + run.refusal() + ")");
-                if (run.refusal() == null && !"DIFF".equals(digest)) okSwitch++;
+                if (run.refusal() == null && "ok".equals(digest)) okSwitch++;
                 Long markerTick = run.markerTick() < 0 ? null : tickByCount.get(run.markerTick());
                 String shortName = run.effect().substring(run.effect().indexOf(':') + 1);
                 rows.add(new BenchReport.RunRow(shortName, run.anchored(), BenchReport.mode(run.mode()), run.refusal(),
@@ -406,28 +437,37 @@ public final class AutoBenchmark {
             long[] t = ticks.stream().mapToLong(Long::longValue).toArray();
             results.add(new BenchReport.StepResult(step.id(), step.id(), modeLetter(step), step.round(), t, frames,
                 gcMillis() - gcStart, rows, note));
-            // Undo exactly the snapshots this step made.
-            for (TerrainWorks.BenchRun run : reports) {
-                if (run.snapshot() >= 0) {
-                    if (TerrainWorks.undo(level.getServer(), run.snapshot()) == null)
-                        problems.add(label() + ": snapshot #" + run.snapshot() + " could not be undone");
-                } else if (run.written() > 0) problems.add(label() + ": " + run.written() + " blocks written without an undo snapshot");
-            }
-            reports.clear();
+            undoReported();
             next(Phase.UNDO);
         }
 
+        /** Undoes exactly the snapshots of the reports held, then forgets them. */
+        private void undoReported() {
+            for (TerrainWorks.BenchRun run : reports) {
+                if (run.snapshot() >= 0) {
+                    if (TerrainWorks.undo(level.getServer(), run.snapshot()) == null)
+                        problems.add("snapshot #" + run.snapshot() + " of " + run.effect() + " could not be undone");
+                } else if (run.written() > 0)
+                    problems.add(run.written() + " blocks of " + run.effect() + " written without an undo snapshot");
+            }
+            reports.clear();
+        }
+
+        /**
+         * Stops the run: effects end now, the probe stays until running commits have reported so their snapshots are
+         * undone too, then the partial report is written. The world keeps an edit only when the game closes first.
+         */
         void abort(String why) {
+            if (aborting) return;
+            aborting = true;
             problems.add("aborted: " + why);
             sampling = false;
             FrameLog.stop();
             for (Effects.Handle h : handles) h.stop();
-            for (TerrainWorks.BenchRun run : reports) if (run.snapshot() >= 0) TerrainWorks.undo(level.getServer(), run.snapshot());
-            reports.clear();
-            finish();
+            next(Phase.ABORT);
         }
 
-        private void finish() {
+        void finish() {
             TerrainWorks.benchMode(null);
             TerrainWorks.benchProbe(null);
             session = null;

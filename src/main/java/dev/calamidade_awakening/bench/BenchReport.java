@@ -45,8 +45,8 @@ public final class BenchReport {
         List<String> out = new ArrayList<>();
         out.add("=== CCE-BENCH v" + FORMAT + " " + name + " BEGIN ===");
         out.addAll(header);
-        out.add("#cols step mode round | ticks avg p50 p95 p99 max (ms) | fps avg 1%low frame.p99 frame.max | gc.ms"
-            + " | runs ok refused | wait.max mtick.max guard.max commit.ms commit.ticks | plans");
+        out.add("#cols step mode round | ticks avg p50 p95 p99 max (ms) | fps avg 1%low(slowest 1% of frames) frame.p99 frame.max | gc.ms"
+            + " | runs ok refused | wait.max mtick.max guard.max commit.sum.ms commit.ticks.max | plans");
         for (StepResult s : steps) out.add(row(s));
         out.addAll(summary(steps));
         out.addAll(checks);

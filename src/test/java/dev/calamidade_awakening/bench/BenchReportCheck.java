@@ -54,9 +54,12 @@ public final class BenchReportCheck {
         java.util.Arrays.fill(f, 10);
         f[99] = 50;                                                    // one hitch
         var fr = BenchStats.Frames.of(ms(f));
-        require(Math.abs(fr.fps() - 100 / (99 * 10 + 50) * 1000.0) < 1e-6 || Math.abs(fr.fps() - 100 / 1.04) < .01,
-            "mean fps is frames over time: " + fr.fps());
-        require(close(fr.p99(), 10) && close(fr.low1(), 100) && close(fr.max(), 50), "1% low from the p99 frame: " + fr);
+        require(Math.abs(fr.fps() - 100 / 1.04) < 1e-6, "mean fps is frames over time: " + fr.fps());
+        require(close(fr.p99(), 10) && Math.abs(fr.low1() - 20) < 1e-9 && close(fr.max(), 50),
+            "1% low is the fps of the slowest 1% of frames (one 50 ms frame here): " + fr);
+        double[] many = new double[1000];
+        for (int i = 0; i < 1000; i++) many[i] = i < 990 ? 10 : 40;   // ten slow frames are the slowest 1 %
+        require(Math.abs(BenchStats.Frames.of(ms(many)).low1() - 25) < 1e-9, "1% low over ten frames");
         require(BenchStats.Frames.of(new long[0]).row().equals("- - - -"), "no client: dashes");
     }
 

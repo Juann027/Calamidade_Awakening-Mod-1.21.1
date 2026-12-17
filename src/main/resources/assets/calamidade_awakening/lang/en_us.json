@@ -307,15 +307,16 @@
   "calamidade_awakening.configuration.computeMode.tooltip": "VANILLA runs exactly as before. CPU_MULTI uses a bounded queue, more low-priority workers and splits one large plan across them. AUTO is reserved and runs as VANILLA for now.",
   "calamidade_awakening.configuration.computeWorkers": "Compute workers",
   "calamidade_awakening.configuration.computeWorkers.tooltip": "Workers of CPU_MULTI. 0 picks a budget that leaves room for Minecraft, the garbage collector and other mods (at most 4).",
-  "command.calamidade_awakening.autobench.start": "Benchmark %s: %s steps, about %s minutes. Craters open about 100 to 190 blocks ahead and are undone after each step. Stay still and keep the game unpaused; use a copy of the world.",
+  "command.calamidade_awakening.autobench.start": "Benchmark %s: %s steps, about %s minutes. Craters open about 70 to 140 blocks ahead and are undone after each step. Stay still and keep the game unpaused; use a copy of the world.",
   "command.calamidade_awakening.autobench.running": "A benchmark is already running (%s). /autobenchmark stop ends it.",
   "command.calamidade_awakening.autobench.busy": "Terrain edits are still writing; wait for them to finish.",
   "command.calamidade_awakening.autobench.terrain": "Terrain edits are off here (terrainEnabled / terrainDimensions); the benchmark needs them.",
   "command.calamidade_awakening.autobench.undo": "The benchmark undoes its craters: it needs terrainUndoMinutes > 0 and terrainUndoEdits >= %s.",
-  "command.calamidade_awakening.autobench.far": "Bench sites up to 190 blocks ahead are not loaded: raise the view distance or turn toward open ground.",
+  "command.calamidade_awakening.autobench.far": "Bench sites up to 140 blocks ahead are not loaded: raise the view distance or turn toward open ground.",
   "command.calamidade_awakening.autobench.none": "No benchmark is running.",
   "command.calamidade_awakening.autobench.copy": "[Copy the result]",
   "command.calamidade_awakening.autobench.copy.hover": "Copies the whole block to paste in the chat with Claude",
   "command.calamidade_awakening.autobench.done": "Benchmark %s finished. ",
-  "command.calamidade_awakening.autobench.file": "Full report: %s"
+  "command.calamidade_awakening.autobench.file": "Full report: %s",
+  "command.calamidade_awakening.autobench.stopping": "The benchmark is already stopping: it waits for running edits, then undoes them."
 }

@@ -36,8 +36,8 @@ public final class BenchStats {
     }
 
     /**
-     * Client frames: mean FPS (frames over time), the "1 % low" FPS (from the 99th percentile frame time), the 99th
-     * percentile and the worst frame time in ms. Empty when nothing was recorded.
+     * Client frames: mean FPS (frames over time), the "1 % low" FPS (frames over time of the slowest 1 % of frames, at
+     * least one frame), the 99th percentile and the worst frame time in ms. Empty when nothing was recorded.
      */
     public record Frames(int count, double fps, double low1, double p99, double max) {
         public static Frames of(long[] nanos) {
@@ -46,9 +46,11 @@ public final class BenchStats {
             Arrays.sort(s);
             double total = 0;
             for (long v : s) total += v;
-            double p99 = percentileMs(s, .99);
-            return new Frames(s.length, total <= 0 ? 0 : s.length / (total / 1e9), p99 <= 0 ? 0 : 1000 / p99, p99,
-                s[s.length - 1] / 1e6);
+            int worst = Math.max(1, (int) Math.ceil(s.length * .01));
+            double slow = 0;
+            for (int i = s.length - worst; i < s.length; i++) slow += s[i];
+            return new Frames(s.length, total <= 0 ? 0 : s.length / (total / 1e9), slow <= 0 ? 0 : worst / (slow / 1e9),
+                percentileMs(s, .99), s[s.length - 1] / 1e6);
         }
 
         public String row() {
