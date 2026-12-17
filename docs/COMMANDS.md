@@ -107,6 +107,13 @@ existing scripts and tests do not break. New documentation, examples and scripts
 | `/calamidade terrain undo [last \| <id>]` | Undoes the last terrain edit, or edit `id`. |
 | `/calamidade terrain stats` | (0.16.6) Terrain queues (planning, writing, fronts, overlap waits), chunks kept loaded, revalidations, cancels and the measured costs of the last commit: plan time and section classification, guard, commit and worst tick, MSPT, light checks, section packets, border updates, memory estimate. |
 
+## Automatic benchmark: `/autobenchmark` (server, 0.21.x experimental)
+
+| Command | What it does |
+|---|---|
+| `/autobenchmark <name> [rounds]` | Runs the in-game terrain matrix by itself (permission 2, player only, `rounds` 1 to 5, default 2): a warm-up round, then per round and in VANILLA and CPU_MULTI (ABBA order) idle, T1 one r24 sphere, T2 four at once, T3 one anchored, T6 a rough r48 crater, T7 the same crater anchored; then T5, a mode switch with eight edits in flight, and FX, sixteen engine effects. Edits open 100 to 190 blocks in front of the player and are undone after each step. It measures every server tick (mean, p50, p95, p99, worst), the client frames in singleplayer (FPS, 1 % low, frame p99, worst), GC time, marker wait and marker tick, guard and commit times, and checks that every plan equals a sequential plan of the same request. At the end the chat shows a VANILLA against CPU_MULTI summary and a **[Copy the result]** button that copies the whole `CCE-BENCH` block; the full report is written to `<game dir>/calamidade_bench/autobench-<name>-<time>.txt`. While it runs, every terrain plan on the server uses the step's mode; the config mode comes back at the end and the config file is never written. Needs terrain edits on in that dimension and `terrainUndoMinutes` > 0, `terrainUndoEdits` ≥ 8. Run it in a copy of the world, away from spawn protection, standing still and unpaused. |
+| `/autobenchmark stop` | Ends it early, undoes the edits of the running step and writes a partial report. If the game closes mid-run, the edits of the running step stay in the world. |
+
 ## Engine: `/calamidade_client` (client)
 
 | Command | What it does |

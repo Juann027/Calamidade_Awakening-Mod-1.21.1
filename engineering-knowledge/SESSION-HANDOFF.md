@@ -28,8 +28,8 @@ Nothing merged. Default config keeps the old behaviour.
    in-game run happened ([failures](failures/README.md#cloud-network-blocks)). Pick an environment that can build,
    or rely on CI and the user's machine.
 2. No physical GPU was available. The probe ran on llvmpipe; never quote those numbers as GPU speed.
-3. The user's desktop runs are the next input: `scripts/compute/run-baselines.ps1`, then the
-   [in-game matrix](benchmarks/in-game-matrix.md). Copy their raw outputs under `benchmarks/results/`.
+3. The user's desktop runs are the next input: `scripts/compute/run-baselines.ps1`, then `/autobenchmark` (the
+   [in-game matrix](benchmarks/in-game-matrix.md) rows T1 to T5, automated). Copy their raw outputs under `benchmarks/results/`.
 4. Next after the user's in-game T1 to T5: guard slicing only if its rules phase is still large; AUTO only with data
    from those runs; trail meshing is the next lane candidate
    ([ranking](project-applications/Calamidade.md#candidates-ranked-for-phases-b-and-c)). Concurrency changes need an
@@ -39,6 +39,8 @@ Nothing merged. Default config keeps the old behaviour.
 6. `TerrainWorks`, `TerrainGuard` and `ServerConfig` cannot compile in the cloud box (no game jars); only CI checks
    them. Pure classes compile with `javac` and local stubs; run `ArchitectureCheck` and `DocLinks` locally too.
 7. RespectCraft's repository is not reachable from the cloud session; its notes are generic until it is read.
+8. Every benchmark is automated: add it as a step of `/autobenchmark` (`bench/AutoBenchmark`) so the user runs one
+   command and pastes back one `CCE-BENCH` block. Do not hand the user manual measuring steps (user rule, 2026-12-17).
 
 ## Rules carried from the brief
 
