@@ -93,6 +93,19 @@ public final class TerrainWorks {
     private static long blocksWritten;
     /** Last committed edit, for /calamidade terrain list and the in-game test: blocks, ticks, server-thread ms. */
     private static String lastReport = "";
+    /** 0.21.x: mode forced by the in-game benchmark ({@code /autobenchmark}); null = the config's mode. */
+    private static volatile ComputeMode benchMode;
+    /** 0.21.x: receives one {@link BenchRun} per finished or refused edit while the in-game benchmark runs; else null. */
+    private static volatile java.util.function.Consumer<BenchRun> benchProbe;
+
+    /**
+     * 0.21.x: what the in-game benchmark learns about one edit. {@code snapshot} is the undo id (-1 when no snapshot
+     * was kept); {@code request} and {@code plan} let it compare the plan with a sequential one after its measurement.
+     */
+    public record BenchRun(String effect, int index, boolean anchored, String mode, String refusal, int planned, int written,
+                           long markerTick, double markerWaitMs, double guardMs, double guardRulesMs,
+                           double guardListenersMs, double guardMatchMs, double commitMs, int commitTicks, int snapshot,
+                           TerrainPlanner.Request request, TerrainPlan plan) {}
 
     /** Why an edit did not run. */
     public enum Reason {
@@ -164,6 +177,10 @@ public final class TerrainWorks {
         long guardRulesNanos, guardListenersNanos, guardMatchNanos;
         /** (0.16.6) Server tick of the last protection check, the running commit, the last progress packet and lag sent. */
         long guardTick;
+        /** 0.21.x: server tick of the commit marker, time the server thread waited there for the plan, lane mode then. */
+        long markerTick = -1;
+        long markerWaitNanos;
+        ComputeMode markerMode;
         TerrainJob.Commit job;
         TerrainProgressSync progress;
         long progressTick = Long.MIN_VALUE;
@@ -263,6 +280,7 @@ public final class TerrainWorks {
         REFUSED[reason.ordinal()]++;
         remember(run);
         LOGGER.debug("Terrain edit {} refused: {}", run.label(), reason);
+        bench(run, reason.name(), 0, 0, 0, -1);
         if (broadcast) broadcast(run, TerrainSync.refused(run.instance.event.order(), run.index));
     }
 
@@ -275,7 +293,8 @@ public final class TerrainWorks {
 
     /** 0.21.x: the planner lane for the current config (replaced when the mode or the worker count changes). */
     private static ComputeLane lane() {
-        return ComputeEngine.lane(PLANNER, ServerConfig.computeMode(), ServerConfig.computeWorkers());
+        ComputeMode forced = benchMode;
+        return ComputeEngine.lane(PLANNER, forced != null ? forced : ServerConfig.computeMode(), ServerConfig.computeWorkers());
     }
 
     /** How a plan made on the calling thread splits its work: across the lane's workers in CPU_MULTI, never in VANILLA. */
@@ -339,7 +358,8 @@ public final class TerrainWorks {
             } catch (Throwable failure) {   // as a worker would: any failure refuses the edit, never the server tick
                 run.future = CompletableFuture.failedFuture(failure);
             }
-            lane.recordMarkerWait(System.nanoTime() - t0);
+            run.markerWaitNanos = System.nanoTime() - t0;
+            lane.recordMarkerWait(run.markerWaitNanos);
             return;
         }
         if (run.future.isDone()) return;
@@ -351,7 +371,8 @@ public final class TerrainWorks {
         } catch (RuntimeException failure) {
             // reported by planned()
         }
-        lane.recordMarkerWait(System.nanoTime() - t0);
+        run.markerWaitNanos = System.nanoTime() - t0;
+        lane.recordMarkerWait(run.markerWaitNanos);
     }
 
     /** Plan ready: volume check and the protection event, once per edit. */
@@ -422,6 +443,8 @@ public final class TerrainWorks {
         if (instance == null || index >= instance.runs.length) return;
         Run run = instance.runs[index];
         if (run == null || run.state == State.REFUSED || run.state.ordinal() >= State.COMMITTING.ordinal()) return;
+        run.markerTick = instance.level.getServer().getTickCount();
+        run.markerMode = lane().mode();
         if (instance.anchor != null) {
             run.origin = ctx.center();
             run.yaw = ctx.yaw();
@@ -429,11 +452,13 @@ public final class TerrainWorks {
             ComputeLane lane = lane();
             long t0 = System.nanoTime();
             try {
-                run.future = CompletableFuture.completedFuture(TerrainPlanner.plan(request(run), split(lane)));
+                run.request = request(run);
+                run.future = CompletableFuture.completedFuture(TerrainPlanner.plan(run.request, split(lane)));
             } catch (RuntimeException failure) {
                 run.future = CompletableFuture.failedFuture(failure);
             }
-            lane.recordMarkerWait(System.nanoTime() - t0);
+            run.markerWaitNanos = System.nanoTime() - t0;
+            lane.recordMarkerWait(run.markerWaitNanos);
             planned(run, true);
         } else if (run.state == State.PLANNING) {
             await(run);
@@ -539,10 +564,12 @@ public final class TerrainWorks {
         blocksWritten += job.writer.written();
         TerrainSnapshot snapshot = job.snapshot.build();
         var rules = ServerConfig.terrain();
-        if (rules.undoMinutes() > 0 && rules.undoEdits() > 0 && snapshot.blocks > 0) {
+        boolean kept = rules.undoMinutes() > 0 && rules.undoEdits() > 0 && snapshot.blocks > 0;
+        if (kept) {
             HISTORY.addLast(snapshot);
             while (HISTORY.size() > rules.undoEdits()) HISTORY.removeFirst();
         }
+        bench(job.run, null, job.writer.written(), job.nanos, job.ticks, kept ? snapshot.id : -1);
         lastReport = String.format(java.util.Locale.ROOT,
             "%s: %d planned, %d written, %d protected kept, %d guarded (%d border/spawn, %d explosion listeners), %d sections unloaded, %d border updates (%d shapes, %d fluid ticks), %d ticks, %.2f ms on the server thread (+ %.2f ms of protection checks: %.2f rules and block reads, %.2f explosion listeners, %.2f matching), %d section packets",
             job.label, job.plan.total(), job.writer.written(), job.protectedSkipped, job.guardedSkipped, job.run.guardedRules,
@@ -897,6 +924,34 @@ public final class TerrainWorks {
     public static String lastReport() { return lastReport; }
 
     /** Snapshots kept, running jobs, commits, undos, blocks written and refusals by {@link Reason}. */
+    /** 0.21.x: forces the planner mode for the in-game benchmark (null gives the config's mode back). */
+    public static void benchMode(ComputeMode mode) { benchMode = mode; }
+
+    /** 0.21.x: the in-game benchmark's listener (null to stop). Server thread. */
+    public static void benchProbe(java.util.function.Consumer<BenchRun> probe) { benchProbe = probe; }
+
+    /** 0.21.x: the spawn shortcut line of the stats, for the benchmark header. */
+    public static String spawnShortcutState(MinecraftServer server) { return TerrainGuard.spawnShortcutState(server); }
+
+    /** 0.21.x bench header: how many planner workers the lane gets in {@code mode} with the current config. */
+    public static int plannerWorkers(ComputeMode mode) {
+        return ComputeLane.settings(PLANNER, mode, ServerConfig.computeWorkers(), Runtime.getRuntime().availableProcessors()).workers();
+    }
+
+    private static void bench(Run run, String refusal, int written, long commitNanos, int commitTicks, int snapshot) {
+        var probe = benchProbe;
+        if (probe == null) return;
+        try {
+            probe.accept(new BenchRun(run.instance.kind.networkKey(), run.index, run.instance.anchor != null,
+                run.markerMode == null ? "-" : run.markerMode.name(), refusal, run.plan == null ? 0 : run.plan.total(), written,
+                run.markerTick, run.markerWaitNanos / 1e6, run.guardNanos / 1e6, run.guardRulesNanos / 1e6,
+                run.guardListenersNanos / 1e6, run.guardMatchNanos / 1e6, commitNanos / 1e6, commitTicks, snapshot,
+                run.request, run.plan));
+        } catch (RuntimeException failure) {
+            LOGGER.warn("Benchmark probe failed: {}", failure.toString());
+        }
+    }
+
     public static int[] counters() {
         int[] out = new int[5 + REFUSED.length];
         out[0] = HISTORY.size(); out[1] = JOBS.size(); out[2] = commits; out[3] = undos;
@@ -913,6 +968,8 @@ public final class TerrainWorks {
         for (Instance instance : INSTANCES.values())
             for (Run run : instance.runs) if (run != null) dropPlan(run);
         ComputeEngine.stopAll();
+        benchMode = null;
+        benchProbe = null;
         DEFERRED.clear();
         INSTANCES.clear();
         JOBS.clear();

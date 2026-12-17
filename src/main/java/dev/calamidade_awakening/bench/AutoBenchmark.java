@@ -1,0 +1,551 @@
+package dev.calamidade_awakening.bench;
+
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.logging.LogUtils;
+import dev.calamidade_awakening.CalamidadeAwakening;
+import dev.calamidade_awakening.api.TerrainPlanner;
+import dev.calamidade_awakening.api.v1.Effects;
+import dev.calamidade_awakening.compute.ComputeEngine;
+import dev.calamidade_awakening.compute.ComputeMode;
+import dev.calamidade_awakening.config.ServerConfig;
+import dev.calamidade_awakening.terrain.TerrainWorks;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import org.slf4j.Logger;
+
+import java.io.IOException;
+import java.lang.management.GarbageCollectorMXBean;
+import java.lang.management.ManagementFactory;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * {@code /autobenchmark <name> [rounds]} (0.21.x): runs the in-game terrain matrix by itself, in VANILLA and in
+ * CPU_MULTI, and writes one report. Every step opens real craters about a hundred blocks ahead of the player, measures
+ * the server ticks (and the client frames in singleplayer) while they plan and commit, checks that each plan equals a
+ * sequential plan of the same request, then undoes the craters before the next step. At the end the chat shows a
+ * summary and a "copy" button for the compact block, and the full report goes to
+ * {@code <game dir>/calamidade_bench/autobench-<name>-<time>.txt}. {@code /autobenchmark stop} ends it early and
+ * undoes what it opened. Permission level 2. While it runs, every terrain plan on the server uses the step's mode (a
+ * test override inside TerrainWorks); the config mode comes back at the end, on stop and when the server stops, and the
+ * config file is never written.
+ */
+@EventBusSubscriber(modid = CalamidadeAwakening.ID)
+public final class AutoBenchmark {
+    private static final Logger LOGGER = LogUtils.getLogger();
+    private static final String PREFIX = "command.calamidade_awakening.autobench.";
+    private static final List<ResourceLocation> FX = List.of(
+        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "nexus"),
+        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "prism"),
+        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "lattice"),
+        ResourceLocation.fromNamespaceAndPath(CalamidadeAwakening.ID, "aurora"));
+    static final int IDLE_TICKS = 100, FX_TICKS = 200, TAIL_TICKS = 10, SETTLE_TICKS = 40, STEP_TIMEOUT = 1200,
+        UNDO_TIMEOUT = 2400;
+    /** Bench sites, in blocks from the player: forward distance and sideways offset (8 spheres, crater at the middle). */
+    private static final double[][] SITES = {{96, -96}, {96, -32}, {96, 32}, {96, 96},
+        {160, -96}, {160, -32}, {160, 32}, {160, 96}};
+    private static final double[] CRATER_SITE = {128, 0};
+    /** Legend of the step ids, printed in the header. */
+    static final String LEGEND = "idle=no edit " + IDLE_TICKS + " ticks; T1=1 sphere r24 free; T2=4 spheres r24 at once;"
+        + " T3=1 sphere r24 anchored (planned at the marker); T6=crater r48 free; T7=crater r48 anchored;"
+        + " T5=mode switch V>C>V with 8 spheres; FX=16 engine effects " + FX_TICKS + " ticks";
+
+    enum Kind { IDLE, ONE, FOUR, ANCHORED, CRATER, ANCHORED_CRATER, SWITCH, EFFECTS }
+
+    enum Phase { START, RUN, TAIL, CHECK, UNDO, SETTLE }
+
+    record Step(String id, Kind kind, ComputeMode mode, int round) {}
+
+    private static Session session;
+    private static long tickStart;
+
+    private AutoBenchmark() {}
+
+    // ------------------------------------------------------------------------------------------------ command
+
+    @SubscribeEvent
+    public static void register(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("autobenchmark").requires(source -> source.hasPermission(2))
+            .then(Commands.literal("stop").executes(ctx -> stop(ctx.getSource())))
+            .then(Commands.argument("name", StringArgumentType.word())
+                .executes(ctx -> start(ctx, 2))
+                .then(Commands.argument("rounds", IntegerArgumentType.integer(1, 5))
+                    .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"))))));
+    }
+
+    private static int start(CommandContext<CommandSourceStack> ctx, int rounds) throws CommandSyntaxException {
+        CommandSourceStack source = ctx.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        String name = StringArgumentType.getString(ctx, "name").replaceAll("[^A-Za-z0-9_.-]", "_");
+        if (session != null) return fail(source, "running", "A benchmark is already running (%s). /autobenchmark stop ends it.", session.name);
+        if (TerrainWorks.busy()) return fail(source, "busy", "Terrain edits are still writing; wait for them to finish.");
+        var rules = ServerConfig.terrain();
+        ServerLevel level = player.serverLevel();
+        if (!rules.enabled() || !rules.allows(level.dimension().location().toString()))
+            return fail(source, "terrain", "Terrain edits are off here (terrainEnabled / terrainDimensions); the benchmark needs them.");
+        if (rules.undoMinutes() <= 0 || rules.undoEdits() < SITES.length)
+            return fail(source, "undo", "The benchmark undoes its craters: it needs terrainUndoMinutes > 0 and terrainUndoEdits >= %s.", SITES.length);
+        float yaw = player.getYRot();
+        Vec3 forward = new Vec3(-Math.sin(Math.toRadians(yaw)), 0, Math.cos(Math.toRadians(yaw)));
+        Vec3 right = new Vec3(-forward.z, 0, forward.x);
+        Vec3 feet = player.position();
+        Vec3[] sites = new Vec3[SITES.length];
+        for (int i = 0; i < SITES.length; i++) sites[i] = site(level, feet, forward, right, SITES[i], 8);
+        Vec3 crater = site(level, feet, forward, right, CRATER_SITE, 0);
+        for (Vec3 s : sites) if (s == null) return fail(source, "far", "Bench sites up to 190 blocks ahead are not loaded: raise the view distance or turn toward open ground.");
+        if (crater == null) return fail(source, "far", "Bench sites up to 190 blocks ahead are not loaded: raise the view distance or turn toward open ground.");
+        session = new Session(name, player, level, rounds, sites, crater, yaw);
+        FrameLog.requestInfo();
+        TerrainWorks.benchProbe(session::report);
+        source.sendSuccess(() -> Component.translatableWithFallback(PREFIX + "start",
+            "Benchmark %s: %s steps, about %s minutes. Craters open about 100 to 190 blocks ahead and are undone after each step. Stay still and keep the game unpaused; use a copy of the world.",
+            name, session.steps.size(), Math.max(1, session.steps.size() * 7 / 60)).withStyle(ChatFormatting.GOLD), true);
+        return 1;
+    }
+
+    /** Surface point at a bench site, {@code depth} blocks down; null when its chunk is not loaded. */
+    private static Vec3 site(ServerLevel level, Vec3 feet, Vec3 forward, Vec3 right, double[] at, int depth) {
+        Vec3 p = feet.add(forward.scale(at[0])).add(right.scale(at[1]));
+        BlockPos pos = BlockPos.containing(p);
+        if (!level.isLoaded(pos)) return null;
+        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ());
+        return new Vec3(pos.getX() + .5, y - depth, pos.getZ() + .5);
+    }
+
+    private static int stop(CommandSourceStack source) {
+        if (session == null) return fail(source, "none", "No benchmark is running.");
+        session.abort("stopped by /autobenchmark stop");
+        return 1;
+    }
+
+    private static int fail(CommandSourceStack source, String key, String fallback, Object... args) {
+        source.sendFailure(Component.translatableWithFallback(PREFIX + key, fallback, args));
+        return 0;
+    }
+
+    // ------------------------------------------------------------------------------------------------ ticks
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void tickStart(ServerTickEvent.Pre event) {
+        if (session != null) tickStart = System.nanoTime();
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void tickEnd(ServerTickEvent.Post event) {
+        Session s = session;
+        if (s == null) return;
+        long spent = System.nanoTime() - tickStart;
+        try {
+            s.tick(event.getServer(), spent);
+        } catch (RuntimeException failure) {
+            LOGGER.error("Autobenchmark failed", failure);
+            s.abort("error: " + failure);
+        }
+    }
+
+    @SubscribeEvent
+    public static void stopping(ServerStoppingEvent event) {
+        if (session != null) {
+            TerrainWorks.benchMode(null);
+            TerrainWorks.benchProbe(null);
+            FrameLog.stop();
+            session = null;
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ session
+
+    static List<Step> plan(int rounds) {
+        List<Step> steps = new ArrayList<>();
+        // Round 0 warms the planner and the JIT in both modes; it is reported but left out of the summary.
+        steps.add(new Step("T6", Kind.CRATER, ComputeMode.VANILLA, 0));
+        steps.add(new Step("T6", Kind.CRATER, ComputeMode.CPU_MULTI, 0));
+        for (int r = 1; r <= rounds; r++) {
+            // ABBA order: V C, C V, ... so a slow drift of the machine does not favour one mode.
+            ComputeMode[] order = r % 2 == 1 ? new ComputeMode[] {ComputeMode.VANILLA, ComputeMode.CPU_MULTI}
+                : new ComputeMode[] {ComputeMode.CPU_MULTI, ComputeMode.VANILLA};
+            for (ComputeMode mode : order) {
+                steps.add(new Step("idle", Kind.IDLE, mode, r));
+                steps.add(new Step("T1", Kind.ONE, mode, r));
+                steps.add(new Step("T2", Kind.FOUR, mode, r));
+                steps.add(new Step("T3", Kind.ANCHORED, mode, r));
+                steps.add(new Step("T6", Kind.CRATER, mode, r));
+                steps.add(new Step("T7", Kind.ANCHORED_CRATER, mode, r));
+            }
+        }
+        steps.add(new Step("T5", Kind.SWITCH, ComputeMode.VANILLA, 1));
+        steps.add(new Step("FX", Kind.EFFECTS, null, 1));
+        return steps;
+    }
+
+    static final class Session {
+        final String name;
+        final ServerPlayer player;
+        final ServerLevel level;
+        final int rounds;
+        final Vec3[] sites;
+        final Vec3 crater;
+        final float yaw;
+        final List<Step> steps;
+        final List<BenchReport.StepResult> results = new ArrayList<>();
+        final List<String> problems = new ArrayList<>();
+        final List<String> header;
+        final LocalDateTime started = LocalDateTime.now();
+        int index = -1;
+        Phase phase = Phase.SETTLE;
+        int phaseTicks = SETTLE_TICKS;   // first step starts after a short settle
+        int expected;
+        final List<Effects.Handle> handles = new ArrayList<>();
+        final List<TerrainWorks.BenchRun> reports = new ArrayList<>();
+        final List<Long> ticks = new ArrayList<>();
+        final Map<Long, Long> tickByCount = new HashMap<>();
+        long[] frames = new long[0];
+        long gcStart;
+        boolean sampling;
+        String note = "";
+        int switchCount = -1, switchOk;
+
+        Session(String name, ServerPlayer player, ServerLevel level, int rounds, Vec3[] sites, Vec3 crater, float yaw) {
+            this.name = name; this.player = player; this.level = level; this.rounds = rounds; this.sites = sites;
+            this.crater = crater; this.yaw = yaw;
+            this.steps = plan(rounds);
+            this.header = header(level.getServer());
+        }
+
+        Step step() { return steps.get(index); }
+
+        void report(TerrainWorks.BenchRun run) {
+            if (run.effect().startsWith(BenchEffects.NAMESPACE + ":")) reports.add(run);
+        }
+
+        void tick(MinecraftServer server, long spent) {
+            if (player.isRemoved() || player.hasDisconnected()) {
+                abort("the player left");
+                return;
+            }
+            if (sampling) {
+                ticks.add(spent);
+                tickByCount.put((long) server.getTickCount(), spent);
+            }
+            phaseTicks++;
+            switch (phase) {
+                case START -> begin();
+                case RUN -> {
+                    if (done()) next(Phase.TAIL);
+                    else if (phaseTicks > STEP_TIMEOUT) {
+                        note = "timeout";
+                        problems.add(label() + ": timeout after " + STEP_TIMEOUT + " ticks");
+                        next(Phase.TAIL);
+                    }
+                }
+                case TAIL -> { if (phaseTicks >= TAIL_TICKS) finishMeasure(); }
+                case CHECK -> check();
+                case UNDO -> {
+                    if (!TerrainWorks.busy()) next(Phase.SETTLE);
+                    else if (phaseTicks > UNDO_TIMEOUT) {
+                        problems.add(label() + ": undo still writing after " + UNDO_TIMEOUT + " ticks");
+                        next(Phase.SETTLE);
+                    }
+                }
+                case SETTLE -> {
+                    if (phaseTicks < SETTLE_TICKS) return;
+                    if (index + 1 >= steps.size()) finish();
+                    else {
+                        index++;
+                        next(Phase.START);
+                    }
+                }
+            }
+        }
+
+        private void next(Phase p) {
+            phase = p;
+            phaseTicks = 0;
+        }
+
+        String label() { return step().id() + " " + modeLetter(step()) + " " + step().round(); }
+
+        private static String modeLetter(Step step) { return step.mode() == null ? "-" : BenchReport.mode(step.mode().name()); }
+
+        /** Starts the step's load and the measurement. */
+        private void begin() {
+            Step step = step();
+            if (session != this) return;
+            if (step.mode() != null) TerrainWorks.benchMode(step.mode());
+            handles.clear();
+            reports.clear();
+            ticks.clear();
+            tickByCount.clear();
+            note = "";
+            expected = 0;
+            gcStart = gcMillis();
+            player.displayClientMessage(Component.literal("autobenchmark " + name + ": " + label() + " ("
+                + (index + 1) + "/" + steps.size() + ")").withStyle(ChatFormatting.GRAY), true);
+            FrameLog.start();
+            sampling = true;
+            switch (step.kind()) {
+                case IDLE -> {}
+                case ONE -> free(BenchEffects.SPHERE, sites[0]);
+                case FOUR -> { for (int i = 0; i < 4; i++) free(BenchEffects.SPHERE, sites[i]); }
+                case ANCHORED -> anchored(BenchEffects.SPHERE, sites[0]);
+                case CRATER -> free(BenchEffects.CRATER, crater);
+                case ANCHORED_CRATER -> anchored(BenchEffects.CRATER, crater);
+                case SWITCH -> {
+                    // Four plans queued in VANILLA, switch to CPU_MULTI, four more, back to VANILLA: none may be lost.
+                    for (int i = 0; i < 4; i++) free(BenchEffects.SPHERE, sites[i]);
+                    TerrainWorks.benchMode(ComputeMode.CPU_MULTI);
+                    for (int i = 4; i < 8; i++) free(BenchEffects.SPHERE, sites[i]);
+                    TerrainWorks.benchMode(ComputeMode.VANILLA);
+                    switchCount = expected;
+                }
+                case EFFECTS -> {
+                    Vec3 eye = player.getEyePosition();
+                    double base = Math.toRadians(yaw + 90);
+                    for (int i = 0; i < 16; i++) {
+                        double angle = base + (i / 15.0 - .5) * Math.PI / 2;
+                        Vec3 at = eye.add(Math.cos(angle) * 14, 0, Math.sin(angle) * 14);
+                        Effects.start(FX.get(i % FX.size()), level, at).ifPresent(handles::add);
+                    }
+                }
+            }
+            next(Phase.RUN);
+        }
+
+        private void free(ResourceLocation effect, Vec3 at) {
+            Optional<Effects.Handle> handle = Effects.start(effect, player, at, yaw, 0);
+            handle.ifPresentOrElse(h -> { handles.add(h); expected++; },
+                () -> problems.add(label() + ": the effect did not start (instance limit?)"));
+        }
+
+        private void anchored(ResourceLocation effect, Vec3 at) {
+            Optional<Effects.Handle> handle = Effects.follow(effect, player, at.subtract(player.position()));
+            handle.ifPresentOrElse(h -> { handles.add(h); expected++; },
+                () -> problems.add(label() + ": the anchored effect did not start (instance limit?)"));
+        }
+
+        private boolean done() {
+            Step step = step();
+            if (step.kind() == Kind.IDLE) return phaseTicks >= IDLE_TICKS;
+            if (step.kind() == Kind.EFFECTS) {
+                if (phaseTicks < FX_TICKS) return false;
+                for (Effects.Handle h : handles) h.stop();
+                return true;
+            }
+            if (reports.size() < expected || TerrainWorks.busy()) return false;
+            for (Effects.Handle h : handles) if (h.alive()) return false;
+            return true;
+        }
+
+        private void finishMeasure() {
+            sampling = false;
+            frames = FrameLog.stop();
+            next(Phase.CHECK);
+        }
+
+        /** Outside the measurement: compare every plan with a sequential plan of the same request, keep the step. */
+        private void check() {
+            Step step = step();
+            List<BenchReport.RunRow> rows = new ArrayList<>();
+            int okSwitch = 0;
+            for (TerrainWorks.BenchRun run : reports) {
+                String digest = "-";
+                if (run.plan() != null && run.request() != null) {
+                    try {
+                        digest = PlanDigest.of(TerrainPlanner.plan(run.request())) == PlanDigest.of(run.plan()) ? "ok" : "DIFF";
+                    } catch (RuntimeException failure) {
+                        digest = "error";
+                    }
+                }
+                if ("DIFF".equals(digest)) problems.add(label() + ": plan of " + run.effect() + " differs from the sequential plan");
+                if (run.refusal() != null) problems.add(label() + ": " + run.effect() + " refused (" + run.refusal() + ")");
+                if (run.refusal() == null && !"DIFF".equals(digest)) okSwitch++;
+                Long markerTick = run.markerTick() < 0 ? null : tickByCount.get(run.markerTick());
+                String shortName = run.effect().substring(run.effect().indexOf(':') + 1);
+                rows.add(new BenchReport.RunRow(shortName, run.anchored(), BenchReport.mode(run.mode()), run.refusal(),
+                    run.planned(), run.written(), run.markerWaitMs(), markerTick == null ? 0 : markerTick / 1e6,
+                    run.guardMs(), run.guardRulesMs(), run.guardListenersMs(), run.guardMatchMs(), run.commitMs(),
+                    run.commitTicks(), digest));
+            }
+            if (step.kind() == Kind.SWITCH) {
+                switchOk = okSwitch;
+                if (reports.size() < switchCount) problems.add("T5: " + (switchCount - reports.size()) + " of " + switchCount + " edits never finished across the mode switch");
+            }
+            if (reports.size() < expected && note.isEmpty()) note = (expected - reports.size()) + " edits never reported";
+            long[] t = ticks.stream().mapToLong(Long::longValue).toArray();
+            results.add(new BenchReport.StepResult(step.id(), step.id(), modeLetter(step), step.round(), t, frames,
+                gcMillis() - gcStart, rows, note));
+            // Undo exactly the snapshots this step made.
+            for (TerrainWorks.BenchRun run : reports) {
+                if (run.snapshot() >= 0) {
+                    if (TerrainWorks.undo(level.getServer(), run.snapshot()) == null)
+                        problems.add(label() + ": snapshot #" + run.snapshot() + " could not be undone");
+                } else if (run.written() > 0) problems.add(label() + ": " + run.written() + " blocks written without an undo snapshot");
+            }
+            reports.clear();
+            next(Phase.UNDO);
+        }
+
+        void abort(String why) {
+            problems.add("aborted: " + why);
+            sampling = false;
+            FrameLog.stop();
+            for (Effects.Handle h : handles) h.stop();
+            for (TerrainWorks.BenchRun run : reports) if (run.snapshot() >= 0) TerrainWorks.undo(level.getServer(), run.snapshot());
+            reports.clear();
+            finish();
+        }
+
+        private void finish() {
+            TerrainWorks.benchMode(null);
+            TerrainWorks.benchProbe(null);
+            session = null;
+            List<String> checks = checks();
+            String client = FrameLog.info();
+            List<String> head = new ArrayList<>();
+            for (String line : header)
+                head.add(line.startsWith("#client ") ? "#client " + (client.isEmpty() ? "none in this JVM (frames not measured)" : client) : line);
+            List<String> block = BenchReport.compact(name, head, results, checks);
+            Path file = write(block);
+            String text = String.join("\n", block);
+            List<String> summary = BenchReport.summary(results);
+            for (String line : summary) player.sendSystemMessage(Component.literal(line).withStyle(ChatFormatting.AQUA));
+            for (String line : checks) player.sendSystemMessage(Component.literal(line).withStyle(problems.isEmpty() ? ChatFormatting.GREEN : ChatFormatting.YELLOW));
+            MutableComponent copy = Component.translatableWithFallback(PREFIX + "copy", "[Copy the result]")
+                .withStyle(style -> style.withColor(ChatFormatting.GOLD).withUnderlined(true)
+                    .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, text))
+                    .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                        Component.translatableWithFallback(PREFIX + "copy.hover", "Copies the whole block to paste in the chat with Claude"))));
+            player.sendSystemMessage(Component.translatableWithFallback(PREFIX + "done", "Benchmark %s finished. ", name).append(copy));
+            if (file != null)
+                player.sendSystemMessage(Component.translatableWithFallback(PREFIX + "file", "Full report: %s",
+                    file.toAbsolutePath().toString()).withStyle(ChatFormatting.GRAY));
+        }
+
+        private List<String> checks() {
+            List<String> out = new ArrayList<>();
+            int ok = 0, total = 0;
+            for (var r : results) for (var row : r.runs()) {
+                if (row.digest().equals("-")) continue;
+                total++;
+                if (row.digest().equals("ok")) ok++;
+            }
+            out.add(String.format(Locale.ROOT, "#checks plans equal to sequential %d/%d · mode switch %s · problems %d",
+                ok, total, switchCount < 0 ? "not run" : switchOk + "/" + switchCount + " ok", problems.size()));
+            for (int i = 0; i < Math.min(problems.size(), 12); i++) out.add("#problem " + problems.get(i));
+            if (problems.size() > 12) out.add("#problem ... " + (problems.size() - 12) + " more in the file");
+            return out;
+        }
+
+        private Path write(List<String> block) {
+            Path dir = FMLPaths.GAMEDIR.get().resolve("calamidade_bench");
+            Path file = dir.resolve("autobench-" + name + "-" + started.format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".txt");
+            List<String> lines = new ArrayList<>(block);
+            lines.add("");
+            lines.add("# Steps: " + LEGEND);
+            lines.add("# All problems:");
+            for (String p : problems) lines.add("#   " + p);
+            lines.addAll(BenchReport.detail(results));
+            lines.add("");
+            lines.add("# Terrain stats at the end");
+            lines.addAll(TerrainWorks.stats(level.getServer()));
+            try {
+                Files.createDirectories(dir);
+                Files.write(file, lines, StandardCharsets.UTF_8);
+                return file;
+            } catch (IOException failure) {
+                LOGGER.warn("Autobenchmark report not written: {}", failure.toString());
+                player.sendSystemMessage(Component.literal("autobenchmark: " + failure.getMessage()).withStyle(ChatFormatting.RED));
+                return null;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ header
+
+    static long gcMillis() {
+        long sum = 0;
+        for (GarbageCollectorMXBean gc : ManagementFactory.getGarbageCollectorMXBeans()) sum += Math.max(0, gc.getCollectionTime());
+        return sum;
+    }
+
+    private static String version(String mod) {
+        return ModList.get().getModContainerById(mod).map(c -> c.getModInfo().getVersion().toString()).orElse("?");
+    }
+
+    private static List<String> header(MinecraftServer server) {
+        List<String> out = new ArrayList<>();
+        Runtime rt = Runtime.getRuntime();
+        out.add(String.format(Locale.ROOT, "#build %s · mod %s · mc %s · neoforge %s · date %s", CalamidadeAwakening.BUILD,
+            version(CalamidadeAwakening.ID), version("minecraft"), version("neoforge"),
+            LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME).substring(0, 16)));
+        List<String> gcs = new ArrayList<>();
+        for (GarbageCollectorMXBean gc : ManagementFactory.getGarbageCollectorMXBeans()) gcs.add(gc.getName());
+        List<String> flags = new ArrayList<>();
+        for (String arg : ManagementFactory.getRuntimeMXBean().getInputArguments())
+            if (arg.startsWith("-Xm") || arg.startsWith("-Xs") || arg.startsWith("-XX:")) flags.add(arg);
+        out.add(String.format(Locale.ROOT, "#host cpu \"%s\" · threads %d · heap.max %d MB · java %s %s · os %s %s %s · gc %s · flags %s",
+            cpuName(), rt.availableProcessors(), rt.maxMemory() >> 20, System.getProperty("java.version"),
+            System.getProperty("java.vendor"), System.getProperty("os.name"), System.getProperty("os.version"),
+            System.getProperty("os.arch"), String.join("+", gcs), flags.isEmpty() ? "-" : String.join(" ", flags)));
+        out.add(String.format(Locale.ROOT, "#server %s · players %d · view %d · simulation %d",
+            server.isDedicatedServer() ? "dedicated" : "integrated", server.getPlayerList().getPlayerCount(),
+            server.getPlayerList().getViewDistance(), server.getPlayerList().getSimulationDistance()));
+        String client = FrameLog.info();
+        out.add("#client " + (client.isEmpty() ? "none in this JVM (frames not measured)" : client));
+        var t = ServerConfig.terrain();
+        out.add(String.format(Locale.ROOT, "#cfg config.mode %s · config.workers %d · planner workers V %d C %d · blocksPerTick %d · maxVolume %d · explosionEvent %s · %s",
+            ServerConfig.computeMode(), ServerConfig.computeWorkers(), TerrainWorks.plannerWorkers(ComputeMode.VANILLA),
+            TerrainWorks.plannerWorkers(ComputeMode.CPU_MULTI), t.blocksPerTick(), t.maxVolume(), t.explosionEvent(),
+            TerrainWorks.spawnShortcutState(server)));
+        out.add("#steps " + LEGEND + " · round 0 = warm-up, left out of the summary · ABBA order");
+        return out;
+    }
+
+    /** Processor name through OSHI (shipped with Minecraft) by reflection, else what the OS environment says. */
+    static String cpuName() {
+        try {
+            Object info = Class.forName("oshi.SystemInfo").getConstructor().newInstance();
+            Object hardware = info.getClass().getMethod("getHardware").invoke(info);
+            Object processor = hardware.getClass().getMethod("getProcessor").invoke(hardware);
+            Object id = processor.getClass().getMethod("getProcessorIdentifier").invoke(processor);
+            Object name = id.getClass().getMethod("getName").invoke(id);
+            if (name != null && !name.toString().isBlank()) return name.toString().trim();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+            // fall through
+        }
+        String env = System.getenv("PROCESSOR_IDENTIFIER");
+        return env == null ? "unknown" : env;
+    }
+}

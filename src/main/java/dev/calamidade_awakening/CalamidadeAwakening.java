@@ -37,5 +37,7 @@ public final class CalamidadeAwakening {
         bus.addListener(Net::register);
         // 0.13.0: boss controllers (state saved on the entity).
         dev.calamidade_awakening.boss.BossServer.register(bus);
+        // 0.21.x: the two terrain effects /autobenchmark opens (namespace calamidade_bench), on both sides.
+        dev.calamidade_awakening.bench.BenchEffects.register();
     }
 }

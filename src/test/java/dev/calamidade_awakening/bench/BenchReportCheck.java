@@ -1,0 +1,122 @@
+package dev.calamidade_awakening.bench;
+
+import dev.calamidade_awakening.api.TerrainPlan;
+import dev.calamidade_awakening.api.TerrainPlanner;
+import dev.calamidade_awakening.api.v1.TerrainEdit;
+import dev.calamidade_awakening.api.v1.TerrainShape;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 0.21.x pure checks of the {@code /autobenchmark} text and numbers: nearest-rank percentiles, the frame summary,
+ * medians, the compact block (BEGIN/END, one row per step, round 0 left out of the summary), the frame log and the plan
+ * digest (same for a sequential and a split plan, different for another plan). Run by {@code ./gradlew testCompute}.
+ */
+public final class BenchReportCheck {
+    private BenchReportCheck() {}
+
+    public static void main(String[] args) { run(); }
+
+    public static void run() {
+        percentiles();
+        frames();
+        frameLog();
+        compact();
+        digest();
+        System.out.println("BenchReportCheck PASS");
+    }
+
+    private static long[] ms(double... values) {
+        long[] out = new long[values.length];
+        for (int i = 0; i < values.length; i++) out[i] = Math.round(values[i] * 1e6);
+        return out;
+    }
+
+    private static void percentiles() {
+        double[] hundred = new double[100];
+        for (int i = 0; i < 100; i++) hundred[i] = 100 - i;          // unsorted on purpose
+        var t = BenchStats.Ticks.of(ms(hundred));
+        require(t.count() == 100 && close(t.p50(), 50) && close(t.p95(), 95) && close(t.p99(), 99) && close(t.max(), 100),
+            "nearest-rank percentiles of 1..100 ms: " + t);
+        require(close(t.mean(), 50.5), "mean of 1..100 ms");
+        var empty = BenchStats.Ticks.of(new long[0]);
+        require(empty.count() == 0 && empty.max() == 0 && empty.p99() == 0, "no ticks: zeros, no exception");
+        require(close(BenchStats.Ticks.of(ms(7)).p99(), 7), "one tick is every percentile");
+        require(close(BenchStats.median(3, 1, 2), 2) && close(BenchStats.median(4, 1, 3, 2), 2.5) && BenchStats.median() == 0,
+            "median of odd, even and no values");
+        require(BenchReport.mode("VANILLA").equals("V") && BenchReport.mode("CPU_MULTI").equals("C")
+            && BenchReport.mode("AUTO").equals("A") && BenchReport.mode("x").equals("-"), "mode letters");
+    }
+
+    private static void frames() {
+        double[] f = new double[100];
+        java.util.Arrays.fill(f, 10);
+        f[99] = 50;                                                    // one hitch
+        var fr = BenchStats.Frames.of(ms(f));
+        require(Math.abs(fr.fps() - 100 / (99 * 10 + 50) * 1000.0) < 1e-6 || Math.abs(fr.fps() - 100 / 1.04) < .01,
+            "mean fps is frames over time: " + fr.fps());
+        require(close(fr.p99(), 10) && close(fr.low1(), 100) && close(fr.max(), 50), "1% low from the p99 frame: " + fr);
+        require(BenchStats.Frames.of(new long[0]).row().equals("- - - -"), "no client: dashes");
+    }
+
+    private static void frameLog() {
+        FrameLog.frame(1_000);                                         // not recording: ignored
+        FrameLog.start();
+        FrameLog.frame(10_000_000);                                    // first frame only sets the clock
+        FrameLog.frame(26_000_000);
+        FrameLog.frame(42_000_000);
+        long[] got = FrameLog.stop();
+        require(got.length == 2 && got[0] == 16_000_000 && got[1] == 16_000_000, "frame log keeps intervals while recording");
+        FrameLog.frame(60_000_000);
+        require(FrameLog.stop().length == 2, "stopped log ignores frames");
+        FrameLog.requestInfo();
+        require(FrameLog.infoRequested() && !FrameLog.infoRequested(), "info request is taken once");
+        FrameLog.info("renderer test");
+        require(FrameLog.info().equals("renderer test"), "info is kept");
+        FrameLog.info("");
+    }
+
+    private static void compact() {
+        var row = new BenchReport.RunRow("crater_r48", false, "V", null, 300_000, 290_000, 25, 40, 1.5, 1, .3, .2, 60, 4, "ok");
+        var bad = new BenchReport.RunRow("crater_r48", true, "C", null, 300_000, 290_000, 8, 20, 1.5, 1, .3, .2, 60, 4, "DIFF");
+        List<BenchReport.StepResult> steps = new ArrayList<>();
+        steps.add(new BenchReport.StepResult("T6", "T6", "V", 0, ms(900, 900), new long[0], 30, List.of(row), ""));
+        steps.add(new BenchReport.StepResult("T6", "T6", "V", 1, ms(10, 80), ms(16, 16), 5, List.of(row), ""));
+        steps.add(new BenchReport.StepResult("T6", "T6", "C", 1, ms(10, 40), ms(16, 16), 5, List.of(bad), "timeout"));
+        steps.add(new BenchReport.StepResult("idle", "idle", "V", 1, ms(5, 5), new long[0], 0, List.of(), ""));
+        List<String> block = BenchReport.compact("casa", List.of("#build test"), steps, List.of("#checks x"));
+        require(block.get(0).equals("=== CCE-BENCH v" + BenchReport.FORMAT + " casa BEGIN ===")
+            && block.get(block.size() - 1).equals("=== CCE-BENCH casa END ==="), "BEGIN and END lines");
+        require(block.get(1).equals("#build test") && block.contains("#checks x"), "header and checks inside the block");
+        long rows = block.stream().filter(l -> l.startsWith("T6 ") || l.startsWith("idle ")).count();
+        require(rows == 4, "one row per step: " + rows);
+        String t6 = block.stream().filter(l -> l.startsWith("=T6 ")).findFirst().orElse("");
+        require(t6.contains("max V 80.0 C 40.0 (-50%)"), "summary uses round 1, not the 900 ms warm-up: " + t6);
+        require(block.stream().anyMatch(l -> l.startsWith("T6 C 1 ") && l.contains("DIFF 1/1") && l.endsWith("| timeout")),
+            "a differing plan and a note show on the row");
+        require(block.stream().anyMatch(l -> l.startsWith("idle V 1 ") && l.contains("- | -")), "idle row has no edits");
+        require(block.stream().noneMatch(l -> l.startsWith("=idle")), "steps measured in one mode stay out of the summary");
+        List<String> detail = BenchReport.detail(steps);
+        require(detail.stream().anyMatch(l -> l.startsWith("T6 V 1 ticks: 10.00 80.00")), "raw ticks in the file");
+    }
+
+    private static void digest() {
+        TerrainEdit edit = TerrainEdit.carve(TerrainShape.crater(20, 8).profile(2).rough(2, 5)).commitAt("impact").build();
+        var req = new TerrainPlanner.Request(edit, 10.5, 64, -7.25, 30, 0, 12345L, -64, 320, null);
+        TerrainPlan sequential = TerrainPlanner.plan(req);
+        TerrainPlan reversed = TerrainPlanner.plan(req, (count, body) -> { for (int i = count - 1; i >= 0; i--) body.run(i, i + 1); });
+        require(PlanDigest.of(sequential) == PlanDigest.of(reversed), "split plan has the sequential digest");
+        require(PlanDigest.of(sequential) == PlanDigest.of(TerrainPlanner.plan(req)), "digest is stable");
+        var moved = new TerrainPlanner.Request(edit, 11.5, 64, -7.25, 30, 0, 12345L, -64, 320, null);
+        var reseeded = new TerrainPlanner.Request(edit, 10.5, 64, -7.25, 30, 0, 999L, -64, 320, null);
+        require(PlanDigest.of(sequential) != PlanDigest.of(TerrainPlanner.plan(moved)), "moved plan has another digest");
+        require(PlanDigest.of(sequential) != PlanDigest.of(TerrainPlanner.plan(reseeded)), "reseeded rough plan has another digest");
+    }
+
+    private static boolean close(double a, double b) { return Math.abs(a - b) < 1e-9; }
+
+    private static void require(boolean ok, String what) {
+        if (!ok) throw new AssertionError("BenchReportCheck: " + what);
+    }
+}
