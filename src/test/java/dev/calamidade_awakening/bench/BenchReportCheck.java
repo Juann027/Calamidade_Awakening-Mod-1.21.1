@@ -4,6 +4,7 @@ import dev.calamidade_awakening.api.TerrainPlan;
 import dev.calamidade_awakening.api.TerrainPlanner;
 import dev.calamidade_awakening.api.v1.TerrainEdit;
 import dev.calamidade_awakening.api.v1.TerrainShape;
+import dev.calamidade_awakening.compute.ComputeMode;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,7 +12,7 @@ import java.util.List;
 /**
  * 0.21.x pure checks of the {@code /autobenchmark} text and numbers: nearest-rank percentiles, the frame summary,
  * medians, the compact block (BEGIN/END, one row per step, round 0 left out of the summary), the frame log and the plan
- * digest (same for a sequential and a split plan, different for another plan). Run by {@code ./gradlew testCompute}.
+ * digest (same for a sequential and a split plan, different for another plan) and the step order (warm-up, ABBA). Run by {@code ./gradlew testCompute}.
  */
 public final class BenchReportCheck {
     private BenchReportCheck() {}
@@ -24,6 +25,7 @@ public final class BenchReportCheck {
         frameLog();
         compact();
         digest();
+        plan();
         System.out.println("BenchReportCheck PASS");
     }
 
@@ -115,6 +117,28 @@ public final class BenchReportCheck {
         var reseeded = new TerrainPlanner.Request(edit, 10.5, 64, -7.25, 30, 0, 999L, -64, 320, null);
         require(PlanDigest.of(sequential) != PlanDigest.of(TerrainPlanner.plan(moved)), "moved plan has another digest");
         require(PlanDigest.of(sequential) != PlanDigest.of(TerrainPlanner.plan(reseeded)), "reseeded rough plan has another digest");
+    }
+
+    private static void plan() {
+        for (int rounds = 1; rounds <= 5; rounds++) {
+            List<BenchPlan.Step> steps = BenchPlan.plan(rounds);
+            require(steps.size() == 2 + rounds * 12 + 2, "step count for " + rounds + " rounds: " + steps.size());
+            require(steps.get(0).round() == 0 && steps.get(1).round() == 0
+                && steps.get(0).mode() != steps.get(1).mode(), "warm-up in both modes first");
+            for (int r = 1; r <= rounds; r++) {
+                int round = r;
+                List<BenchPlan.Step> in = steps.stream().filter(s -> s.round() == round && s.kind() != BenchPlan.Kind.SWITCH
+                    && s.kind() != BenchPlan.Kind.EFFECTS).toList();
+                require(in.size() == 12, "twelve steps in round " + r);
+                ComputeMode first = r % 2 == 1 ? ComputeMode.VANILLA : ComputeMode.CPU_MULTI;
+                require(in.get(0).mode() == first && in.get(6).mode() != first, "ABBA order in round " + r);
+                for (int i = 0; i < 6; i++)
+                    require(in.get(i).id().equals(in.get(i + 6).id()), "same steps in both modes, round " + r);
+            }
+            require(steps.get(steps.size() - 2).kind() == BenchPlan.Kind.SWITCH
+                && steps.get(steps.size() - 1).kind() == BenchPlan.Kind.EFFECTS && steps.get(steps.size() - 1).mode() == null,
+                "switch, then effects with the mode left alone, last");
+        }
     }
 
     private static boolean close(double a, double b) { return Math.abs(a - b) < 1e-9; }

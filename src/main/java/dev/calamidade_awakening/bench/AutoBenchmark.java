@@ -8,6 +8,8 @@ import com.mojang.logging.LogUtils;
 import dev.calamidade_awakening.CalamidadeAwakening;
 import dev.calamidade_awakening.api.TerrainPlanner;
 import dev.calamidade_awakening.api.v1.Effects;
+import dev.calamidade_awakening.bench.BenchPlan.Kind;
+import dev.calamidade_awakening.bench.BenchPlan.Step;
 import dev.calamidade_awakening.compute.ComputeEngine;
 import dev.calamidade_awakening.compute.ComputeMode;
 import dev.calamidade_awakening.config.ServerConfig;
@@ -82,11 +84,7 @@ public final class AutoBenchmark {
         + " T3=1 sphere r24 anchored (planned at the marker); T6=crater r48 free; T7=crater r48 anchored;"
         + " T5=mode switch V>C>V with 8 spheres; FX=16 engine effects " + FX_TICKS + " ticks";
 
-    enum Kind { IDLE, ONE, FOUR, ANCHORED, CRATER, ANCHORED_CRATER, SWITCH, EFFECTS }
-
     enum Phase { START, RUN, TAIL, CHECK, UNDO, SETTLE, ABORT, ABORT_UNDO }
-
-    record Step(String id, Kind kind, ComputeMode mode, int round) {}
 
     private static Session session;
     private static long tickStart;
@@ -198,29 +196,6 @@ public final class AutoBenchmark {
 
     // ------------------------------------------------------------------------------------------------ session
 
-    static List<Step> plan(int rounds) {
-        List<Step> steps = new ArrayList<>();
-        // Round 0 warms the planner and the JIT in both modes; it is reported but left out of the summary.
-        steps.add(new Step("T6", Kind.CRATER, ComputeMode.VANILLA, 0));
-        steps.add(new Step("T6", Kind.CRATER, ComputeMode.CPU_MULTI, 0));
-        for (int r = 1; r <= rounds; r++) {
-            // ABBA order: V C, C V, ... so a slow drift of the machine does not favour one mode.
-            ComputeMode[] order = r % 2 == 1 ? new ComputeMode[] {ComputeMode.VANILLA, ComputeMode.CPU_MULTI}
-                : new ComputeMode[] {ComputeMode.CPU_MULTI, ComputeMode.VANILLA};
-            for (ComputeMode mode : order) {
-                steps.add(new Step("idle", Kind.IDLE, mode, r));
-                steps.add(new Step("T1", Kind.ONE, mode, r));
-                steps.add(new Step("T2", Kind.FOUR, mode, r));
-                steps.add(new Step("T3", Kind.ANCHORED, mode, r));
-                steps.add(new Step("T6", Kind.CRATER, mode, r));
-                steps.add(new Step("T7", Kind.ANCHORED_CRATER, mode, r));
-            }
-        }
-        steps.add(new Step("T5", Kind.SWITCH, ComputeMode.VANILLA, 1));
-        steps.add(new Step("FX", Kind.EFFECTS, null, 1));
-        return steps;
-    }
-
     static final class Session {
         final String name;
         final java.util.UUID playerId;
@@ -253,7 +228,7 @@ public final class AutoBenchmark {
         Session(String name, ServerPlayer player, ServerLevel level, int rounds, Vec3[] sites, Vec3 crater, float yaw) {
             this.name = name; this.player = player; this.playerId = player.getUUID(); this.level = level; this.rounds = rounds; this.sites = sites;
             this.crater = crater; this.yaw = yaw;
-            this.steps = plan(rounds);
+            this.steps = BenchPlan.plan(rounds);
             this.header = header(level.getServer());
         }
 
