@@ -64,6 +64,14 @@ The engine test also assumed two worker counts would differ; on one CPU both cap
 was as fast as the plain sequential run, so locality does not explain it; it is shared-vCPU noise. Do not quote
 those ratios ([phase B pool](../benchmarks/phase-b-pool.md)).
 
+## A benchmark that stopped early left craters (PR #12, caught in review)
+
+[code] The first `/autobenchmark` cleared its probe the moment it was stopped. Commits already writing finish after
+their effect ends, so they reported to nobody and their snapshots were never undone; a step timeout could also count
+late reports in the next step. Fixed before any run: a stop or timeout keeps the probe until `TerrainWorks.busy()` is
+false, then undoes every reported snapshot. Lesson: any harness that edits the world must drain in-flight work before
+it lets go of its listeners.
+
 ## Earlier negative results in LearnerLib (read, not re-measured)
 
 Distance-based decision degradation, per-step memoisation, collision-based terrain geometry and squad route sharing
