@@ -16,6 +16,8 @@ Build: PR #12 at 3ed8195, `/autobenchmark casa` (2 rounds, with loads). Raw bloc
 
 ## Signals that survive the noise
 
+- [bench] Corrected by [desktop run 2](desktop-run-2-2026-12-17.md): on a quiet machine the sphere gains below vanish;
+  only the anchored crater keeps a clear gain. The VANILLA sphere rows here were inflated by the apps open.
 - [bench] Marker tick (main-thread time at the impact marker) is lower in CPU_MULTI in every sphere step, both rounds:
   T1 61.6 to 22.3 ms, T2 43.1 to 24.8, T3 37.9 to 25.2 (medians of rounds). This is the quantity the planner lane was
   built to cut. T7 (anchored crater, planned at the marker) 72.8 to 48.0; T6 (free crater, planned ahead) shows no

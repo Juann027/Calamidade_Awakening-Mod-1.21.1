@@ -24,6 +24,7 @@ public final class BenchReportCheck {
         frames();
         frameLog();
         compact();
+        outsidePause();
         digest();
         plan();
         loadPlan();
@@ -106,6 +107,36 @@ public final class BenchReportCheck {
         require(block.stream().noneMatch(l -> l.startsWith("=idle")), "steps measured in one mode stay out of the summary");
         List<String> detail = BenchReport.detail(steps);
         require(detail.stream().anyMatch(l -> l.startsWith("T6 V 1 ticks: 10.00 80.00")), "raw ticks in the file");
+    }
+
+    private static void outsidePause() {
+        // The desktop case (run casa2, T1 C 1): an 18.8 s tick and a 19.1 s frame, GC 0, marker tick 22.8 ms.
+        var small = new BenchReport.RunRow("sphere_r24", false, "C", null, 30_000, 30_000, 0, 22.8, 1.5, 1, .3, .2, 42, 9, "ok");
+        var ours = new BenchReport.RunRow("sphere_r24", false, "C", null, 30_000, 30_000, 0, 1500, 1.5, 1, .3, .2, 42, 9, "ok");
+        var slowCommit = new BenchReport.RunRow("sphere_r24", false, "C", null, 30_000, 30_000, 0, 20, 1.5, 1, .3, .2, 2700, 9, "ok");
+        var paused = new BenchReport.StepResult("T1", "T1", "C", 1, ms(10, 18_836.5, 12), ms(16, 19_056.6), 0, List.of(small), "");
+        require(BenchReport.outsidePause(paused) != null, "server and screen stopped, little engine work: paused from outside");
+        require(BenchReport.outsidePause(new BenchReport.StepResult("T1", "T1", "C", 1, ms(10, 1500), ms(16, 40), 0,
+            List.of(small), "")) == null, "a long tick with smooth frames is not flagged");
+        require(BenchReport.outsidePause(new BenchReport.StepResult("T1", "T1", "C", 1, ms(10, 1600), ms(16, 1700), 0,
+            List.of(ours), "")) == null, "a long marker tick is the engine's own, not flagged");
+        require(BenchReport.outsidePause(new BenchReport.StepResult("T1", "T1", "C", 1, ms(10, 1600), ms(16, 1700), 0,
+            List.of(slowCommit), "")) == null, "a heavy commit per tick is the engine's own, not flagged");
+        require(BenchReport.outsidePause(new BenchReport.StepResult("T1", "T1", "C", 1, ms(10, 1600), ms(16, 1700), 900,
+            List.of(small), "")) == null, "a long GC is not flagged");
+        require(BenchReport.outsidePause(new BenchReport.StepResult("T1", "T1", "C", 1, ms(10, 5000), new long[0], 0,
+            List.of(small), "")) == null, "without client frames nothing is flagged");
+        List<BenchReport.StepResult> steps = new ArrayList<>();
+        steps.add(new BenchReport.StepResult("T1", "T1", "V", 1, ms(10, 30), ms(16, 40), 0, List.of(small), ""));
+        steps.add(paused);
+        steps.add(new BenchReport.StepResult("T1", "T1", "C", 2, ms(10, 36), ms(16, 40), 0, List.of(small), ""));
+        List<String> block = BenchReport.compact("casa", List.of("#build test"), steps, List.of("#checks x"));
+        String t1 = block.stream().filter(l -> l.startsWith("=T1 ")).findFirst().orElse("");
+        require(t1.contains("max V 30.0 C 36.0"), "the paused step is left out of the summary: " + t1);
+        require(block.stream().anyMatch(l -> l.startsWith("#paused T1 C 1: whole game paused from outside (tick 18.8 s")),
+            "a #paused line names the step: " + block);
+        require(block.stream().anyMatch(l -> l.startsWith("#summary") && l.endsWith("#paused steps left out")),
+            "the summary says paused steps are left out");
     }
 
     private static void digest() {
