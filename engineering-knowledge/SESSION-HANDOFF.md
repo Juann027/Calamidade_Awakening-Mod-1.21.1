@@ -7,7 +7,7 @@ Nothing merged. Default config keeps the old behaviour.
 **Target, read first:** the owner's bar is Shooting Star-class effects, and the `/autobenchmark` shapes so far (r24
 spheres, r48 craters) are under a tenth of it ([target scale](project-applications/target-scale.md), 2026-12-18).
 Desktop runs 1 to 3 are in the [run catalog](benchmarks/runs.md); run 3 found the fps drop during edits is the
-client's light and block-packet work, not mesh rebuilds ([desktop run 3](benchmarks/desktop-run-3-2026-12-18.md)).
+client's light and block-packet work, not mesh rebuilds ([desktop run 3](benchmarks/desktop-run-3-2026-12-18.md)). The owner (2026-12-18): Shooting Star scale or more, Railgun class and beyond, using GPU, RAM and several cores; small-scale speed alone does not meet the goal. Gap list: [research/shooting-star-study.md](research/shooting-star-study.md).
 
 ## Where things stand
 

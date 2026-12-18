@@ -11,6 +11,9 @@ Read this before planning a benchmark or calling a result good enough.
 - [doc] The owner, 2026-12-18, after the third desktop run: the `/autobenchmark` workloads are under a tenth of the
   level he wants, and the bar is effects comparable to Shooting Star's. Every Compute Engine benchmark must be judged
   against that bar, not against the small shapes it has tested so far.
+- [doc] The owner, 2026-12-18 19:06: Calamidade must reach Shooting Star scale **or more** (Railgun class and beyond),
+  not only be fast at small scale. It should get there by using GPU, RAM and several cores together, adapting at run
+  time, instead of the single server thread that vanilla uses. Performance at small scale alone does not meet the goal.
 
 ## What the benchmark measures today
 
