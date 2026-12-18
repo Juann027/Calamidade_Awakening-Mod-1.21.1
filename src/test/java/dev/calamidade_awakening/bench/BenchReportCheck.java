@@ -27,6 +27,7 @@ public final class BenchReportCheck {
         digest();
         plan();
         loadPlan();
+        volume();
         System.out.println("BenchReportCheck PASS");
     }
 
@@ -139,6 +140,18 @@ public final class BenchReportCheck {
             require(steps.get(steps.size() - 2).kind() == BenchPlan.Kind.SWITCH
                 && steps.get(steps.size() - 1).kind() == BenchPlan.Kind.EFFECTS && steps.get(steps.size() - 1).mode() == null,
                 "switch, then effects with the mode left alone, last");
+        }
+    }
+
+    /** The bench crater fits the bench volume limit (and is the reason the limit is raised above the default). */
+    private static void volume() {
+        for (long seed : new long[] {1L, 42L, 777L, -5L}) {
+            var crater = TerrainEdit.carve(BenchPlan.crater()).commitAt("impact").build();
+            int total = TerrainPlanner.plan(new TerrainPlanner.Request(crater, 0.5, 64, 0.5, 30, 0, seed, -64, 320, null)).total();
+            require(total > 150_000 && total < BenchPlan.MAX_VOLUME * 9 / 10, "crater r48 within the bench volume: " + total);
+            var sphere = TerrainEdit.carve(BenchPlan.sphere()).commitAt("impact").build();
+            int s = TerrainPlanner.plan(new TerrainPlanner.Request(sphere, 0.5, 64, 0.5, 30, 0, seed, -64, 320, null)).total();
+            require(s < 150_000, "sphere r24 within the default volume: " + s);
         }
     }
 

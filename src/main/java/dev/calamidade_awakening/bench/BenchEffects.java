@@ -23,8 +23,8 @@ public final class BenchEffects {
     private BenchEffects() {}
 
     public static void register() {
-        add(SPHERE, 24, TerrainShape.sphere(24));
-        add(CRATER, 48, TerrainShape.crater(48, 20).profile(2).rough(2, 5));
+        add(SPHERE, 24, BenchPlan.sphere());
+        add(CRATER, 48, BenchPlan.crater());
     }
 
     private static void add(ResourceLocation id, double radius, TerrainShape shape) {

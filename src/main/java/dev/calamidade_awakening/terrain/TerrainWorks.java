@@ -97,6 +97,8 @@ public final class TerrainWorks {
     private static volatile ComputeMode benchMode;
     /** 0.21.x: receives one {@link BenchRun} per finished or refused edit while the in-game benchmark runs; else null. */
     private static volatile java.util.function.Consumer<BenchRun> benchProbe;
+    /** 0.21.x: volume limit while the in-game benchmark runs (0 = the config's); never below the config. */
+    private static volatile int benchMaxVolume;
 
     /**
      * 0.21.x: what the in-game benchmark learns about one edit. {@code snapshot} is the undo id (-1 when no snapshot
@@ -385,7 +387,7 @@ public final class TerrainWorks {
             return;
         }
         TerrainPlan plan = run.plan;
-        if (plan.total() > ServerConfig.terrain().maxVolume()) {
+        if (plan.total() > maxVolume()) {
             refuse(run, Reason.VOLUME, broadcast);
             return;
         }
@@ -927,8 +929,27 @@ public final class TerrainWorks {
     /** 0.21.x: forces the planner mode for the in-game benchmark (null gives the config's mode back). */
     public static void benchMode(ComputeMode mode) { benchMode = mode; }
 
-    /** 0.21.x: the in-game benchmark's listener (null to stop). Server thread. */
-    public static void benchProbe(java.util.function.Consumer<BenchRun> probe) { benchProbe = probe; }
+    /**
+     * 0.21.x: the in-game benchmark's listener (null to stop). Server thread. Stopping the probe also gives the volume
+     * limit back to the config, so every path that ends a benchmark restores both.
+     */
+    public static void benchProbe(java.util.function.Consumer<BenchRun> probe) {
+        benchProbe = probe;
+        if (probe == null) benchMaxVolume = 0;
+    }
+
+    /**
+     * 0.21.x: raises the volume limit for the in-game benchmark, whose r48 crater plans about 263,000 blocks (above the
+     * default 150,000). Never lowers it; cleared with {@code benchProbe(null)} and when the server stops. The config file
+     * is not touched.
+     */
+    public static void benchMaxVolume(int volume) { benchMaxVolume = Math.max(0, volume); }
+
+    /** Volume limit in force: the config's, or the benchmark's when that is higher. */
+    public static int maxVolume() {
+        int config = ServerConfig.terrain().maxVolume(), bench = benchMaxVolume;
+        return Math.max(config, bench);
+    }
 
     /** 0.21.x: the spawn shortcut line of the stats, for the benchmark header. */
     public static String spawnShortcutState(MinecraftServer server) { return TerrainGuard.spawnShortcutState(server); }
@@ -971,6 +992,7 @@ public final class TerrainWorks {
         ComputeEngine.stopAll();
         benchMode = null;
         benchProbe = null;
+        benchMaxVolume = 0;
         DEFERRED.clear();
         INSTANCES.clear();
         JOBS.clear();
