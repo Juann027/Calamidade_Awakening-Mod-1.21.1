@@ -37,6 +37,8 @@ public final class ServerConfig {
     private static final ModConfigSpec.IntValue TERRAIN_CHUNK_TICKETS;
     /** (0.21.x) Spawn protection answered once per check when the rule is proven vanilla (see TerrainGuard.spawnRule). */
     private static final ModConfigSpec.BooleanValue TERRAIN_SPAWN_SHORTCUT;
+    /** (0.22.x) Terrain edits reach clients as whole lit chunks instead of section block packets (see ChunkResend). */
+    private static final ModConfigSpec.BooleanValue TERRAIN_CHUNK_PACKETS;
     /** (0.16.6) Default of {@link #terrainChunkTickets()}. */
     public static final int TERRAIN_CHUNK_TICKETS_DEFAULT = 256;
     /** Most global events at once (0.12.0). */
@@ -148,6 +150,9 @@ public final class ServerConfig {
         TERRAIN_SPAWN_SHORTCUT = builder.comment("(0.21.x) Spawn protection is answered once per edit, as vanilla's square around the spawn, instead of once per block. Used only when the server's rule is proven to be vanilla's code (no mod overrides it or changes it through a mixin) and it matches the server's own answer at test positions at three heights; otherwise every block is asked, as before. Turn off if a mod changes spawn protection in a way Calamidade cannot see (a coremod): every block is then asked.")
             .translation("calamidade_awakening.configuration.terrainSpawnShortcut")
             .define("terrainSpawnShortcut", true);
+        TERRAIN_CHUNK_PACKETS = builder.comment("(0.22.x, experimental) Terrain edits reach players as whole chunks, sent once the server has lit them, instead of section block packets that make each client relight block by block. Off sends section packets, as before.")
+            .translation("calamidade_awakening.configuration.terrainChunkPackets")
+            .define("terrainChunkPackets", false);
         builder.pop();
         builder.comment("Global events (0.12.0): effects seen by a whole dimension or by the whole server, such as an eclipse.")
             .translation("calamidade_awakening.configuration.worldEvents").push("worldEvents");
@@ -215,6 +220,15 @@ public final class ServerConfig {
             return TERRAIN_CHUNK_TICKETS.get();
         } catch (IllegalStateException notLoaded) {
             return TERRAIN_CHUNK_TICKETS_DEFAULT;
+        }
+    }
+
+    /** (0.22.x) Terrain edits sent as whole lit chunks; off until the config loads. */
+    public static boolean terrainChunkPackets() {
+        try {
+            return TERRAIN_CHUNK_PACKETS.get();
+        } catch (IllegalStateException notLoaded) {
+            return false;
         }
     }
 
