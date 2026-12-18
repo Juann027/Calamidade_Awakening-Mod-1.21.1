@@ -395,6 +395,11 @@ public final class CelestialLab {
         return started;
     }
 
+    /** Keeps a demo started elsewhere (camera actor demos), so the lab's stop and release commands reach it. */
+    public static void keep(UUID player, Effects.Handle handle) {
+        LIVE.computeIfAbsent(player, k -> new ArrayList<>()).add(handle);
+    }
+
     /** Releases the player's demos: each plays its exit, so the vanilla bodies fade back in. */
     public static int release(UUID player) {
         var list = LIVE.remove(player);

@@ -20,6 +20,7 @@ public final class CameraLab {
 
     static void register() {
         BaconThrone.register();
+        ActorLab.register();
         for (String name : NAMES) {
             var clock = Timeline.builder(240).phase("burst", 118, 154, 2, 16)
                 .oscillator("breath", Timeline.Wave.SINE, 0, .09f, 78)
@@ -87,6 +88,9 @@ public final class CameraLab {
         var root = Commands.literal("camera");
         root.then(Commands.literal("bacon").executes(ctx ->
             CelestialLab.startIds(ctx.getSource(), "camera bacon", BaconThrone.ID)));
+        root.then(Commands.literal("faceoff").executes(ctx -> ActorLab.start(ctx.getSource(), "camera faceoff", ActorLab.FACEOFF)));
+        root.then(Commands.literal("domain").executes(ctx -> ActorLab.start(ctx.getSource(), "camera domain", ActorLab.DOMAIN)));
+        root.then(Commands.literal("arrival").executes(ctx -> ActorLab.start(ctx.getSource(), "camera arrival", ActorLab.ARRIVAL)));
         for (String name : NAMES) root.then(Commands.literal(name).executes(ctx ->
             CelestialLab.startIds(ctx.getSource(), "camera " + name, SpaceLab.id("camera_" + name))));
         return root.then(Commands.literal("stop").executes(ctx ->

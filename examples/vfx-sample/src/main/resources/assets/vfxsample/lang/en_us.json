@@ -104,6 +104,7 @@
   "command.vfxsample.emission.list": "emission demos: %s; example trail|beam|cookie; stress <count>; stop",
   "command.vfxsample.celestial.list": "celestial demos: %s; example sun|boss; stop; reset",
   "command.vfxsample.celestial.started": "celestial %s",
+  "command.vfxsample.camera.no_target": "Look at a mob within %s blocks first",
   "command.vfxsample.celestial.stopped": "celestial lab: %s demos released (fading back to vanilla)",
   "command.vfxsample.celestial.reset": "celestial lab: %s demos ended",
   "command.vfxsample.emission.stopped": "emission lab: %s instances stopped",
