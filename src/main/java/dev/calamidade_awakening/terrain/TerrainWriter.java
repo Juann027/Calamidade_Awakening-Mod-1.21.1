@@ -32,7 +32,8 @@ import java.util.Map;
  * outer shell gets them from {@link TerrainBorder} at the end). {@link #flush()} ends a batch: every changed section
  * goes once to the players that track its chunk, as a section update packet, followed by the data packet of each new
  * block entity; the client relights locally, and players at the edge of their view distance get light through the
- * game's own path.
+ * game's own path. With {@code terrainChunkPackets} (0.22.x) each changed chunk is instead sent whole once lit
+ * ({@link ChunkResend}).
  */
 final class TerrainWriter {
     private static final Heightmap.Types[] HEIGHTMAPS = {Heightmap.Types.MOTION_BLOCKING,
@@ -49,6 +50,8 @@ final class TerrainWriter {
     /** (0.16.6) Light checks queued and section packet entries sent (diagnostics). */
     private int lightChecks;
     private long packetEntries;
+    /** (0.22.x) Changed chunks go to clients whole, once lit ({@link ChunkResend}), instead of section packets. */
+    private final boolean chunkPackets;
 
     /** A section changed in this batch. */
     private static final class Touched {
@@ -71,6 +74,7 @@ final class TerrainWriter {
     TerrainWriter(ServerLevel level) {
         this.level = level;
         this.light = level.getChunkSource().getLightEngine();
+        this.chunkPackets = TerrainWorks.chunkPackets();
     }
 
     /**
@@ -180,6 +184,13 @@ final class TerrainWriter {
                 t.empty = true;
             }
             t.chunk.setUnsaved(true);
+            if (chunkPackets) {
+                // The chunk packet carries the sections, their light and the block entities.
+                ChunkResend.queue(level, t.chunk);
+                sectionsSent++;
+                packetEntries += t.changed.size();
+                continue;
+            }
             ChunkPos chunkPos = t.chunk.getPos();
             var players = level.getChunkSource().chunkMap.getPlayers(chunkPos, false);
             if (!players.isEmpty()) {

@@ -121,6 +121,7 @@
   "calamidade_awakening.configuration.terrainSpawnProtection": "Respeitar a proteção de spawn",
   "calamidade_awakening.configuration.terrainSpawnProtection.tooltip": "Edições não mexem na área protegida do spawn (spawn-protection do server.properties); um operador só fica isento quando a edição é dele.",
   "calamidade_awakening.configuration.terrainSpawnShortcut": "Atalho da proteção de spawn",
+  "calamidade_awakening.configuration.terrainChunkPackets": "Terreno em chunks inteiros",
   "calamidade_awakening.configuration.terrainSpawnShortcut.tooltip": "Responde a proteção de spawn uma vez por edição quando a regra do servidor é comprovadamente a do vanilla e confere nas posições de teste; senão, cada bloco é consultado. Desligue se um mod mudar a proteção de spawn por um coremod.",
   "perf.calamidade_awakening.meshes": "Malhas de dublê: %s · %s vértices · última montagem %s ms",
   "perf.calamidade_awakening.measured": "Medição concluída: %s passos → %s",

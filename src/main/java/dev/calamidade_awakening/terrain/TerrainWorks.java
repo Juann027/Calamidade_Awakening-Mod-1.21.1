@@ -99,6 +99,8 @@ public final class TerrainWorks {
     private static volatile java.util.function.Consumer<BenchRun> benchProbe;
     /** 0.21.x: volume limit while the in-game benchmark runs (0 = the config's); never below the config. */
     private static volatile int benchMaxVolume;
+    /** (0.22.x) The benchmark's choice of how edits reach clients; null follows the config. */
+    private static volatile Boolean benchChunkPackets;
 
     /**
      * 0.21.x: what the in-game benchmark learns about one edit. {@code snapshot} is the undo id (-1 when no snapshot
@@ -935,7 +937,10 @@ public final class TerrainWorks {
      */
     public static void benchProbe(java.util.function.Consumer<BenchRun> probe) {
         benchProbe = probe;
-        if (probe == null) benchMaxVolume = 0;
+        if (probe == null) {
+            benchMaxVolume = 0;
+            benchChunkPackets = null;
+        }
     }
 
     /**
@@ -949,6 +954,15 @@ public final class TerrainWorks {
     public static int maxVolume() {
         int config = ServerConfig.terrain().maxVolume(), bench = benchMaxVolume;
         return Math.max(config, bench);
+    }
+
+    /** 0.22.x: the benchmark sends edits as whole chunks (true), section packets (false) or as the config says (null). */
+    public static void benchChunkPackets(Boolean chunks) { benchChunkPackets = chunks; }
+
+    /** Whether edits reach clients as whole lit chunks: the benchmark's choice, else the config's. */
+    public static boolean chunkPackets() {
+        Boolean bench = benchChunkPackets;
+        return bench != null ? bench : ServerConfig.terrainChunkPackets();
     }
 
     /** 0.21.x: the spawn shortcut line of the stats, for the benchmark header. */
@@ -993,6 +1007,8 @@ public final class TerrainWorks {
         benchMode = null;
         benchProbe = null;
         benchMaxVolume = 0;
+        benchChunkPackets = null;
+        ChunkResend.clear();
         DEFERRED.clear();
         INSTANCES.clear();
         JOBS.clear();

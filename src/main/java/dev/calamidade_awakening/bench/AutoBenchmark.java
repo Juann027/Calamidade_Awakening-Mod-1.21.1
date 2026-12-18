@@ -123,10 +123,15 @@ public final class AutoBenchmark {
                     .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), true))
                     // "terrain" leaves out the vanilla load steps (no arena, no mobs): shorter, nothing built.
                     .then(Commands.literal("terrain")
-                        .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false)))
+                        .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false))
+                        .then(Commands.literal("chunks")
+                            .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, false, true))))
                     // "scale": edits at the size of The Shooting Star's effects (S1 to S4) instead of T1 to T7.
+                    // "chunks" (0.22.x): edits reach the client as whole lit chunks (terrainChunkPackets) for the run.
                     .then(Commands.literal("scale")
-                        .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true))))));
+                        .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true))
+                        .then(Commands.literal("chunks")
+                            .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true, true)))))));
     }
 
     private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads) throws CommandSyntaxException {
@@ -134,6 +139,11 @@ public final class AutoBenchmark {
     }
 
     private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads, boolean scale) throws CommandSyntaxException {
+        return start(ctx, rounds, loads, scale, false);
+    }
+
+    private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads, boolean scale, boolean chunks)
+        throws CommandSyntaxException {
         CommandSourceStack source = ctx.getSource();
         ServerPlayer player = source.getPlayerOrException();
         String name = StringArgumentType.getString(ctx, "name").replaceAll("[^A-Za-z0-9_.-]", "_");
@@ -171,6 +181,8 @@ public final class AutoBenchmark {
                 return fail(source, "farscale", "The scale suite reaches about 330 blocks ahead and that ground is not loaded: raise the view distance to 21 or turn toward open ground.");
         }
         Vec3 arena = feet.subtract(forward.scale(ARENA_BACK)).add(0, ARENA_UP, 0);
+        // Set before the session so its header names the delivery; benchProbe(null) gives it back to the config.
+        TerrainWorks.benchChunkPackets(chunks);
         session = new Session(name, player, level, rounds, sites, crater, yaw, loads, arena, scale, scaleSites, column);
         FrameLog.requestInfo();
         TerrainWorks.benchProbe(session::report);
@@ -647,10 +659,10 @@ public final class AutoBenchmark {
         String client = FrameLog.info();
         out.add("#client " + (client.isEmpty() ? "none in this JVM (frames not measured)" : client));
         var t = ServerConfig.terrain();
-        out.add(String.format(Locale.ROOT, "#cfg config.mode %s · config.workers %d · planner workers V %d C %d · blocksPerTick %d · maxVolume %d (bench %d) · explosionEvent %s · %s",
+        out.add(String.format(Locale.ROOT, "#cfg config.mode %s · config.workers %d · planner workers V %d C %d · blocksPerTick %d · maxVolume %d (bench %d) · explosionEvent %s · send %s · %s",
             ServerConfig.computeMode(), ServerConfig.computeWorkers(), TerrainWorks.plannerWorkers(ComputeMode.VANILLA),
             TerrainWorks.plannerWorkers(ComputeMode.CPU_MULTI), t.blocksPerTick(), t.maxVolume(), Math.max(t.maxVolume(), scale ? BenchPlan.SCALE_MAX_VOLUME : BenchPlan.MAX_VOLUME), t.explosionEvent(),
-            TerrainWorks.spawnShortcutState(server)));
+            TerrainWorks.chunkPackets() ? "CHUNKS" : "SECTIONS", TerrainWorks.spawnShortcutState(server)));
         out.add("#steps " + legend(scale) + " · round 0 = warm-up, left out of the summary · ABBA order");
         return out;
     }

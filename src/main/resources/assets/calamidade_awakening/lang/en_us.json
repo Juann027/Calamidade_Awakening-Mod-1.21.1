@@ -127,6 +127,7 @@
   "calamidade_awakening.configuration.terrainSpawnProtection": "Respect spawn protection",
   "calamidade_awakening.configuration.terrainSpawnProtection.tooltip": "Edits leave the spawn protection area (spawn-protection in server.properties) intact; an operator is exempt only when the edit is theirs.",
   "calamidade_awakening.configuration.terrainSpawnShortcut": "Spawn protection shortcut",
+  "calamidade_awakening.configuration.terrainChunkPackets": "Whole-chunk terrain packets",
   "calamidade_awakening.configuration.terrainSpawnShortcut.tooltip": "Answer spawn protection once per edit when the server's rule is proven vanilla and matches at test positions; otherwise every block is asked. Turn off if a mod changes spawn protection through a coremod.",
   "calamidade_awakening.configuration.terrainChunkTickets": "Chunks kept loaded by long edits",
   "calamidade_awakening.configuration.terrainChunkTickets.tooltip": "Most chunks kept loaded at once by terrain edits that take more than one tick (progressive fronts, large craters). Only chunks already loaded when the commit starts are kept; nothing is generated. 0 keeps none.",
