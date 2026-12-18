@@ -114,7 +114,7 @@ public final class BenchReportCheck {
         // The desktop case (run casa2, T1 C 1): an 18.8 s tick and a 19.1 s frame, GC 0, marker tick 22.8 ms.
         var small = new BenchReport.RunRow("sphere_r24", false, "C", null, 30_000, 30_000, 0, 22.8, 1.5, 1, .3, .2, 42, 9, "ok");
         var ours = new BenchReport.RunRow("sphere_r24", false, "C", null, 30_000, 30_000, 0, 1500, 1.5, 1, .3, .2, 42, 9, "ok");
-        var slowCommit = new BenchReport.RunRow("sphere_r24", false, "C", null, 30_000, 30_000, 0, 20, 1.5, 1, .3, .2, 2700, 9, "ok");
+        var slowCommit = new BenchReport.RunRow("sphere_r24", false, "C", null, 30_000, 30_000, 0, 20, 1.5, 1, .3, .2, 1500, 10, "ok"); // 150 ms a tick on average, 1.5 s in all
         var paused = new BenchReport.StepResult("T1", "T1", "C", 1, ms(10, 18_836.5, 12), ms(16, 19_056.6), 0, List.of(small), "");
         require(BenchReport.outsidePause(paused) != null, "server and screen stopped, little engine work: paused from outside");
         require(BenchReport.outsidePause(new BenchReport.StepResult("T1", "T1", "C", 1, ms(10, 1500), ms(16, 40), 0,
@@ -123,6 +123,13 @@ public final class BenchReportCheck {
             List.of(ours), "")) == null, "a long marker tick is the engine's own, not flagged");
         require(BenchReport.outsidePause(new BenchReport.StepResult("T1", "T1", "C", 1, ms(10, 1600), ms(16, 1700), 0,
             List.of(slowCommit), "")) == null, "a heavy commit per tick is the engine's own, not flagged");
+        require(BenchReport.outsidePause(new BenchReport.StepResult("T1", "T1", "C", 1, ms(10, 1100), ms(16, 4000), 0,
+            List.of(small), "")) == null, "a server stall and a longer client stall in one step are not one pause");
+        long[] heavy = new long[FrameLog.PROBES.length];
+        heavy[FrameLog.COMPILE] = 1_500_000_000L;
+        require(BenchReport.outsidePause(new BenchReport.StepResult("T1", "T1", "C", 1, ms(10, 1600), ms(16, 1700), 0,
+            List.of(small), "", new FrameLog.Work(heavy.clone(), heavy, new long[FrameLog.PROBES.length]))) == null,
+            "a frame spent compiling sections is the engine's own, not flagged");
         require(BenchReport.outsidePause(new BenchReport.StepResult("T1", "T1", "C", 1, ms(10, 1600), ms(16, 1700), 900,
             List.of(small), "")) == null, "a long GC is not flagged");
         require(BenchReport.outsidePause(new BenchReport.StepResult("T1", "T1", "C", 1, ms(10, 5000), new long[0], 0,
@@ -162,6 +169,19 @@ public final class BenchReportCheck {
         FrameLog.end(FrameLog.PACKETS);
         FrameLog.frame(3);
         FrameLog.Work w = FrameLog.work();
+        // A call that begins in one recording and ends in the next, and work left over from a recording that stopped
+        // before its frame, never reach the next recording.
+        FrameLog.start();
+        FrameLog.begin(FrameLog.UPLOAD);
+        FrameLog.begin(FrameLog.LIGHT_POLL);
+        FrameLog.end(FrameLog.LIGHT_POLL);
+        FrameLog.stop();
+        FrameLog.start();
+        FrameLog.end(FrameLog.UPLOAD);
+        FrameLog.frame(4);
+        FrameLog.Work next = FrameLog.work();
+        FrameLog.stop();
+        require(!next.any(), "nothing crosses from one recording to the next");
         require(w.calls()[FrameLog.COMPILE] == 2 && w.sumNanos()[FrameLog.COMPILE] > 0
             && w.worstNanos()[FrameLog.COMPILE] == w.sumNanos()[FrameLog.COMPILE], "two compiles in one frame interval: " + w.calls()[1]);
         require(w.calls()[FrameLog.LIGHT] == 0, "a call that began before the recording is ignored");
@@ -170,9 +190,9 @@ public final class BenchReportCheck {
         var step = new BenchReport.StepResult("T1", "T1", "V", 1, ms(10, 12), ms(16, 16), 0, List.of(), "", w);
         List<String> lines = BenchReport.clientWork(List.of(step, new BenchReport.StepResult("idle", "idle", "V", 1,
             ms(5), ms(16), 0, List.of(), "")));
-        require(lines.size() == 3 && lines.get(0).startsWith("#cwcols ") && lines.get(1).startsWith("#cw T1 V 1 | 0.0 0.0 0 | ")
+        require(lines.size() == 3 && lines.get(0).startsWith("#cwcols ") && lines.get(1).startsWith("#cw T1 V 1 | 0.0 0.0 0 | 0.0 0.0 0 | ")
             && lines.get(1).contains(" 2 | 0.0 0.0 0 | 0.0 0.0 0"), "one #cw line per step with work: " + lines);
-        require(lines.get(2).equals("#cw probes fired: light no · compile yes · upload no · packets no"), lines.get(2));
+        require(lines.get(2).equals("#cw probes fired: light no · lightpoll no · compile yes · upload no · packets no"), lines.get(2));
         require(BenchReport.clientWork(List.of(new BenchReport.StepResult("idle", "idle", "V", 1, ms(5), ms(16), 0,
             List.of(), ""))).isEmpty(), "no #cw lines without client work (dedicated server)");
     }

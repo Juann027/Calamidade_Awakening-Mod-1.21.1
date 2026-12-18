@@ -10,17 +10,19 @@ import java.util.List;
  * 0.21.x: the {@code /autobenchmark} client probes inject with {@code require = 0}, so a renamed target would silently
  * measure nothing, and a changed return type would break the injection. This check reads the Minecraft class files on
  * the test classpath (without loading them) and requires each target method to exist once with the descriptor the
- * mixin names. Skipped, with a message, when Minecraft is not on the classpath (local runs with stand-ins). Run by
+ * mixin names. Skipped, with a message, when Minecraft is not on the classpath (local runs with stand-ins), but never
+ * on CI (the {@code CI} environment variable), where a missing Minecraft fails. Run by
  * {@code ./gradlew testCompute}.
  */
 public final class ClientProbeTargetsCheck {
     private ClientProbeTargetsCheck() {}
 
-    /** Class, method name, descriptor: kept equal to the strings in the four *BenchMixin classes. */
+    /** Class, method name, descriptor: kept equal to the strings in the five *BenchMixin classes. */
     static final String[][] TARGETS = {
         {"net/minecraft/client/renderer/LevelRenderer", "compileSections", "(Lnet/minecraft/client/Camera;)V"},
         {"net/minecraft/client/renderer/chunk/SectionRenderDispatcher", "uploadAllPendingUploads", "()Z"},
         {"net/minecraft/world/level/lighting/LevelLightEngine", "runLightUpdates", "()I"},
+        {"net/minecraft/client/multiplayer/ClientLevel", "pollLightUpdates", "()V"},
         {"net/minecraft/client/multiplayer/ClientPacketListener", "handleBlockUpdate", "(Lnet/minecraft/network/protocol/game/ClientboundBlockUpdatePacket;)V"},
         {"net/minecraft/client/multiplayer/ClientPacketListener", "handleChunkBlocksUpdate", "(Lnet/minecraft/network/protocol/game/ClientboundSectionBlocksUpdatePacket;)V"},
         {"net/minecraft/client/multiplayer/ClientPacketListener", "handleLightUpdatePacket", "(Lnet/minecraft/network/protocol/game/ClientboundLightUpdatePacket;)V"},
@@ -32,6 +34,8 @@ public final class ClientProbeTargetsCheck {
     public static void run() {
         ClassLoader loader = ClientProbeTargetsCheck.class.getClassLoader();
         if (loader.getResource("net/minecraft/client/Minecraft.class") == null) {
+            // On CI Minecraft must be there: a skip would let a renamed target measure nothing unnoticed.
+            if (System.getenv("CI") != null) throw new AssertionError("FAIL: no Minecraft on the test classpath on CI");
             System.out.println("ClientProbeTargetsCheck SKIPPED (no Minecraft on the classpath)");
             return;
         }

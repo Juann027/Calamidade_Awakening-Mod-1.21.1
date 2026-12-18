@@ -30,18 +30,19 @@ public final class BenchReport {
                              List<RunRow> runs, String note, FrameLog.Work client) {
         public StepResult(String id, String title, String mode, int round, long[] ticks, long[] frames, long gcMillis,
                           List<RunRow> runs, String note) {
-            this(id, title, mode, round, ticks, frames, gcMillis, runs, note, FrameLog.Work.NONE);
+            this(id, title, mode, round, ticks, frames, gcMillis, runs, note, FrameLog.Work.none());
         }
 
         public StepResult {
-            if (client == null) client = FrameLog.Work.NONE;
+            if (client == null) client = FrameLog.Work.none();
         }
     }
 
     /**
-     * A tick and a frame at least this long in one step, with little engine work and little GC, mean the whole game
-     * was paused from outside (the operating system, power saving, another program): such a step is flagged and left
-     * out of the summary. Seen on the desktop: ticks and frames of 1 to 19 s with GC 0 and engine work under 61 ms.
+     * A tick and a frame at least this long and about as long as each other in one step, with little engine work and
+     * little GC, mean the whole game was paused from outside (the operating system, power saving, another program):
+     * such a step is flagged and left out of the summary. Seen on the desktop: ticks and frames of 1 to 19 s, each
+     * within 2 % of the other, with GC 0 and engine work under 61 ms.
      */
     public static final double OUTSIDE_PAUSE_MS = 1000;
 
@@ -118,19 +119,20 @@ public final class BenchReport {
 
     /**
      * Why {@code s} looks paused from outside, or null: its worst tick and its worst frame both reach
-     * {@link #OUTSIDE_PAUSE_MS} (so the screen stopped with the server, which the engine's server-side work cannot do),
-     * GC took less than half of that, and no edit spent more than a fifth of it on the server thread (marker tick,
-     * guard, or commit per tick). Without client frames (a dedicated server) nothing is flagged.
+     * {@link #OUTSIDE_PAUSE_MS} and are within 20 % of each other (the screen stopped with the server, for about the
+     * same time), GC took less than half of it, no edit spent more than a fifth of it on the server thread (marker
+     * tick, guard, or its whole commit), and the probed client work stayed under a fifth of it in every frame. Separate
+     * stalls of server and client in one step, or any heavy engine work, are not flagged. Without client frames (a
+     * dedicated server) nothing is flagged.
      */
     public static String outsidePause(StepResult s) {
         if (s.frames().length == 0) return null;
         double tick = BenchStats.Ticks.of(s.ticks()).max(), frame = BenchStats.Frames.of(s.frames()).max();
-        if (tick < OUTSIDE_PAUSE_MS || frame < OUTSIDE_PAUSE_MS || s.gcMillis() >= OUTSIDE_PAUSE_MS / 2) return null;
+        if (tick < OUTSIDE_PAUSE_MS || frame < OUTSIDE_PAUSE_MS || Math.min(tick, frame) < 0.8 * Math.max(tick, frame)
+            || s.gcMillis() >= OUTSIDE_PAUSE_MS / 2) return null;
         double engine = 0;
-        for (RunRow r : s.runs()) {
-            engine = Math.max(engine, Math.max(r.markerTickMs(), r.guardMs()));
-            if (r.commitTicks() > 0) engine = Math.max(engine, r.commitMs() / r.commitTicks());
-        }
+        for (RunRow r : s.runs()) engine = Math.max(engine, Math.max(Math.max(r.markerTickMs(), r.guardMs()), r.commitMs()));
+        for (long w : s.client().worstNanos()) engine = Math.max(engine, w / 1e6);
         if (engine >= OUTSIDE_PAUSE_MS / 5) return null;
         return String.format(Locale.ROOT, "tick %.1f s and frame %.1f s, gc %d ms, engine work under %.0f ms", tick / 1000,
             frame / 1000, s.gcMillis(), Math.ceil(engine));
@@ -158,7 +160,7 @@ public final class BenchReport {
         for (StepResult s : steps) {
             if (!s.client().any()) continue;
             if (out.isEmpty())
-                out.add("#cwcols step mode round | light | compile | upload | packets: each sum.ms frame.max.ms calls"
+                out.add("#cwcols step mode round | light | lightpoll | compile | upload | packets: each sum.ms frame.max.ms calls"
                     + " (client render thread; upload may run inside compile)");
             StringBuilder b = new StringBuilder("#cw " + s.id() + " " + s.mode() + " " + s.round());
             for (int p = 0; p < FrameLog.PROBES.length; p++) {

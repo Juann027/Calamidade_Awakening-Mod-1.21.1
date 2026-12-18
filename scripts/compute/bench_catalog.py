@@ -9,9 +9,9 @@ Usage: python3 scripts/compute/bench_catalog.py [out_dir]   (default build/bench
 Writes steps.csv (one row per step of every run), summary.csv (the VANILLA against CPU_MULTI lines) and clientwork.csv
 (the #cw lines: client render-thread time per step for light updates, section compiles, uploads and packets).
 steps.csv marks paused=1 where the whole game was paused from outside: a #paused line names the step, or, for blocks
-older than that line, the row meets the same rule as BenchReport.outsidePause (worst tick and worst frame at least
-1000 ms, GC under 500 ms, marker tick, guard and commit per tick under 200 ms; commit per tick is approximated by the
-row's commit sum over its longest commit). Charts should leave paused rows out.
+older than that line, the row meets the rule of BenchReport.outsidePause as far as a compact row shows it (worst tick
+and worst frame at least 1000 ms and within 20 % of each other, GC under 500 ms, marker tick, guard and the step's
+whole commit under 200 ms; the client work of #cw lines is not checked). Charts should leave paused rows out.
 Standard library only.
 """
 import csv
@@ -28,7 +28,7 @@ STEP_COLS = ["run", "step", "mode", "round", "redacted",
              "fps_avg", "fps_low1", "frame_p99", "frame_max", "gc_ms",
              "runs_ok", "runs_refused", "wait_max", "mtick_max", "guard_max", "commit_sum_ms", "commit_ticks_max",
              "plans", "paused", "note"]
-CLIENT_PROBES = ["light", "compile", "upload", "packets"]
+CLIENT_PROBES = ["light", "lightpoll", "compile", "upload", "packets"]
 CLIENT_COLS = ["run", "step", "mode", "round"] + [f"{p}_{k}" for p in CLIENT_PROBES for k in ("sum_ms", "frame_max_ms", "calls")]
 SUMMARY_COLS = ["run", "step", "max_v", "max_c", "p99_v", "p99_c", "mtick_v", "mtick_c", "low1_v", "low1_c"]
 
@@ -102,10 +102,10 @@ def looks_paused(row):
     """Same rule as BenchReport.outsidePause, from the compact row alone."""
     if row["redacted"] == "1" or not row["frame_max"]:
         return False
-    if num(row["tick_max"]) < PAUSE_MS or num(row["frame_max"]) < PAUSE_MS or num(row["gc_ms"]) >= PAUSE_MS / 2:
+    tick, frame = num(row["tick_max"]), num(row["frame_max"])
+    if tick < PAUSE_MS or frame < PAUSE_MS or min(tick, frame) < 0.8 * max(tick, frame) or num(row["gc_ms"]) >= PAUSE_MS / 2:
         return False
-    commit = num(row["commit_sum_ms"]) / num(row["commit_ticks_max"]) if num(row["commit_ticks_max"]) > 0 else 0.0
-    return max(num(row["mtick_max"]), num(row["guard_max"]), commit) < PAUSE_MS / 5
+    return max(num(row["mtick_max"]), num(row["guard_max"]), num(row["commit_sum_ms"])) < PAUSE_MS / 5
 
 
 PAUSED = re.compile(r"#paused (\S+) (\S+) (\S+):")

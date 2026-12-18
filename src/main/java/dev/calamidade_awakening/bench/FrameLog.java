@@ -22,9 +22,12 @@ public final class FrameLog {
     private static volatile boolean wantInfo;
     private static volatile String info = "";
 
-    /** Probe indices: client light updates, section compiles, uploads of compiled sections, block and light packets. */
-    public static final int LIGHT = 0, COMPILE = 1, UPLOAD = 2, PACKETS = 3;
-    public static final String[] PROBES = {"light", "compile", "upload", "packets"};
+    /**
+     * Probe indices: client light updates, light data queued by packets and applied per frame, section compiles,
+     * uploads of compiled sections, block and light packets.
+     */
+    public static final int LIGHT = 0, LIGHT_POLL = 1, COMPILE = 2, UPLOAD = 3, PACKETS = 4;
+    public static final String[] PROBES = {"light", "lightpoll", "compile", "upload", "packets"};
     private static volatile Thread renderThread;
     private static volatile boolean probing;
     private static volatile int epoch;
@@ -33,6 +36,7 @@ public final class FrameLog {
     private static final int[] beganEpoch = new int[PROBES.length];
     private static final long[] frameWork = new long[PROBES.length];
     private static final long[] frameCalls = new long[PROBES.length];
+    private static final int[] frameEpoch = new int[PROBES.length];
     // Guarded by FrameLog.class: totals of the recording.
     private static final long[] workSum = new long[PROBES.length];
     private static final long[] workWorst = new long[PROBES.length];
@@ -40,7 +44,10 @@ public final class FrameLog {
 
     /** Client work of one recording, per probe: total and worst frame interval in nanoseconds, and calls. */
     public record Work(long[] sumNanos, long[] worstNanos, long[] calls) {
-        public static final Work NONE = new Work(new long[PROBES.length], new long[PROBES.length], new long[PROBES.length]);
+        /** No client work (a dedicated server, or a step recorded before the probes existed). */
+        public static Work none() {
+            return new Work(new long[PROBES.length], new long[PROBES.length], new long[PROBES.length]);
+        }
 
         public boolean any() {
             for (long c : calls) if (c > 0) return true;
@@ -56,7 +63,7 @@ public final class FrameLog {
         if (recording && last != 0 && count < FRAMES.length) FRAMES[count++] = nanos - last;
         last = nanos;
         for (int p = 0; p < PROBES.length; p++) {
-            if (recording) {
+            if (recording && frameEpoch[p] == epoch) {
                 workSum[p] += frameWork[p];
                 workWorst[p] = Math.max(workWorst[p], frameWork[p]);
                 workCalls[p] += frameCalls[p];
@@ -79,12 +86,20 @@ public final class FrameLog {
      */
     public static void end(int probe) {
         if (!probing || Thread.currentThread() != renderThread || began[probe] == 0 || beganEpoch[probe] != epoch) return;
+        if (frameEpoch[probe] != epoch) {
+            frameWork[probe] = 0;
+            frameCalls[probe] = 0;
+            frameEpoch[probe] = epoch;
+        }
         frameWork[probe] += System.nanoTime() - began[probe];
         frameCalls[probe]++;
         began[probe] = 0;
     }
 
-    /** Client work of the last recording; {@link Work#NONE} values before any. */
+    /**
+     * Client work of the last recording, folded at each frame: work after the last frame before {@link #stop} is not
+     * counted, and work of an earlier recording never reaches a later one.
+     */
     public static synchronized Work work() {
         return new Work(workSum.clone(), workWorst.clone(), workCalls.clone());
     }

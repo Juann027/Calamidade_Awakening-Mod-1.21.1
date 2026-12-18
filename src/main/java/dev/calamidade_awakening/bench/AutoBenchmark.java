@@ -232,7 +232,7 @@ public final class AutoBenchmark {
         final List<Long> ticks = new ArrayList<>();
         final Map<Long, Long> tickByCount = new HashMap<>();
         long[] frames = new long[0];
-        FrameLog.Work clientWork = FrameLog.Work.NONE;
+        FrameLog.Work clientWork = FrameLog.Work.none();
         long gcStart;
         boolean sampling;
         String note = "";
