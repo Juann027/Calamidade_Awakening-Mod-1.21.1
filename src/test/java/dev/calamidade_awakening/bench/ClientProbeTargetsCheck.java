@@ -20,7 +20,7 @@ public final class ClientProbeTargetsCheck {
     /** Class, method name, descriptor: kept equal to the strings in the five *BenchMixin classes. */
     static final String[][] TARGETS = {
         {"net/minecraft/client/renderer/LevelRenderer", "compileSections", "(Lnet/minecraft/client/Camera;)V"},
-        {"net/minecraft/client/renderer/chunk/SectionRenderDispatcher", "uploadAllPendingUploads", "()Z"},
+        {"net/minecraft/client/renderer/chunk/SectionRenderDispatcher", "uploadAllPendingUploads", "()V"},
         {"net/minecraft/world/level/lighting/LevelLightEngine", "runLightUpdates", "()I"},
         {"net/minecraft/client/multiplayer/ClientLevel", "pollLightUpdates", "()V"},
         {"net/minecraft/client/multiplayer/ClientPacketListener", "handleBlockUpdate", "(Lnet/minecraft/network/protocol/game/ClientboundBlockUpdatePacket;)V"},
@@ -39,17 +39,21 @@ public final class ClientProbeTargetsCheck {
             System.out.println("ClientProbeTargetsCheck SKIPPED (no Minecraft on the classpath)");
             return;
         }
+        List<String> failures = new ArrayList<>();
         for (String[] t : TARGETS) {
             List<String> found;
             try (InputStream in = loader.getResourceAsStream(t[0] + ".class")) {
-                if (in == null) throw new AssertionError("FAIL: class " + t[0] + " not found");
+                if (in == null) {
+                    failures.add("class " + t[0] + " not found");
+                    continue;
+                }
                 found = descriptors(in, t[1]);
             } catch (IOException e) {
                 throw new AssertionError("FAIL: cannot read " + t[0], e);
             }
-            if (!found.equals(List.of(t[2])))
-                throw new AssertionError("FAIL: " + t[0] + "." + t[1] + " expected " + t[2] + ", found " + found);
+            if (!found.equals(List.of(t[2]))) failures.add(t[0] + "." + t[1] + " expected " + t[2] + ", found " + found);
         }
+        if (!failures.isEmpty()) throw new AssertionError("FAIL: " + String.join("; ", failures));
         System.out.println("ClientProbeTargetsCheck PASS (" + TARGETS.length + " targets)");
     }
 
