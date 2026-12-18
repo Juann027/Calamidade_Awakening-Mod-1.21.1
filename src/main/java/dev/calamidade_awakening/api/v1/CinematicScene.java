@@ -219,6 +219,8 @@ public final class CinematicScene {
             if (camera != null) for (CinematicCamera.Shot s : camera.shots()) {
                 for (String id : new String[] {s.object(), s.aimObject()})
                     if (id != null && !ids.contains(id)) throw new IllegalStateException("Camera shot refers to unknown object: " + id);
+                if (s.kind() == CinematicCamera.Shot.Kind.ACTORS && mode != Mode.ANCHORED)
+                    throw new IllegalStateException("Actor shots need an anchored scene");
             }
             return new CinematicScene(this);
         }

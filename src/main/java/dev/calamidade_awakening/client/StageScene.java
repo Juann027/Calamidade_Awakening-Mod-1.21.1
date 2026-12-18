@@ -287,6 +287,11 @@ public final class StageScene {
         return player == null || player.isRemoved() ? null : player;
     }
 
+    /** 0.22.0: the live caster ({@code caster}) or anchor entity of an instance, for actor shots; null when gone. */
+    net.minecraft.world.entity.Entity actor(StageEvent event, boolean caster) {
+        return caster ? caster(event) : anchor(event);
+    }
+
     public boolean accept(StageEvent event, ClientLevel current) {
         updateLevel(current);
         VisualKind kind = VisualKind.byId(event.visual());

@@ -69,9 +69,23 @@ public final class StageNetwork {
         String note = "";
         /** 0.15.0: set when the watchdog released it because its owner was gone. */
         boolean orphanReleased;
+        /**
+         * 0.22.0: players its protected cinematic camera holds (see {@code CinematicCamera.Builder.protectAudience}),
+         * until {@link #guardUntil} (real age), their death, or a hit from this instance's own cues.
+         */
+        final Set<UUID> guarded = new HashSet<>();
+        final long guardUntil;
 
         Live(ServerLevel level, StageEvent event, VisualKind kind, Entity anchor, EffectSource source, BlockEntity block) {
             this.level = level; this.event = event; this.kind = kind; this.anchor = anchor; this.source = source; this.block = block;
+            var camera = kind.cinematic() == null ? null : kind.cinematic().camera();
+            guardUntil = camera == null || !camera.protectAudience() ? -1 : camera.lastTick(kind.clock());
+        }
+
+        /** 0.22.0: whether this player is held by the camera now (alive, inside the camera span). */
+        boolean guards(ServerPlayer player) {
+            if (ended || guarded.isEmpty() || age() >= guardUntil || !player.isAlive()) return false;
+            return guarded.contains(player.getUUID());
         }
 
         StageEvent event() { return event; }
@@ -105,6 +119,10 @@ public final class StageNetwork {
                 if (!visible && recipients.remove(player)) sendEnd(player, EndReason.OUT_OF_RANGE);
                 if (visible && Net.canSend(player, StageEvent.PACKET) && recipients.add(player)) {
                     Net.send(player, event);
+                    // 0.22.0: the same players the client gives the camera to (caster, or everyone at the start).
+                    if (guardUntil > 0 && age() <= 8 && (player.getUUID().equals(event.caster()) || kind.cinematic().camera()
+                            .audience() == dev.calamidade_awakening.api.v1.CinematicCamera.Audience.EVERYONE))
+                        guarded.add(player.getUUID());
                     RECONCILED.add(player.getUUID()); // even short effects need a final empty list on a missed end
                     // Late arrivals of a released instance get the release right after the start.
                     if (releasedAt >= 0) sendRelease(player);
@@ -154,12 +172,16 @@ public final class StageNetwork {
         }
 
         private void run(VisualKind.ScheduledCue scheduled, ServerPlayer caster, Vec3 center, double local, long real) {
+            Live outer = RUNNING;
+            RUNNING = this;
             try {
                 Basis basis = basis();
                 scheduled.cue().run(new Effects.Context(level, center, caster, anchor, event.seed(), scheduled.tick(),
                     handle, kind.timeline(), local, real, basis.yaw, basis.pitch, source));
             } catch (RuntimeException failure) {
                 LOGGER.error("Cue at tick {} of {} failed", scheduled.tick(), kind.networkKey(), failure);
+            } finally {
+                RUNNING = outer;
             }
         }
 
@@ -477,6 +499,25 @@ public final class StageNetwork {
         if (!accepted) return false;
         COOLDOWNS.start(source, kind.id, now, AbilityBackend.cooldown(kind));
         return true;
+    }
+
+    /** 0.22.0: the instance whose cue is running right now on the server thread, or null. */
+    private static Live RUNNING;
+
+    /**
+     * 0.22.0: a player held by a protected cinematic camera takes no damage, except from the instance's own cues
+     * (that hit lands and releases them: they were hit by the cinematic) and from sources that bypass invulnerability.
+     */
+    @SubscribeEvent
+    public static void guard(net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || ACTIVE.isEmpty()) return;
+        if (event.getSource().is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
+        for (Live live : ACTIVE) {
+            if (!live.guards(player)) continue;
+            if (live == RUNNING) { live.guarded.remove(player.getUUID()); continue; }
+            event.setCanceled(true);
+            return;
+        }
     }
 
     @SubscribeEvent

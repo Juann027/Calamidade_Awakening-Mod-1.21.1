@@ -49,6 +49,12 @@ public final class CinematicCamera {
     private final List<Shot> shots;
     private final Audience audience;
     private final boolean collision;
+    private final boolean protectAudience;
+    /**
+     * 0.22.0: whether the players who get this camera ignore damage while it plays (see
+     * {@link Builder#protectAudience()}).
+     */
+    public boolean protectAudience() { return protectAudience; }
     /** Whether anchored playback shortens the eye-to-camera ray against solid blocks. */
     public boolean collision() { return collision; }
 
@@ -57,6 +63,7 @@ public final class CinematicCamera {
         shots = Collections.unmodifiableList(sorted);
         audience = b.audience;
         collision = b.collision;
+        protectAudience = b.protectAudience;
     }
 
     /** A camera builder. */
@@ -67,6 +74,16 @@ public final class CinematicCamera {
 
     /** Who gets the camera. */
     public Audience audience() { return audience; }
+
+    /**
+     * 0.22.0: the tick after the last shot ends, in local ticks of the host effect (a phase shot ends with its phase;
+     * null timeline: shots use ticks). This is how long the camera holds the audience.
+     */
+    public int lastTick(Timeline timeline) {
+        int last = 0;
+        for (Shot s : shots) last = Math.max(last, s.phase() != null && timeline != null ? timeline.end(s.phase()) : s.end());
+        return last;
+    }
 
     /** Checks every shot's ticks, phases and tracks against the host effect's timeline (null: shots must use ticks). */
     public void validate(Timeline timeline, int duration) {
@@ -81,6 +98,17 @@ public final class CinematicCamera {
         private boolean collision;
         /** Opt in to client block collision for anchored shots. */
         public Builder collision() { collision = true; return this; }
+
+        private boolean protectAudience;
+        /**
+         * 0.22.0: the server cancels damage to the players who get the camera (the caster, or with
+         * {@link Audience#EVERYONE} every player who received the instance at its start) from the instance's start to
+         * the end of its last shot, so a boss reveal cannot kill someone who cannot see. Damage that the instance's
+         * own cues deal while they run still lands (being hit by the cinematic ends nothing early, it just hurts), and
+         * so does damage that bypasses invulnerability (the void, {@code /kill}). A player who dies is no longer
+         * protected because a dead player gets no further damage events.
+         */
+        public Builder protectAudience() { protectAudience = true; return this; }
 
         private Builder() {}
 
@@ -115,7 +143,13 @@ public final class CinematicCamera {
             /** On a circle around an object. */
             ORBIT,
             /** At an offset in an object's frame (optionally one of its sockets). */
-            FOLLOW
+            FOLLOW,
+            /**
+             * 0.22.0: framed on the real caster and anchor entity of the instance ({@link ActorFraming}): a face-off
+             * two-shot, an over-the-shoulder, a hero low angle, a close-up or a reveal. Anchored scenes only; the shot
+             * aims itself.
+             */
+            ACTORS
         }
 
         /** Where the camera looks. */
@@ -142,6 +176,7 @@ public final class CinematicCamera {
         private final String fovTrack, rollTrack, phase, pathTime, dx, dy, dz, pan, tilt;
         private final int start, end, blend;
         private final Timeline.Easing easing;
+        private final ActorFraming framing;
 
         private final CameraTrack motion;
         private final double lead, zoomDistance, shakeYaw, shakePitch, shakeRadius;
@@ -172,6 +207,7 @@ public final class CinematicCamera {
             pan = b.pan; tilt = b.tilt;
             roll = b.roll; fovTrack = b.fovTrack; rollTrack = b.rollTrack; phase = b.phase; start = b.start; end = b.end;
             blend = b.blend; easing = b.easing;
+            framing = b.framing;
         }
 
         /** A camera at a fixed scene position (looks at the scene origin until aimed). */
@@ -216,6 +252,21 @@ public final class CinematicCamera {
             b.aim = Aim.FORWARD;
             return b;
         }
+
+        /**
+         * 0.22.0: a camera framed on the instance's actors, the player who cast it and the entity it is placed on
+         * (see {@code Placement.on(entity).withCaster(player)}). Its position and aim follow both actors every frame, so a
+         * face-off stays a face-off while they move. Requires an {@link CinematicScene.Mode#ANCHORED anchored} scene.
+         */
+        public static ShotBuilder actors(ActorFraming framing) {
+            ShotBuilder b = new ShotBuilder(Kind.ACTORS);
+            b.framing = Objects.requireNonNull(framing, "framing");
+            b.aim = Aim.POINT;
+            return b;
+        }
+
+        /** The framing of an {@link Kind#ACTORS} shot, else null. */
+        public ActorFraming framing() { return framing; }
 
         /** Where the camera is. */
         public Kind kind() { return kind; }
@@ -316,6 +367,7 @@ public final class CinematicCamera {
         private CameraTrack motion;
         private double lead, zoomDistance;
         private double shakeYaw = 1, shakePitch = 1, shakeRadius;
+        private ActorFraming framing;
 
         /** Signed angular shake gains in -1..1 and linear falloff radius around the focus in scene units, zero for no falloff. */
         public ShotBuilder vibration(double yaw, double pitch, double radius) {
@@ -462,6 +514,8 @@ public final class CinematicCamera {
 
         /** The shot. */
         public Shot build() {
+            if (kind == Shot.Kind.ACTORS && (aim != Shot.Aim.POINT || aimX != 0 || aimY != 0 || aimZ != 0))
+                throw new IllegalStateException("An actor shot aims itself");
             if (aim == Shot.Aim.POINT && kind == Shot.Kind.FIXED && aimX == 0 && aimY == 0 && aimZ == 0 && x == 0 && y == 0 && z == 0)
                 aim = Shot.Aim.ANGLES;
             if (lead > 0 && aim != Shot.Aim.OBJECT) throw new IllegalStateException("Lead requires an object");

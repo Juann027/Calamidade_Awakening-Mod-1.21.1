@@ -13,6 +13,8 @@ import dev.calamidade_awakening.api.ModelMath;
 import dev.calamidade_awakening.api.SkyMotionMath;
 import dev.calamidade_awakening.api.SkyObjectsMath;
 import dev.calamidade_awakening.api.VisualKind;
+import dev.calamidade_awakening.api.ActorFramingMath;
+import dev.calamidade_awakening.api.v1.ActorFraming;
 import dev.calamidade_awakening.api.v1.CinematicCamera;
 import dev.calamidade_awakening.api.v1.CinematicObject;
 import dev.calamidade_awakening.api.v1.CinematicScene;
@@ -103,6 +105,9 @@ final class CinematicFrame {
         float openness = 1;
         double bars;
         double bpu;
+        float partial = 1;         // frame partial tick (actor shots read the entities at it)
+        double[] actorFocus;       // focus of the last actor shot evaluated, scene units
+        double[] focus;            // focus of the current shot when it is an actor shot, else null
         int unattached;            // broken parent chains at the evaluated tick
     }
 
@@ -197,6 +202,7 @@ final class CinematicFrame {
     /** Evaluates one scene at the instance's current age (positions, hierarchy, camera, window, light). */
     Eval evaluate(StageScene.Cine c, double[] eye, float partial, SkyModels models) {
         Eval e = new Eval();
+        e.partial = partial;
         e.cine = c;
         e.scene = c.kind().cinematic();
         e.tick = c.local();
@@ -324,7 +330,9 @@ final class CinematicFrame {
         double raw = CinematicMath.active(windows, tick, idx);
         CinematicCamera.Shot current = cam.shots().get(idx[0]);
         Timeline.Sampler sampler = timeline.at(tick);
+        e.actorFocus = null;
         CinematicMath.Pose pose = shotPose(e, current, windows.get(idx[0]).start(), tick, sampler);
+        e.focus = e.actorFocus;
         if (idx[1] >= 0) {
             double currentBars = e.bars;
             CinematicMath.Pose previous = shotPose(e, cam.shots().get(idx[1]), windows.get(idx[1]).start(), tick, sampler);
@@ -336,7 +344,7 @@ final class CinematicFrame {
     }
 
     private CinematicMath.Pose shotPose(Eval e, CinematicCamera.Shot s, int start, double tick, Timeline.Sampler sampler) {
-        double[] pos, forward = null;
+        double[] pos, forward = null, actorFocus = null;
         double since = Math.max(0, tick - start) / 20.0;
         CinematicMath.Node target = s.object() == null ? null : node(e, s.object());
         switch (s.kind()) {
@@ -373,6 +381,15 @@ final class CinematicFrame {
                     c[2] + r[2] * s.x() + u[2] * s.y() + f[2] * s.z()};
                 forward = f;
             }
+            case ACTORS -> {
+                double end = windowEnd(e, s);
+                double progress = end > start ? (tick - start) / (end - start) : 1;
+                ActorFramingMath.Frame f = actors(e, s.framing(), progress,
+                    Float.isNaN(s.fov()) ? playerFov() : s.fov());
+                pos = f.camera();
+                actorFocus = f.focus();
+                e.actorFocus = actorFocus;
+            }
             default -> pos = new double[] {s.x(), s.y(), s.z()};
         }
         pos[0] += s.offsetX(sampler);
@@ -395,7 +412,7 @@ final class CinematicFrame {
         }
 
         double distance = 0;
-        CinematicMath.Pose aimed = switch (s.aim()) {
+        CinematicMath.Pose aimed = actorFocus != null ? focus(s, pos, actorFocus, roll, fov) : switch (s.aim()) {
             case OBJECT -> {
                 CinematicMath.Node aim = node(e, s.aimObject());
                 if (s.lead() > 0 && aim != null) {
@@ -426,6 +443,7 @@ final class CinematicFrame {
             case FORWARD -> forward == null || CinematicMath.length(forward) < 1e-9 ? new CinematicMath.Pose(pos, 0, 0, roll, fov)
                 : CinematicMath.lookAt(pos, new double[] {pos[0] + forward[0], pos[1] + forward[1], pos[2] + forward[2]}, roll, fov, 0);
         };
+        if (actorFocus != null) distance = CinematicMath.length(CinematicMath.sub(actorFocus, pos));
         double pan = s.pan(sampler), tilt = s.tilt(sampler);
         if (frame != null) {
             double[] amplitude = s.vibration(shake, distance);
@@ -435,6 +453,44 @@ final class CinematicFrame {
         if (pan == 0 && tilt == 0) return aimed;
         return new CinematicMath.Pose(aimed.position(), aimed.yaw() + pan,
             Math.clamp(aimed.pitch() + tilt, -90, 90), roll, aimed.fov());
+    }
+
+    private static double windowEnd(Eval e, CinematicCamera.Shot s) {
+        Timeline timeline = e.cine.kind().clock();
+        return s.phase() != null && timeline != null ? timeline.end(s.phase()) : s.end();
+    }
+
+    /**
+     * 0.22.0: the actor framing of a shot in scene units. Bodies are read in blocks from the live caster and anchor
+     * entity at the frame's partial tick (a missing actor falls back to the other one, then to the scene origin facing
+     * south), framed by {@link ActorFramingMath}, then moved into the scene frame.
+     */
+    private ActorFramingMath.Frame actors(Eval e, ActorFraming framing, double progress, double fov) {
+        var event = e.cine.event();
+        ActorFramingMath.Body caster = body(scene.actor(event, true), e.partial);
+        ActorFramingMath.Body anchor = body(scene.actor(event, false), e.partial);
+        // The anchor of a placement on the caster is the caster: frame them alone.
+        if (anchor != null && caster != null && anchor.x() == caster.x() && anchor.y() == caster.y() && anchor.z() == caster.z())
+            anchor = null;
+        ActorFramingMath.Body subject = framing.subject() == ActorFraming.Actor.CASTER ? caster : anchor;
+        ActorFramingMath.Body other = framing.subject() == ActorFraming.Actor.CASTER ? anchor : caster;
+        if (subject == null) { subject = other; other = null; }
+        if (subject == null) subject = new ActorFramingMath.Body(e.origin[0], e.origin[1], e.origin[2],
+            ActorFramingMath.STANDARD_HEIGHT, 0);
+        var window = Minecraft.getInstance().getWindow();
+        double aspect = Math.max(1, window.getWidth()) / (double) Math.max(1, window.getHeight());
+        ActorFramingMath.Frame world = ActorFramingMath.frame(framing, subject, other, progress, fov, aspect);
+        return new ActorFramingMath.Frame(toScene(e, world.camera()), toScene(e, world.focus()));
+    }
+
+    private static ActorFramingMath.Body body(net.minecraft.world.entity.Entity entity, float partial) {
+        if (entity == null) return null;
+        Vec3 p = entity.getPosition(partial);
+        return new ActorFramingMath.Body(p.x, p.y, p.z, Math.max(.1, entity.getBbHeight()), entity.getViewYRot(partial));
+    }
+
+    private static double[] toScene(Eval e, double[] world) {
+        return new double[] {(world[0] - e.origin[0]) / e.bpu, (world[1] - e.origin[1]) / e.bpu, (world[2] - e.origin[2]) / e.bpu};
     }
 
     private static CinematicMath.Pose focus(CinematicCamera.Shot shot, double[] pos, double[] target, double roll, double fov) {
@@ -470,6 +526,7 @@ final class CinematicFrame {
         StageScene.Cine c = scene.cinematic(order, eyeV, partial);
         if (c == null || c.kind().cinematic().camera() == null) return null;
         Eval e = new Eval();
+        e.partial = partial;
         e.cine = c;
         e.scene = c.kind().cinematic();
         e.tick = c.local();
@@ -486,11 +543,15 @@ final class CinematicFrame {
         bars = e.bars;
         if (e.scene.mode() == CinematicScene.Mode.ANCHORED && e.scene.camera().collision()
                 && mc.level != null && mc.player != null) {
-            var hit = mc.level.clip(new net.minecraft.world.level.ClipContext(eyeV, position,
+            // 0.22.0: an actor shot keeps the camera on the actors' side of a wall (ray from what it looks at).
+            Vec3 from = eyeV;
+            if (e.focus != null) from = new Vec3(e.origin[0] + e.focus[0] * e.bpu, e.origin[1] + e.focus[1] * e.bpu,
+                e.origin[2] + e.focus[2] * e.bpu);
+            var hit = mc.level.clip(new net.minecraft.world.level.ClipContext(from, position,
                 net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, mc.player));
             if (hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
-                double distance = eyeV.distanceTo(hit.getLocation());
-                position = eyeV.lerp(position, Math.max(0, distance - .25) / Math.max(1e-6, eyeV.distanceTo(position)));
+                double distance = from.distanceTo(hit.getLocation());
+                position = from.lerp(position, Math.max(0, distance - .25) / Math.max(1e-6, from.distanceTo(position)));
             }
         }
         double[] l = p.look();
