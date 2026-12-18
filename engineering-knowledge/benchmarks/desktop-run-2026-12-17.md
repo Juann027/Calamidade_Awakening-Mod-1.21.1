@@ -2,7 +2,7 @@
 
 Machine: the reference desktop (i5-11400F, 12 threads, RTX 4060, Windows 11), 4 GB heap, G1. Singleplayer, view 21,
 simulation 14. NeoForge 21.1.265 (the target is 21.1.267). Discord and League of Legends (ARAM) were open during the run.
-Build: PR #12 at 3ed8195, `/autobenchmark casa` (2 rounds, with loads). Raw block: [raw/autobench-casa-2026-12-17.txt](raw/autobench-casa-2026-12-17.txt).
+Build: PR #12 at 3ed8195, `/autobenchmark casa` (2 rounds, with loads). Raw block: [raw/autobench-casa-2026-12-17.txt](raw/autobench-casa-2026-12-17.txt); conditions in the [run catalog](runs.md).
 
 ## What the run could and could not measure
 

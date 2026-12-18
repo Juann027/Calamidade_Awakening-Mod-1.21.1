@@ -1,0 +1,19 @@
+# Benchmark run catalog
+
+Every in-game run is kept, good or bad, so the report with charts can compare them later.
+
+- **Raw blocks:** `raw/<run>.txt`, the `CCE-BENCH` block exactly as pasted (or the report file from
+  `<game dir>/calamidade_bench/`). One file per run; the file name is the run id.
+- **Conditions:** [runs.csv](runs.csv), one hand-written line per run: date, build and commit, NeoForge version, machine,
+  rounds, loads, other apps open, what the run is valid for, caveats. The block cannot know these.
+- **Tables:** `python3 scripts/compute/bench_catalog.py [out_dir]` reads every raw block and writes `steps.csv` (one row
+  per step of every run: ticks, frames, GC, marker, guard, commit, plan check) and `summary.csv` (the VANILLA against
+  CPU_MULTI lines). Join them with `runs.csv` on `run`. Default output: `build/bench-catalog/`.
+- **Write-up per run:** a page next to this one, linked from the table below.
+
+| Run | Date | Build | Conditions | Valid for | Page |
+|---|---|---|---|---|---|
+| autobench-casa-2026-12-17 | 2026-12-17 | PR #12 at 3ed8195, NeoForge 21.1.265 | Discord and League open, 2 rounds, loads | marker tick of spheres, correctness; craters refused | [desktop run 1](desktop-run-2026-12-17.md) |
+
+Pure-Java runs (`computeBaseline`, `computePlannerForks`) keep their own pages: [phase A](phase-a-baselines.md),
+[phase B guard](phase-b-guard.md), [phase B pool](phase-b-pool.md).
