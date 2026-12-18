@@ -29,6 +29,13 @@ public final class BenchReport {
     public record StepResult(String id, String title, String mode, int round, long[] ticks, long[] frames, long gcMillis,
                              List<RunRow> runs, String note) {}
 
+    /**
+     * A tick and a frame at least this long in one step, with little engine work and little GC, mean the whole game
+     * was paused from outside (the operating system, power saving, another program): such a step is flagged and left
+     * out of the summary. Seen on the desktop: ticks and frames of 1 to 19 s with GC 0 and engine work under 61 ms.
+     */
+    public static final double OUTSIDE_PAUSE_MS = 1000;
+
     private BenchReport() {}
 
     public static String mode(String computeMode) {
@@ -49,6 +56,7 @@ public final class BenchReport {
             + " | runs ok refused | wait.max mtick.max guard.max commit.sum.ms commit.ticks.max | plans");
         for (StepResult s : steps) out.add(row(s));
         out.addAll(summary(steps));
+        out.addAll(paused(steps));
         out.addAll(checks);
         out.add("=== CCE-BENCH " + name + " END ===");
         return out;
@@ -83,9 +91,10 @@ public final class BenchReport {
      */
     public static List<String> summary(List<StepResult> steps) {
         Map<String, List<StepResult>> byId = new LinkedHashMap<>();
-        for (StepResult s : steps) if (s.round() > 0) byId.computeIfAbsent(s.id(), k -> new ArrayList<>()).add(s);
+        for (StepResult s : steps) if (s.round() > 0 && outsidePause(s) == null) byId.computeIfAbsent(s.id(), k -> new ArrayList<>()).add(s);
         List<String> out = new ArrayList<>();
-        out.add("#summary median of rounds: worst tick, tick p99, marker tick, fps 1%low (V = VANILLA, C = CPU_MULTI)");
+        out.add("#summary median of rounds: worst tick, tick p99, marker tick, fps 1%low (V = VANILLA, C = CPU_MULTI)"
+            + (steps.stream().anyMatch(s -> s.round() > 0 && outsidePause(s) != null) ? "; #paused steps left out" : ""));
         for (var entry : byId.entrySet()) {
             List<StepResult> v = entry.getValue().stream().filter(s -> s.mode().equals("V")).toList();
             List<StepResult> c = entry.getValue().stream().filter(s -> s.mode().equals("C")).toList();
@@ -93,6 +102,37 @@ public final class BenchReport {
             out.add(String.format(Locale.ROOT, "=%s | max %s | p99 %s | mtick %s | low1 %s", entry.getKey(),
                 pair(v, c, s -> BenchStats.Ticks.of(s.ticks()).max()), pair(v, c, s -> BenchStats.Ticks.of(s.ticks()).p99()),
                 pair(v, c, BenchReport::markerTick), pair(v, c, s -> BenchStats.Frames.of(s.frames()).low1())));
+        }
+        return out;
+    }
+
+    /**
+     * Why {@code s} looks paused from outside, or null: its worst tick and its worst frame both reach
+     * {@link #OUTSIDE_PAUSE_MS} (so the screen stopped with the server, which the engine's server-side work cannot do),
+     * GC took less than half of that, and no edit spent more than a fifth of it on the server thread (marker tick,
+     * guard, or commit per tick). Without client frames (a dedicated server) nothing is flagged.
+     */
+    public static String outsidePause(StepResult s) {
+        if (s.frames().length == 0) return null;
+        double tick = BenchStats.Ticks.of(s.ticks()).max(), frame = BenchStats.Frames.of(s.frames()).max();
+        if (tick < OUTSIDE_PAUSE_MS || frame < OUTSIDE_PAUSE_MS || s.gcMillis() >= OUTSIDE_PAUSE_MS / 2) return null;
+        double engine = 0;
+        for (RunRow r : s.runs()) {
+            engine = Math.max(engine, Math.max(r.markerTickMs(), r.guardMs()));
+            if (r.commitTicks() > 0) engine = Math.max(engine, r.commitMs() / r.commitTicks());
+        }
+        if (engine >= OUTSIDE_PAUSE_MS / 5) return null;
+        return String.format(Locale.ROOT, "tick %.1f s and frame %.1f s, gc %d ms, engine work under %.0f ms", tick / 1000,
+            frame / 1000, s.gcMillis(), Math.ceil(engine));
+    }
+
+    /** One {@code #paused} line per step that {@link #outsidePause} flags; those steps are left out of the summary. */
+    public static List<String> paused(List<StepResult> steps) {
+        List<String> out = new ArrayList<>();
+        for (StepResult s : steps) {
+            String why = outsidePause(s);
+            if (why != null) out.add("#paused " + s.id() + " " + s.mode() + " " + s.round() + ": whole game paused from outside ("
+                + why + "), left out of the summary");
         }
         return out;
     }

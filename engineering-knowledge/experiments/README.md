@@ -12,4 +12,4 @@ One file per experiment: question, setup (commit, machine, command), raw output 
 | 2026-12-17 | Second desktop `/autobenchmark` (apps closed, 3 rounds) | CPU_MULTI cuts the anchored r48 crater marker tick 68 to 38 ms; no gain on r24 spheres (run 1 sphere gains were noise); fps 1 % low drops to 11 to 22 during edits in both modes; CPU_MULTI round 1 paused by the machine | [desktop run 2](../benchmarks/desktop-run-2-2026-12-17.md) |
 | 2026-12-16 | Adversarial spawn rules against the probe shortcut | probes miss circle, single block, checkerboard, free layer | [phase B guard](../benchmarks/phase-b-guard.md#adversarial-spawn-rules-code-test) |
 
-Next planned: flag whole-game pauses in `/autobenchmark`; measure client chunk rebuild after an edit; `computeBaseline` on the desktop.
+Next planned: measure client chunk rebuild after an edit; `computeBaseline` on the desktop.

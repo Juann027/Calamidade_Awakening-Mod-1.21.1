@@ -7,6 +7,10 @@ know (other apps open, valid or not) come from engineering-knowledge/benchmarks/
 
 Usage: python3 scripts/compute/bench_catalog.py [out_dir]   (default build/bench-catalog)
 Writes steps.csv (one row per step of every run) and summary.csv (the VANILLA against CPU_MULTI lines).
+steps.csv marks paused=1 where the whole game was paused from outside: a #paused line names the step, or, for blocks
+older than that line, the row meets the same rule as BenchReport.outsidePause (worst tick and worst frame at least
+1000 ms, GC under 500 ms, marker tick, guard and commit per tick under 200 ms; commit per tick is approximated by the
+row's commit sum over its longest commit). Charts should leave paused rows out.
 Standard library only.
 """
 import csv
@@ -22,7 +26,7 @@ STEP_COLS = ["run", "step", "mode", "round", "redacted",
              "ticks", "tick_avg", "tick_p50", "tick_p95", "tick_p99", "tick_max",
              "fps_avg", "fps_low1", "frame_p99", "frame_max", "gc_ms",
              "runs_ok", "runs_refused", "wait_max", "mtick_max", "guard_max", "commit_sum_ms", "commit_ticks_max",
-             "plans", "note"]
+             "plans", "paused", "note"]
 SUMMARY_COLS = ["run", "step", "max_v", "max_c", "p99_v", "p99_c", "mtick_v", "mtick_c", "low1_v", "low1_c"]
 
 
@@ -81,6 +85,29 @@ def parse_summary(run, line):
     return row
 
 
+PAUSE_MS = 1000.0
+
+
+def num(value):
+    try:
+        return float(value)
+    except ValueError:
+        return 0.0
+
+
+def looks_paused(row):
+    """Same rule as BenchReport.outsidePause, from the compact row alone."""
+    if row["redacted"] == "1" or not row["frame_max"]:
+        return False
+    if num(row["tick_max"]) < PAUSE_MS or num(row["frame_max"]) < PAUSE_MS or num(row["gc_ms"]) >= PAUSE_MS / 2:
+        return False
+    commit = num(row["commit_sum_ms"]) / num(row["commit_ticks_max"]) if num(row["commit_ticks_max"]) > 0 else 0.0
+    return max(num(row["mtick_max"]), num(row["guard_max"]), commit) < PAUSE_MS / 5
+
+
+PAUSED = re.compile(r"#paused (\S+) (\S+) (\S+):")
+
+
 def main():
     out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build" / "bench-catalog"
     out.mkdir(parents=True, exist_ok=True)
@@ -88,6 +115,8 @@ def main():
     for path in sorted(RAW.glob("*.txt")):
         run = path.stem
         inside = False
+        flagged = set()
+        first = len(steps)
         for line in path.read_text(encoding="utf-8").splitlines():
             line = line.strip().replace("&gt;", ">")
             if line.startswith("=== CCE-BENCH") and line.endswith("BEGIN ==="):
@@ -96,12 +125,17 @@ def main():
             if line.startswith("=== CCE-BENCH") and line.endswith("END ==="):
                 inside = False
                 continue
+            m = PAUSED.match(line)
+            if inside and m:
+                flagged.add(m.groups())
             if not inside or not line or line.startswith("#"):
                 continue
             if line.startswith("="):
                 summary.append(parse_summary(run, line))
             elif "|" in line:
                 steps.append(parse_row(run, line))
+        for row in steps[first:]:
+            row["paused"] = "1" if (row["step"], row["mode"], row["round"]) in flagged or looks_paused(row) else "0"
     for name, cols, rows in (("steps.csv", STEP_COLS, steps), ("summary.csv", SUMMARY_COLS, summary)):
         with open(out / name, "w", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=cols)
