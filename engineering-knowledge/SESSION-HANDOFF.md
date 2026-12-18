@@ -4,6 +4,11 @@ Last update: 2026-12-16, phase B pool step (draft PR #10). Branches: `dev/comput
 `dev/camera-0.21.x` 5757da4; `dev/compute-b-guard` (PR #9) on top; `dev/compute-b-pool` (PR #10) on top of that.
 Nothing merged. Default config keeps the old behaviour.
 
+**Target, read first:** the owner's bar is Shooting Star-class effects, and the `/autobenchmark` shapes so far (r24
+spheres, r48 craters) are under a tenth of it ([target scale](project-applications/target-scale.md), 2026-12-18).
+Desktop runs 1 to 3 are in the [run catalog](benchmarks/runs.md); run 3 found the fps drop during edits is the
+client's light and block-packet work, not mesh rebuilds ([desktop run 3](benchmarks/desktop-run-3-2026-12-18.md)).
+
 ## Where things stand
 
 - Phase A done: base branch chosen ([0001](decisions/0001-base-branch.md)), docs read, vanilla and Calamidade
