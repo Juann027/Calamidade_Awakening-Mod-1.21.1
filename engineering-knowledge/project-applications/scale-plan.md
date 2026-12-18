@@ -22,6 +22,8 @@ floor-shaped craters; calling it is allowed, copying RimuLib code is not.
 
 ## Front 2: how the effects look
 
+Study: [Shooting Star visuals](../research/shooting-star-visuals.md).
+
 The owner finds the VFX Sample effects weak next to Shooting Star's. Nothing here is measured yet.
 
 1. Side by side: the same moment (impact, shock wave, aftermath) of a Shooting Star effect and of our closest sample,
