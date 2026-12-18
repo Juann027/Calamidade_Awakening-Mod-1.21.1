@@ -5,9 +5,13 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "CameraMixin",
+    "ClientPacketListenerBenchMixin",
     "CloudMixin",
+    "LevelLightEngineBenchMixin",
+    "LevelRendererBenchMixin",
     "LevelRendererCelestialMixin",
-    "LevelRendererDecalMixin"
+    "LevelRendererDecalMixin",
+    "SectionRenderDispatcherBenchMixin"
   ],
   "injectors": {
     "defaultRequire": 0

@@ -54,3 +54,5 @@ in the [run catalog](runs.md). Numbers below are medians of rounds 1 to 3 unless
   same rule to this block: T1, T3 and T7 of CPU_MULTI round 1 are marked `paused`; T6 C 1 (tick 1.0 s, frame 0.9 s)
   stays just under the threshold.
 - Next measurement [hypothesis]: client chunk rebuild time after an edit, since that is where the fps 1 % low drops.
+  The benchmark now times the client's render-thread light updates, section compiles, uploads and block or light
+  packets per step (`#cw` lines); the next desktop run says which of them the drop comes from.

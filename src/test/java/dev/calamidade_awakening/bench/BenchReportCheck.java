@@ -25,6 +25,7 @@ public final class BenchReportCheck {
         frameLog();
         compact();
         outsidePause();
+        clientWork();
         digest();
         plan();
         loadPlan();
@@ -137,6 +138,48 @@ public final class BenchReportCheck {
             "a #paused line names the step: " + block);
         require(block.stream().anyMatch(l -> l.startsWith("#summary") && l.endsWith("#paused steps left out")),
             "the summary says paused steps are left out");
+    }
+
+    private static void clientWork() {
+        // The probes count only on the thread that reports frames, and only during a recording.
+        FrameLog.stop();
+        FrameLog.frame(1);
+        FrameLog.begin(FrameLog.LIGHT);
+        FrameLog.end(FrameLog.LIGHT);
+        FrameLog.start();
+        FrameLog.end(FrameLog.LIGHT);
+        FrameLog.begin(FrameLog.COMPILE);
+        busy();
+        FrameLog.end(FrameLog.COMPILE);
+        FrameLog.begin(FrameLog.COMPILE);
+        FrameLog.end(FrameLog.COMPILE);
+        Thread other = new Thread(() -> { FrameLog.begin(FrameLog.UPLOAD); FrameLog.end(FrameLog.UPLOAD); });
+        other.start();
+        try { other.join(); } catch (InterruptedException e) { throw new AssertionError(e); }
+        FrameLog.frame(2);
+        FrameLog.begin(FrameLog.PACKETS);
+        FrameLog.stop();
+        FrameLog.end(FrameLog.PACKETS);
+        FrameLog.frame(3);
+        FrameLog.Work w = FrameLog.work();
+        require(w.calls()[FrameLog.COMPILE] == 2 && w.sumNanos()[FrameLog.COMPILE] > 0
+            && w.worstNanos()[FrameLog.COMPILE] == w.sumNanos()[FrameLog.COMPILE], "two compiles in one frame interval: " + w.calls()[1]);
+        require(w.calls()[FrameLog.LIGHT] == 0, "a call that began before the recording is ignored");
+        require(w.calls()[FrameLog.UPLOAD] == 0, "calls off the render thread are ignored");
+        require(w.calls()[FrameLog.PACKETS] == 0, "work after the recording stopped is ignored");
+        var step = new BenchReport.StepResult("T1", "T1", "V", 1, ms(10, 12), ms(16, 16), 0, List.of(), "", w);
+        List<String> lines = BenchReport.clientWork(List.of(step, new BenchReport.StepResult("idle", "idle", "V", 1,
+            ms(5), ms(16), 0, List.of(), "")));
+        require(lines.size() == 3 && lines.get(0).startsWith("#cwcols ") && lines.get(1).startsWith("#cw T1 V 1 | 0.0 0.0 0 | ")
+            && lines.get(1).contains(" 2 | 0.0 0.0 0 | 0.0 0.0 0"), "one #cw line per step with work: " + lines);
+        require(lines.get(2).equals("#cw probes fired: light no · compile yes · upload no · packets no"), lines.get(2));
+        require(BenchReport.clientWork(List.of(new BenchReport.StepResult("idle", "idle", "V", 1, ms(5), ms(16), 0,
+            List.of(), ""))).isEmpty(), "no #cw lines without client work (dedicated server)");
+    }
+
+    private static void busy() {
+        long until = System.nanoTime() + 200_000;
+        while (System.nanoTime() < until) Thread.onSpinWait();
     }
 
     private static void digest() {

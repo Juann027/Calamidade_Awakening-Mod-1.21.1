@@ -232,6 +232,7 @@ public final class AutoBenchmark {
         final List<Long> ticks = new ArrayList<>();
         final Map<Long, Long> tickByCount = new HashMap<>();
         long[] frames = new long[0];
+        FrameLog.Work clientWork = FrameLog.Work.NONE;
         long gcStart;
         boolean sampling;
         String note = "";
@@ -420,6 +421,7 @@ public final class AutoBenchmark {
         private void finishMeasure() {
             sampling = false;
             frames = FrameLog.stop();
+            clientWork = FrameLog.work();
             next(Phase.CHECK);
         }
 
@@ -454,7 +456,7 @@ public final class AutoBenchmark {
             if (reports.size() < expected && note.isEmpty()) note = (expected - reports.size()) + " edits never reported";
             long[] t = ticks.stream().mapToLong(Long::longValue).toArray();
             results.add(new BenchReport.StepResult(step.id(), step.id(), modeLetter(step), step.round(), t, frames,
-                gcMillis() - gcStart, rows, note));
+                gcMillis() - gcStart, rows, note, clientWork));
             undoReported();
             next(Phase.UNDO);
         }

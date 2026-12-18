@@ -9,7 +9,7 @@ Every in-game run is kept, good or bad, so the report with charts can compare th
 - **Tables:** `python3 scripts/compute/bench_catalog.py [out_dir]` reads every raw block and writes `steps.csv` (one row
   per step of every run: ticks, frames, GC, marker, guard, commit, plan check) and `summary.csv` (the VANILLA against
   CPU_MULTI lines). Join them with `runs.csv` on `run`. `paused=1` marks a step the whole game was paused from outside
-  during (a `#paused` line, or the same rule applied to older blocks); leave those rows out of charts. Default output: `build/bench-catalog/`.
+  during (a `#paused` line, or the same rule applied to older blocks); leave those rows out of charts. `clientwork.csv` holds the `#cw` lines (client render-thread time per step). Default output: `build/bench-catalog/`.
 - **Write-up per run:** a page next to this one, linked from the table below.
 
 | Run | Date | Build | Conditions | Valid for | Page |

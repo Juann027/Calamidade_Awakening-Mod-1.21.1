@@ -27,7 +27,16 @@ public final class BenchReport {
      * {@code frames} are nanoseconds.
      */
     public record StepResult(String id, String title, String mode, int round, long[] ticks, long[] frames, long gcMillis,
-                             List<RunRow> runs, String note) {}
+                             List<RunRow> runs, String note, FrameLog.Work client) {
+        public StepResult(String id, String title, String mode, int round, long[] ticks, long[] frames, long gcMillis,
+                          List<RunRow> runs, String note) {
+            this(id, title, mode, round, ticks, frames, gcMillis, runs, note, FrameLog.Work.NONE);
+        }
+
+        public StepResult {
+            if (client == null) client = FrameLog.Work.NONE;
+        }
+    }
 
     /**
      * A tick and a frame at least this long in one step, with little engine work and little GC, mean the whole game
@@ -57,6 +66,7 @@ public final class BenchReport {
         for (StepResult s : steps) out.add(row(s));
         out.addAll(summary(steps));
         out.addAll(paused(steps));
+        out.addAll(clientWork(steps));
         out.addAll(checks);
         out.add("=== CCE-BENCH " + name + " END ===");
         return out;
@@ -133,6 +143,36 @@ public final class BenchReport {
             String why = outsidePause(s);
             if (why != null) out.add("#paused " + s.id() + " " + s.mode() + " " + s.round() + ": whole game paused from outside ("
                 + why + "), left out of the summary");
+        }
+        return out;
+    }
+
+    /**
+     * Client render-thread work per step ({@code #cw} lines), only when some probe fired: for light updates, section
+     * compiles, uploads and block or light packets, the total ms, the worst frame interval in ms and the calls. The
+     * last line says which probes fired at all, so a probe whose target method was not found shows as "no".
+     */
+    public static List<String> clientWork(List<StepResult> steps) {
+        List<String> out = new ArrayList<>();
+        boolean[] seen = new boolean[FrameLog.PROBES.length];
+        for (StepResult s : steps) {
+            if (!s.client().any()) continue;
+            if (out.isEmpty())
+                out.add("#cwcols step mode round | light | compile | upload | packets: each sum.ms frame.max.ms calls"
+                    + " (client render thread; upload may run inside compile)");
+            StringBuilder b = new StringBuilder("#cw " + s.id() + " " + s.mode() + " " + s.round());
+            for (int p = 0; p < FrameLog.PROBES.length; p++) {
+                seen[p] |= s.client().calls()[p] > 0;
+                b.append(String.format(Locale.ROOT, " | %.1f %.1f %d", s.client().sumNanos()[p] / 1e6,
+                    s.client().worstNanos()[p] / 1e6, s.client().calls()[p]));
+            }
+            out.add(b.toString());
+        }
+        if (!out.isEmpty()) {
+            StringBuilder b = new StringBuilder("#cw probes fired:");
+            for (int p = 0; p < FrameLog.PROBES.length; p++)
+                b.append(p == 0 ? " " : " · ").append(FrameLog.PROBES[p]).append(seen[p] ? " yes" : " no");
+            out.add(b.toString());
         }
         return out;
     }
