@@ -1,0 +1,2 @@
+run,date,source,build,commit,neoforge,machine,rounds,loads,other_apps,valid_for,caveats
+autobench-casa-2026-12-17,2026-12-17,desktop,experimental 0.21.1 (PR #12),3ed8195,21.1.265,i5-11400F RTX 4060 Win11 4 GB heap,2,yes,Discord and League of Legends (ARAM) open,marker tick of spheres; correctness,every r48 crater refused for volume (T6 T7 Z1000.T6 measured no block writes); view distance 21
