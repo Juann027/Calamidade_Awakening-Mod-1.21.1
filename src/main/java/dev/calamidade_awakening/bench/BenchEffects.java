@@ -17,6 +17,10 @@ public final class BenchEffects {
     public static final ResourceLocation SPHERE = ResourceLocation.fromNamespaceAndPath(NAMESPACE, "sphere_r24");
     /** Rough crater of radius 48 and depth 20 (the large plan of computeBaseline section 6). */
     public static final ResourceLocation CRATER = ResourceLocation.fromNamespaceAndPath(NAMESPACE, "crater_r48");
+    /** Scale suite: Hyperion-size bowl (S1, S2), full-depth column (S3), largest single edit (S4). */
+    public static final ResourceLocation HYPERION = ResourceLocation.fromNamespaceAndPath(NAMESPACE, "scale_r56");
+    public static final ResourceLocation COLUMN = ResourceLocation.fromNamespaceAndPath(NAMESPACE, "scale_column");
+    public static final ResourceLocation BLOCK = ResourceLocation.fromNamespaceAndPath(NAMESPACE, "scale_block");
     /** Ticks each bench effect lives; the edit commits at tick {@link #MARKER}. */
     static final int TICKS = 40, MARKER = 1;
 
@@ -25,6 +29,9 @@ public final class BenchEffects {
     public static void register() {
         add(SPHERE, 24, BenchPlan.sphere());
         add(CRATER, 48, BenchPlan.crater());
+        add(HYPERION, 56, BenchPlan.hyperion());
+        add(COLUMN, 64, BenchPlan.column());
+        add(BLOCK, 94, BenchPlan.block());
     }
 
     private static void add(ResourceLocation id, double radius, TerrainShape shape) {

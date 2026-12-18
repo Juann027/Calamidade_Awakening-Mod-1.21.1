@@ -81,6 +81,15 @@ public final class AutoBenchmark {
     private static final double[][] SITES = {{72, -72}, {72, -24}, {72, 24}, {72, 72},
         {120, -72}, {120, -24}, {120, 24}, {120, 72}};
     private static final double[] CRATER_SITE = {96, 0};
+    /**
+     * Scale suite sites: four r56 bowls 124 blocks apart (S1 uses the first), and the column and block site far enough
+     * ahead that the block (94 blocks wide each side) stays clear of the player. The far edge reaches about 290 blocks
+     * ahead, inside view distance 18.
+     */
+    private static final double[][] SCALE_SITES = {{110, -62}, {110, 62}, {230, -62}, {230, 62}};
+    private static final double[] SCALE_COLUMN_SITE = {170, 0};
+    /** Blocks past a scale site checked for being loaded (bowl radius 56, block reach 94). */
+    private static final double SCALE_REACH = 96;
     /** Legend of the step ids, printed in the header. */
     static final String LEGEND = "idle=no edit " + IDLE_TICKS + " ticks; T1=1 sphere r24 free; T2=4 spheres r24 at once;"
         + " T3=1 sphere r24 anchored (planned at the marker); T6=crater r48 free; T7=crater r48 anchored;"
@@ -88,6 +97,12 @@ public final class AutoBenchmark {
         + " Z1000/V500/H512=1000 zombies, 500 villagers, 512 hoppers in a closed arena (S2 to S4), measured "
         + LOAD_SETTLE_TICKS + " ticks after they are built (the hopper chains are still moving items then);"
         + " .idle=no edit, .T6=crater r48 under that load; V500 and H512 run in VANILLA";
+    /** Legend of the scale suite (sizes from The Shooting Star's public pages; see target-scale.md). */
+    static final String SCALE_LEGEND = "idle=no edit " + IDLE_TICKS + " ticks; S1=1 bowl r56 d28 free (Hyperion size,"
+        + " about 443k blocks); S2=4 bowls r56 at once (about 1.77M); S3=column r64 h128 (about 1.7M, a slice of the"
+        + " Railgun); S4=4 columns r64 h96 joined, the largest single edit (about 3.1M)";
+
+    static String legend(boolean scale) { return scale ? SCALE_LEGEND : LEGEND; }
 
     enum Phase { START, RUN, TAIL, CHECK, UNDO, SETTLE, ABORT, ABORT_UNDO }
 
@@ -108,10 +123,17 @@ public final class AutoBenchmark {
                     .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), true))
                     // "terrain" leaves out the vanilla load steps (no arena, no mobs): shorter, nothing built.
                     .then(Commands.literal("terrain")
-                        .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false))))));
+                        .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false)))
+                    // "scale": edits at the size of The Shooting Star's effects (S1 to S4) instead of T1 to T7.
+                    .then(Commands.literal("scale")
+                        .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true))))));
     }
 
     private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads) throws CommandSyntaxException {
+        return start(ctx, rounds, loads, false);
+    }
+
+    private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads, boolean scale) throws CommandSyntaxException {
         CommandSourceStack source = ctx.getSource();
         ServerPlayer player = source.getPlayerOrException();
         String name = StringArgumentType.getString(ctx, "name").replaceAll("[^A-Za-z0-9_.-]", "_");
@@ -132,12 +154,31 @@ public final class AutoBenchmark {
         Vec3 crater = site(level, feet, forward, right, CRATER_SITE, 0);
         for (Vec3 s : sites) if (s == null) return fail(source, "far", "Bench sites up to 140 blocks ahead are not loaded: raise the view distance or turn toward open ground.");
         if (crater == null) return fail(source, "far", "Bench sites up to 140 blocks ahead are not loaded: raise the view distance or turn toward open ground.");
+        Vec3[] scaleSites = new Vec3[0];
+        Vec3 column = null;
+        if (scale) {
+            scaleSites = new Vec3[SCALE_SITES.length];
+            for (int i = 0; i < SCALE_SITES.length; i++) {
+                scaleSites[i] = site(level, feet, forward, right, SCALE_SITES[i], 0);
+                double[] far = {SCALE_SITES[i][0] + SCALE_REACH, SCALE_SITES[i][1]};
+                if (scaleSites[i] == null || site(level, feet, forward, right, far, 0) == null)
+                    return fail(source, "farscale", "The scale suite reaches about 330 blocks ahead and that ground is not loaded: raise the view distance to 21 or turn toward open ground.");
+            }
+            // The column is centered: its origin sits 64 blocks down so the top meets the surface; the block's 48.
+            column = site(level, feet, forward, right, SCALE_COLUMN_SITE, 0);
+            double[] far = {SCALE_COLUMN_SITE[0] + SCALE_REACH, SCALE_COLUMN_SITE[1]};
+            if (column == null || site(level, feet, forward, right, far, 0) == null)
+                return fail(source, "farscale", "The scale suite reaches about 330 blocks ahead and that ground is not loaded: raise the view distance to 21 or turn toward open ground.");
+        }
         Vec3 arena = feet.subtract(forward.scale(ARENA_BACK)).add(0, ARENA_UP, 0);
-        session = new Session(name, player, level, rounds, sites, crater, yaw, loads, arena);
+        session = new Session(name, player, level, rounds, sites, crater, yaw, loads, arena, scale, scaleSites, column);
         FrameLog.requestInfo();
         TerrainWorks.benchProbe(session::report);
-        TerrainWorks.benchMaxVolume(BenchPlan.MAX_VOLUME);
-        source.sendSuccess(() -> Component.translatableWithFallback(PREFIX + "start",
+        TerrainWorks.benchMaxVolume(scale ? BenchPlan.SCALE_MAX_VOLUME : BenchPlan.MAX_VOLUME);
+        if (scale) source.sendSuccess(() -> Component.translatableWithFallback(PREFIX + "startscale",
+            "Benchmark %s (scale): %s steps. Edits of 0.4 to 3.1 million blocks open 50 to 330 blocks ahead and are undone after each step; expect long stalls, that is what it measures. Stay still and keep the game unpaused; use a copy of the world.",
+            name, session.steps.size()).withStyle(ChatFormatting.GOLD), true);
+        else source.sendSuccess(() -> Component.translatableWithFallback(PREFIX + "start",
             "Benchmark %s: %s steps, about %s minutes. Craters open about 70 to 140 blocks ahead and are undone after each step; the load steps build a closed pen in the air about 90 blocks behind you and remove it after. Stay still and keep the game unpaused; use a copy of the world.",
             name, session.steps.size(), Math.max(1, session.steps.size() * 7 / 60)).withStyle(ChatFormatting.GOLD), true);
         return 1;
@@ -239,14 +280,18 @@ public final class AutoBenchmark {
         int switchCount = -1, switchOk;
 
         final Vec3 arenaCenter;
+        final boolean scale;
+        final Vec3[] scaleSites;
+        final Vec3 column;
         LoadArena arena;
 
         Session(String name, ServerPlayer player, ServerLevel level, int rounds, Vec3[] sites, Vec3 crater, float yaw,
-                boolean loads, Vec3 arenaCenter) {
+                boolean loads, Vec3 arenaCenter, boolean scale, Vec3[] scaleSites, Vec3 column) {
             this.name = name; this.player = player; this.playerId = player.getUUID(); this.level = level; this.rounds = rounds; this.sites = sites;
             this.crater = crater; this.yaw = yaw; this.arenaCenter = arenaCenter;
-            this.steps = BenchPlan.plan(rounds, loads);
-            this.header = header(level.getServer());
+            this.scale = scale; this.scaleSites = scaleSites; this.column = column;
+            this.steps = scale ? BenchPlan.scalePlan(rounds) : BenchPlan.plan(rounds, loads);
+            this.header = header(level.getServer(), scale);
         }
 
         Step step() { return steps.get(index); }
@@ -372,6 +417,10 @@ public final class AutoBenchmark {
                 case ANCHORED -> anchored(BenchEffects.SPHERE, sites[0]);
                 case CRATER -> free(BenchEffects.CRATER, crater);
                 case ANCHORED_CRATER -> anchored(BenchEffects.CRATER, crater);
+                case SCALE_ONE -> free(BenchEffects.HYPERION, scaleSites[0]);
+                case SCALE_FOUR -> { for (Vec3 at : scaleSites) free(BenchEffects.HYPERION, at); }
+                case SCALE_COLUMN -> free(BenchEffects.COLUMN, column.subtract(0, 64, 0));
+                case SCALE_BLOCK -> free(BenchEffects.BLOCK, column.subtract(0, 48, 0));
                 case SWITCH -> {
                     // Four plans queued in VANILLA, switch to CPU_MULTI, four more, back to VANILLA: none may be lost.
                     for (int i = 0; i < 4; i++) free(BenchEffects.SPHERE, sites[i]);
@@ -546,7 +595,7 @@ public final class AutoBenchmark {
             Path file = dir.resolve("autobench-" + name + "-" + started.format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".txt");
             List<String> lines = new ArrayList<>(block);
             lines.add("");
-            lines.add("# Steps: " + LEGEND);
+            lines.add("# Steps: " + legend(scale));
             lines.add("# All problems:");
             for (String p : problems) lines.add("#   " + p);
             lines.addAll(BenchReport.detail(results));
@@ -577,7 +626,7 @@ public final class AutoBenchmark {
         return ModList.get().getModContainerById(mod).map(c -> c.getModInfo().getVersion().toString()).orElse("?");
     }
 
-    private static List<String> header(MinecraftServer server) {
+    private static List<String> header(MinecraftServer server, boolean scale) {
         List<String> out = new ArrayList<>();
         Runtime rt = Runtime.getRuntime();
         out.add(String.format(Locale.ROOT, "#build %s · mod %s · mc %s · neoforge %s · date %s", CalamidadeAwakening.BUILD,
@@ -600,9 +649,9 @@ public final class AutoBenchmark {
         var t = ServerConfig.terrain();
         out.add(String.format(Locale.ROOT, "#cfg config.mode %s · config.workers %d · planner workers V %d C %d · blocksPerTick %d · maxVolume %d (bench %d) · explosionEvent %s · %s",
             ServerConfig.computeMode(), ServerConfig.computeWorkers(), TerrainWorks.plannerWorkers(ComputeMode.VANILLA),
-            TerrainWorks.plannerWorkers(ComputeMode.CPU_MULTI), t.blocksPerTick(), t.maxVolume(), Math.max(t.maxVolume(), BenchPlan.MAX_VOLUME), t.explosionEvent(),
+            TerrainWorks.plannerWorkers(ComputeMode.CPU_MULTI), t.blocksPerTick(), t.maxVolume(), Math.max(t.maxVolume(), scale ? BenchPlan.SCALE_MAX_VOLUME : BenchPlan.MAX_VOLUME), t.explosionEvent(),
             TerrainWorks.spawnShortcutState(server)));
-        out.add("#steps " + LEGEND + " · round 0 = warm-up, left out of the summary · ABBA order");
+        out.add("#steps " + legend(scale) + " · round 0 = warm-up, left out of the summary · ABBA order");
         return out;
     }
 

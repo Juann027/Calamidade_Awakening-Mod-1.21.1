@@ -13,7 +13,11 @@ import java.util.List;
  */
 public final class BenchPlan {
     /** What a step starts. LOAD_SETUP and LOAD_CLEAR build and remove a load arena and are not measured. */
-    public enum Kind { IDLE, ONE, FOUR, ANCHORED, CRATER, ANCHORED_CRATER, SWITCH, EFFECTS, LOAD_SETUP, LOAD_CLEAR }
+    public enum Kind {
+        IDLE, ONE, FOUR, ANCHORED, CRATER, ANCHORED_CRATER, SWITCH, EFFECTS, LOAD_SETUP, LOAD_CLEAR,
+        /** Scale suite: one Hyperion-size bowl, four at once, a full-depth column, the largest single edit. */
+        SCALE_ONE, SCALE_FOUR, SCALE_COLUMN, SCALE_BLOCK
+    }
 
     /** Vanilla server loads of the in-game matrix (rows S2 to S4), built in a closed arena behind the player. */
     public enum Load {
@@ -50,6 +54,49 @@ public final class BenchPlan {
      * lowers it, and gives it back at the end. Checked against the crater by {@code BenchReportCheck}.
      */
     public static final int MAX_VOLUME = 300_000;
+
+    /**
+     * Shape of S1 and S2: rough bowl of radius 56 and depth 28 (about 443,000 planned blocks). Radius 56 is the crater of
+     * The Shooting Star's Hyperion addon at power 1 (its public page); the depth is a guess, the page gives none.
+     */
+    public static TerrainShape hyperion() { return TerrainShape.crater(56, 28).profile(2).rough(2, 5); }
+
+    /**
+     * Shape of S3: vertical cylinder of radius 64 and height 128 (about 1.7 million planned blocks), the largest single
+     * primitive; a slice of the Railgun's radius-200, full-height column.
+     */
+    public static TerrainShape column() { return TerrainShape.cylinder(64, 128); }
+
+    /**
+     * Shape of S4: four radius-64, 96-high cylinders 30 blocks off center (about 3.1 million planned blocks), close to
+     * the largest single edit the shape limits allow (bounding radius 128).
+     */
+    public static TerrainShape block() {
+        TerrainShape c = TerrainShape.cylinder(64, 96);
+        return TerrainShape.union(c.offset(-30, 0, -30), c.offset(30, 0, -30), c.offset(-30, 0, 30), c.offset(30, 0, 30));
+    }
+
+    /** Volume limit while the scale suite runs: above the S4 edit, so nothing there is refused for size. */
+    public static final int SCALE_MAX_VOLUME = 3_500_000;
+
+    /**
+     * Scale suite (2026-12-18): edits at the size of The Shooting Star's effects, far above T1 to T7. Warm-up S1 in both
+     * modes, then per round in ABBA order idle, S1, S2, S3 and S4. No loads, switch or effects steps.
+     */
+    public static List<Step> scalePlan(int rounds) {
+        List<Step> steps = new ArrayList<>();
+        steps.add(new Step("S1", Kind.SCALE_ONE, ComputeMode.VANILLA, 0));
+        steps.add(new Step("S1", Kind.SCALE_ONE, ComputeMode.CPU_MULTI, 0));
+        for (int r = 1; r <= rounds; r++)
+            for (ComputeMode mode : abba(r)) {
+                steps.add(new Step("idle", Kind.IDLE, mode, r));
+                steps.add(new Step("S1", Kind.SCALE_ONE, mode, r));
+                steps.add(new Step("S2", Kind.SCALE_FOUR, mode, r));
+                steps.add(new Step("S3", Kind.SCALE_COLUMN, mode, r));
+                steps.add(new Step("S4", Kind.SCALE_BLOCK, mode, r));
+            }
+        return steps;
+    }
 
     public static List<Step> plan(int rounds) { return plan(rounds, false); }
 

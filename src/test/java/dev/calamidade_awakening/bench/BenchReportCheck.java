@@ -30,6 +30,7 @@ public final class BenchReportCheck {
         plan();
         loadPlan();
         volume();
+        scalePlan();
         System.out.println("BenchReportCheck PASS");
     }
 
@@ -246,6 +247,35 @@ public final class BenchReportCheck {
             var sphere = TerrainEdit.carve(BenchPlan.sphere()).commitAt("impact").build();
             int s = TerrainPlanner.plan(new TerrainPlanner.Request(sphere, 0.5, 64, 0.5, 30, 0, seed, -64, 320, null)).total();
             require(s < 150_000, "sphere r24 within the default volume: " + s);
+        }
+        // Scale suite: every edit fits its volume limit (a refusal would measure nothing), and each is larger than the
+        // regular suite's limit (otherwise it is not the bigger tier). Two seeds: the bowl's rough edge changes the count.
+        for (long seed : new long[] {1L, 777L}) {
+            for (var shape : List.of(BenchPlan.hyperion(), BenchPlan.column(), BenchPlan.block())) {
+                var edit = TerrainEdit.carve(shape).commitAt("impact").build();
+                int total = TerrainPlanner.plan(new TerrainPlanner.Request(edit, 0.5, 64, 0.5, 30, 0, seed, -64, 320, null)).total();
+                require(total > BenchPlan.MAX_VOLUME && total < BenchPlan.SCALE_MAX_VOLUME * 95 / 100,
+                    "scale edit within the scale volume and above the regular one: " + total);
+            }
+        }
+    }
+
+    private static void scalePlan() {
+        for (int rounds = 1; rounds <= 3; rounds++) {
+            List<BenchPlan.Step> steps = BenchPlan.scalePlan(rounds);
+            require(steps.size() == 2 + rounds * 10, "scale steps for " + rounds + " rounds: " + steps.size());
+            require(steps.get(0).round() == 0 && steps.get(1).round() == 0 && steps.get(0).mode() != steps.get(1).mode(),
+                "scale warm-up in both modes");
+            require(steps.stream().allMatch(s -> s.measured() && s.load() == null), "scale suite: no loads");
+            for (int r = 1; r <= rounds; r++) {
+                List<BenchPlan.Step> round = steps.subList(2 + (r - 1) * 10, 2 + r * 10);
+                ComputeMode[] order = BenchPlan.abba(r);
+                int at = r;
+                require(round.subList(0, 5).stream().allMatch(s -> s.mode() == order[0] && s.round() == at)
+                    && round.subList(5, 10).stream().allMatch(s -> s.mode() == order[1]), "scale round " + r + " in ABBA order");
+                require(round.get(0).id().equals("idle") && round.get(1).id().equals("S1") && round.get(4).id().equals("S4"),
+                    "scale round starts idle and ends with the largest edit");
+            }
         }
     }
 

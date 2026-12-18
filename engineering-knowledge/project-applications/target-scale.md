@@ -18,8 +18,9 @@ Read this before planning a benchmark or calling a result good enough.
   positions, and `calamidade_bench:crater_r48`), at most four spheres or one crater at a time, plus 16 engine effects
   for 200 ticks (FX). It does not use the VFX Sample recipes; `/calamidade bench` and `CostProbe` do, for other
   measurements.
-- [code] Limits of one terrain edit: `TerrainShape.MAX_EXTENT` 128 blocks per shape, `terrainMaxVolume` 150 000 by
-  default (the benchmark raises its own edits to 300 000). [doc] An r64 crater is about 550 000 to 650 000 entries and
+- [code] Limits of one terrain edit: each primitive at most radius 64 (`MAX_SIZE`), at most 8 primitives, offsets at
+  most 64, the whole shape within a bounding radius of 128 (`MAX_EXTENT`, so at most 256 blocks across), and
+  `terrainMaxVolume` 150 000 by default (the benchmark raises its own edits to 300 000). [doc] An r64 crater is about 550 000 to 650 000 entries and
   is refused on the default config ([TERRAIN.md](../../docs/systems/TERRAIN.md), 0.16.6 tables).
 - [bench] At today's sizes: server marker tick 18 to 54 ms, and each edit costs the client 13 to 25 ms in one frame
   for light and block updates ([desktop run 3](../benchmarks/desktop-run-3-2026-12-18.md)). [hypothesis] At ten times
@@ -44,8 +45,8 @@ stated:
 [hypothesis] Block counts, from those sizes and simple geometry (overworld 384 blocks tall), against the benchmark's
 r48 crater (about 237,000 planned positions):
 
-- Hyperion at power 1 (bowl of radius 56): about 370,000, 1.5 times the r48 crater. Within reach of the current
-  pipeline if the volume limit is raised; `TerrainShape.MAX_EXTENT` 128 allows it.
+- Hyperion at power 1 (bowl of radius 56): about 370,000 by geometry, 442,715 planned with a depth of 28 (the depth
+  is a guess); about 1.9 times the r48 crater. Within the shape limits.
 - Railgun at default (radius 200, full height): about 48 million, about 200 times the r48 crater.
 - Tesseract (640 by 640, 80 deep): about 33 million. Gungnir at 400: tens of millions, depth not stated.
 - Gungnir, Seven Stars and Tesseract reach past 336 blocks, the edge of loaded terrain at view distance 21, so they
@@ -61,13 +62,25 @@ Duration of each effect, particle and light counts, and the frame time of a Shoo
 desktop. Nothing public states them. The way to get them is to play the Demo on the reference desktop with the frame
 and tick probes; this cloud machine has no GPU.
 
-## Proposed scale steps (not built yet)
+## Scale suite (`/autobenchmark <name> <rounds> scale`, built 2026-12-18, not yet run in the game)
 
-- S1 Hyperion: one bowl of radius 56 (about 370,000 positions), the smallest stated Shooting Star crater at power 1.
-- S2 several at once: four r56 bowls in one second (Seven Stars style).
-- S3 Railgun slice: the largest single shape the engine accepts (128 wide) through the full height, then a tiled
-  r200 column, to find where the server queue, the client and the network break.
-- S4 beyond loaded terrain: an edit reaching past view distance, to see what the engine does there today.
+[bench] Planned on the 4-vCPU cloud box with the pure planner (`BenchReportCheck` keeps the sizes within limits):
+
+| Step | Shape | Planned blocks | Plan time (cloud, one thread) |
+|---|---|---|---|
+| T6 (regular suite) | crater r48 d20 rough | 237,275 | 42 ms |
+| S1 | bowl r56 d28 rough (Hyperion at power 1) | 442,715 | 66 ms |
+| S2 | four S1 at once | about 1.77 million | four plans |
+| S3 | cylinder r64 h128 | 1,704,629 | 87 ms |
+| S4 | four cylinders r64 h96, 30 off center | 3,115,730 | 223 ms |
+
+S4 is about 6 % of a default Railgun shot; anything larger needs several edits or new limits.
+
+## Proposed next scale steps
+
+- A tiled r200 full-height column (Railgun at default), many edits at once, to find where the server queue, the
+  client and the network break.
+- An edit reaching past view distance, to see what the engine does with unloaded chunks today.
 - Visuals at the same time: many effects with beams, lights and particles, so client frame time is measured with the
   terrain work, not apart from it.
 - Each becomes an `/autobenchmark` step with the same report format, so runs stay comparable in the
