@@ -1,0 +1,70 @@
+=== CCE-BENCH v1 casa BEGIN ===
+#build experimental (0.21.1 Advanced cinematic camera) · mod 0.21.1 · mc 1.21.1 · neoforge 21.1.265 · date 2026-12-17T21:54
+#host cpu "11th Gen Intel(R) Core(TM) i5-11400F @ 2.60GHz" · threads 12 · heap.max 4096 MB · java 21.0.13.1 Eclipse Adoptium · os Windows 11 10.0 amd64 · gc G1 Young Generation+G1 Concurrent GC+G1 Old Generation · flags -XX:HeapDumpPath=MojangTricksIntelDriversForPerformance_javaw.exe_minecraft.exe.heapdump -Xss1M -XX:+UnlockDiagnosticVMOptions -XX:-UseBASE64Intrinsics -Xmx4096m -Xms256m
+#server integrated · players 1 · view 21 · simulation 14
+#client renderer "NVIDIA GeForce RTX 4060/PCIe/SSE2" · window 1920x1009 · frameLimit 80 · vsync false · renderDistance 21 · graphics FANCY
+#cfg config.mode VANILLA · config.workers 0 · planner workers V 2 C 4 · blocksPerTick 16384 · maxVolume 150000 · explosionEvent true · spawn shortcut: on (vanilla rule proven, probes at three heights)
+#steps idle=no edit 100 ticks; T1=1 sphere r24 free; T2=4 spheres r24 at once; T3=1 sphere r24 anchored (planned at the marker); T6=crater r48 free; T7=crater r48 anchored; T5=mode switch V>C>V with 8 spheres; FX=16 engine effects 200 ticks; Z1000/V500/H512=1000 zombies, 500 villagers, 512 hoppers in a closed arena (S2 to S4), measured 200 ticks after they are built (the hopper chains are still moving items then); .idle=no edit, .T6=crater r48 under that load; V500 and H512 run in VANILLA · round 0 = warm-up, left out of the summary · ABBA order
+#cols step mode round | ticks avg p50 p95 p99 max (ms) | fps avg 1%low(slowest 1% of frames) frame.p99 frame.max | gc.ms | runs ok refused | wait.max mtick.max guard.max commit.sum.ms commit.ticks.max | plans
+T6 V 0 | 50 18.97 15.25 27.66 150.60 150.60 | 71 27 30.6 44.7 | 18 | 0 1 | 128.7 150.6 0.00 0.0 0 | same 1
+T6 C 0 | 50 13.79 11.05 20.23 85.15 85.15 | 76 44 22.9 23.0 | 11 | 0 1 | 65.6 85.2 0.00 0.0 0 | same 1
+idle V 1 | 110 10.18 9.68 14.99 16.59 16.66 | 79 53 18.2 19.8 | 0 | - | - | -
+T1 V 1 | 50 24.42 14.60 85.14 115.41 115.41 | 64 15 58.7 77.2 | 22 | 1 0 | 0.0 85.1 35.52 256.6 9 | same 1
+T2 V 1 | 50 31.33 27.81 55.69 116.94 116.94 | 44 12 82.0 88.3 | 89 | 4 0 | 0.0 55.9 13.17 348.3 9 | same 4
+T3 V 1 | 50 17.86 13.46 46.92 48.41 48.41 | 67 20 44.7 57.7 | 0 | 1 0 | 7.8 46.9 3.65 78.0 9 | same 1
+T6 V 1 | 50 13.92 13.15 22.55 27.91 27.91 | 77 45 20.8 23.3 | 4 | 0 1 | 4.7 22.6 0.00 0.0 0 | same 1
+T7 V 1 | 50 12.08 10.31 17.56 56.37 56.37 | 77 45 22.0 22.8 | 7 | 0 1 | 46.9 56.4 0.00 0.0 0 | same 1
+idle C 1 | 110 13.18 11.53 23.25 39.19 42.22 | 76 39 21.8 32.1 | 16 | - | - | -
+T1 C 1 | 50 12.82 10.96 21.54 35.12 35.12 | 74 26 36.2 40.8 | 11 | 1 0 | 0.0 21.5 2.31 58.6 9 | same 1
+T2 C 1 | 50 27.61 25.90 48.01 117.52 117.52 | 49 10 74.1 119.4 | 55 | 4 0 | 0.0 25.9 11.33 350.9 9 | same 4
+T3 C 1 | 50 27.57 22.75 51.62 163.18 163.18 | 52 19 46.7 56.3 | 61 | 1 0 | 6.1 27.8 1.89 54.7 9 | same 1
+T6 C 1 | 50 15.89 14.12 28.66 52.57 52.57 | 72 34 24.0 35.0 | 17 | 0 1 | 28.6 52.6 0.00 0.0 0 | same 1
+T7 C 1 | 50 15.87 13.52 29.11 67.85 67.85 | 74 45 22.2 22.4 | 19 | 0 1 | 33.2 67.9 0.00 0.0 0 | same 1
+idle C 2 | 110 11.42 10.83 16.42 24.63 30.10 | 77 44 18.3 27.4 | 12 | - | - | -
+T1 C 2 | 50 15.97 11.79 29.04 98.43 98.43 | 69 18 42.6 71.6 | 19 | 1 0 | 0.0 23.0 2.36 97.7 9 | same 1
+T2 C 2 | 50 19.83 16.41 40.92 47.12 47.12 | 55 15 62.5 66.8 | 46 | 4 0 | 0.0 23.7 4.71 234.3 9 | same 4
+T3 C 2 | 50 16.02 13.95 30.81 41.47 41.47 | 71 24 38.5 43.5 | 13 | 1 0 | 1.5 22.5 1.57 43.9 9 | same 1
+T6 C 2 | 50 15.36 14.90 22.55 27.63 27.63 | 72 49 20.4 20.6 | 9 | 0 1 | 10.9 22.5 0.00 0.0 0 | same 1
+T7 C 2 | 50 14.54 13.22 26.34 31.21 31.21 | 76 44 19.4 26.2 | 13 | 0 1 | 15.6 28.1 0.00 0.0 0 | same 1
+idle V 2 | 110 15.41 14.71 22.96 32.22 36.96 | 72 37 24.3 30.8 | 17 | - | - | -
+T1 V 2 | 50 22.50 19.16 47.39 79.45 79.45 | 59 17 47.6 68.5 | 7 | 1 0 | 0.0 38.0 3.16 113.0 9 | same 1
+T2 V 2 | 50 33.67 30.43 61.16 104.26 104.26 | 40 12 66.0 83.4 | 31 | 4 0 | 0.0 30.4 4.85 384.8 9 | same 4
+T3 V 2 | 50 17.97 16.89 28.91 33.76 33.76 | 62 14 67.7 75.4 | 0 | 1 0 | 4.4 28.9 1.70 53.6 9 | same 1
+T6 V 2 | 50 16.11 15.69 22.89 28.64 28.64 | 70 39 23.2 27.9 | 4 | 0 1 | 11.9 28.6 0.00 0.0 0 | same 1
+T7 V 2 | 50 18.84 17.85 23.54 89.33 89.33 | 64 40 25.0 25.0 | 0 | 0 1 | 67.2 89.3 0.00 0.0 0 | same 1
+Z1000.idle V 1 | 110 51.15 50.93 73.71 83.42 84.58 | 66 30 30.4 38.0 | 16 | - | - | -
+Z1000.T6 V 1 | 50 66.93 60.87 109.50 211.63 211.63 | 58 25 37.8 41.7 | 31 | 0 1 | 10.1 53.9 0.00 0.0 0 | same 1
+Z1000.idle C 1 | 110 55.88 52.26 88.40 100.99 105.75 | 63 31 30.9 32.9 | 29 | - | - | -
+Z1000.T6 C 1 | 50 52.96 51.00 73.68 76.53 76.53 | 66 38 25.4 27.3 | 10 | 0 1 | 8.6 63.9 0.00 0.0 0 | same 1
+Z1000.idle C 2 | 110 49.09 48.35 68.32 82.47 90.59 | 68 35 25.1 33.4 | 35 | - | - | -
+Z1000.T6 C 2 | 50 49.17 47.19 62.74 71.14 71.14 | 70 41 21.7 26.7 | 14 | 0 1 | 0.0 71.1 0.00 0.0 0 | same 1
+Z1000.idle V 2 | 110 56.20 54.66 71.08 74.75 85.92 | 63 32 25.6 44.4 | 25 | - | - | -
+Z1000.T6 V 2 | 50 54.48 51.03 87.57 99.72 99.72 | 65 26 37.9 40.5 | 28 | 0 1 | 8.3 69.5 0.00 0.0 0 | same 1
+V500.idle V 1 | 110 55.54 52.42 74.16 130.91 156.72 | 71 35 25.4 33.4 | 30 | - | - | -
+H512.idle V 1 | 110 16.78 16.12 25.07 29.69 35.50 | 72 43 22.8 24.0 | 9 | - | - | -
+T5 V 1 | 81 39.01 36.19 85.83 127.02 127.02 | 37 12 79.3 81.2 | 60 | 8 0 | 0.0 46.6 7.43 1016.6 9 | same 8
+FX - 1 | 210 17.88 17.15 27.31 31.18 33.25 | 61 29 30.4 40.3 | 22 | - | - | -
+#summary median of rounds: worst tick, tick p99, marker tick, fps 1%low (V = VANILLA, C = CPU_MULTI)
+=idle | max V 26.8 C 36.2 (+35%) | p99 V 24.4 C 31.9 (+31%) | mtick V 0.0 C 0.0 | low1 V 45.1 C 41.4 (-8%)
+=T1 | max V 97.4 C 66.8 (-31%) | p99 V 97.4 C 66.8 (-31%) | mtick V 61.6 C 22.3 (-64%) | low1 V 16.0 C 21.8 (+36%)
+=T2 | max V 110.6 C 82.3 (-26%) | p99 V 110.6 C 82.3 (-26%) | mtick V 43.1 C 24.8 (-42%) | low1 V 11.9 C 12.9 (+9%)
+=T3 | max V 41.1 C 102.3 (+149%) | p99 V 41.1 C 102.3 (+149%) | mtick V 37.9 C 25.2 (-34%) | low1 V 16.8 C 21.9 (+31%)
+=T6 | max V 28.3 C 40.1 (+42%) | p99 V 28.3 C 40.1 (+42%) | mtick V 25.6 C 37.6 (+47%) | low1 V 42.2 C 41.3 (-2%)
+=T7 | max V 72.8 C 49.5 (-32%) | p99 V 72.8 C 49.5 (-32%) | mtick V 72.8 C 48.0 (-34%) | low1 V 42.3 C 44.3 (+5%)
+=Z1000.idle | max V 85.2 C 98.2 (+15%) | p99 V 79.1 C 91.7 (+16%) | mtick V 0.0 C 0.0 | low1 V 31.4 C 33.3 (+6%)
+=Z1000.T6 | max V 155.7 C 73.8 (-53%) | p99 V 155.7 C 73.8 (-53%) | mtick V 61.7 C 67.5 (+9%) | low1 V 25.3 C 39.7 (+57%)
+#checks plans equal to sequential 46/46 · mode switch 8/8 ok · problems 14
+#problem T6 V 0: calamidade_bench:crater_r48 refused (VOLUME)
+#problem T6 C 0: calamidade_bench:crater_r48 refused (VOLUME)
+#problem T6 V 1: calamidade_bench:crater_r48 refused (VOLUME)
+#problem T7 V 1: calamidade_bench:crater_r48 refused (VOLUME)
+#problem T6 C 1: calamidade_bench:crater_r48 refused (VOLUME)
+#problem T7 C 1: calamidade_bench:crater_r48 refused (VOLUME)
+#problem T6 C 2: calamidade_bench:crater_r48 refused (VOLUME)
+#problem T7 C 2: calamidade_bench:crater_r48 refused (VOLUME)
+#problem T6 V 2: calamidade_bench:crater_r48 refused (VOLUME)
+#problem T7 V 2: calamidade_bench:crater_r48 refused (VOLUME)
+#problem Z1000.T6 V 1: calamidade_bench:crater_r48 refused (VOLUME)
+#problem Z1000.T6 C 1: calamidade_bench:crater_r48 refused (VOLUME)
+#problem ... 2 more in the file
+=== CCE-BENCH casa END ===

@@ -1,5 +1,6 @@
 package dev.calamidade_awakening.bench;
 
+import dev.calamidade_awakening.api.v1.TerrainShape;
 import dev.calamidade_awakening.compute.ComputeMode;
 
 import java.util.ArrayList;
@@ -36,6 +37,19 @@ public final class BenchPlan {
     }
 
     private BenchPlan() {}
+
+    /** Shape of T1 to T3 and T5: sphere of radius 24 (about 73,000 planned blocks with a 2-block shell). */
+    public static TerrainShape sphere() { return TerrainShape.sphere(24); }
+
+    /** Shape of T6, T7 and Z1000.T6: rough crater of radius 48 and depth 20 (about 237,000 planned blocks). */
+    public static TerrainShape crater() { return TerrainShape.crater(48, 20).profile(2).rough(2, 5); }
+
+    /**
+     * Volume limit while the benchmark runs. The crater plans more blocks than the default terrainMaxVolume (150,000),
+     * so the first desktop run had every crater refused (2026-12-17); the benchmark raises the limit to this, never
+     * lowers it, and gives it back at the end. Checked against the crater by {@code BenchReportCheck}.
+     */
+    public static final int MAX_VOLUME = 300_000;
 
     public static List<Step> plan(int rounds) { return plan(rounds, false); }
 

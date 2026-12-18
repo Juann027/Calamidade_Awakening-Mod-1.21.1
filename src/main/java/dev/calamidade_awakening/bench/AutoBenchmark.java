@@ -136,6 +136,7 @@ public final class AutoBenchmark {
         session = new Session(name, player, level, rounds, sites, crater, yaw, loads, arena);
         FrameLog.requestInfo();
         TerrainWorks.benchProbe(session::report);
+        TerrainWorks.benchMaxVolume(BenchPlan.MAX_VOLUME);
         source.sendSuccess(() -> Component.translatableWithFallback(PREFIX + "start",
             "Benchmark %s: %s steps, about %s minutes. Craters open about 70 to 140 blocks ahead and are undone after each step; the load steps build a closed pen in the air about 90 blocks behind you and remove it after. Stay still and keep the game unpaused; use a copy of the world.",
             name, session.steps.size(), Math.max(1, session.steps.size() * 7 / 60)).withStyle(ChatFormatting.GOLD), true);
@@ -595,9 +596,9 @@ public final class AutoBenchmark {
         String client = FrameLog.info();
         out.add("#client " + (client.isEmpty() ? "none in this JVM (frames not measured)" : client));
         var t = ServerConfig.terrain();
-        out.add(String.format(Locale.ROOT, "#cfg config.mode %s · config.workers %d · planner workers V %d C %d · blocksPerTick %d · maxVolume %d · explosionEvent %s · %s",
+        out.add(String.format(Locale.ROOT, "#cfg config.mode %s · config.workers %d · planner workers V %d C %d · blocksPerTick %d · maxVolume %d (bench %d) · explosionEvent %s · %s",
             ServerConfig.computeMode(), ServerConfig.computeWorkers(), TerrainWorks.plannerWorkers(ComputeMode.VANILLA),
-            TerrainWorks.plannerWorkers(ComputeMode.CPU_MULTI), t.blocksPerTick(), t.maxVolume(), t.explosionEvent(),
+            TerrainWorks.plannerWorkers(ComputeMode.CPU_MULTI), t.blocksPerTick(), t.maxVolume(), Math.max(t.maxVolume(), BenchPlan.MAX_VOLUME), t.explosionEvent(),
             TerrainWorks.spawnShortcutState(server)));
         out.add("#steps " + LEGEND + " · round 0 = warm-up, left out of the summary · ABBA order");
         return out;

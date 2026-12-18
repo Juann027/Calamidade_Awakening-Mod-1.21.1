@@ -64,6 +64,13 @@ The engine test also assumed two worker counts would differ; on one CPU both cap
 was as fast as the plain sequential run, so locality does not explain it; it is shared-vCPU noise. Do not quote
 those ratios ([phase B pool](../benchmarks/phase-b-pool.md)).
 
+## The benchmark crater was larger than the default volume limit (first desktop run)
+
+[bench] The first `/autobenchmark` on the desktop had all 14 r48 craters refused: the crater plans about 237,000 blocks
+and `terrainMaxVolume` defaults to 150,000. Nobody checked the bench shapes against the default config, and nothing in
+CI did. Fixed: the benchmark raises the limit while it runs (`BenchPlan.MAX_VOLUME`), and `BenchReportCheck` plans the
+crater and checks it against both limits. Lesson: a benchmark's own inputs need a test against the default config.
+
 ## A benchmark that stopped early left craters (PR #12, caught in review)
 
 [code] The first `/autobenchmark` cleared its probe the moment it was stopped. Commits already writing finish after
