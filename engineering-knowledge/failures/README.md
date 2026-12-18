@@ -92,6 +92,14 @@ Fixed before any run: a glowstone roof, the clean-up also removes hostile mobs a
 arena placed go back to air. Still open: a crash during a load step leaves the pen and its forced chunks; the log has
 its position. Lesson: a test fixture in a live world is a world feature; ask what vanilla does to it while it stands.
 
+## A guessed mixin signature was wrong (client probes, caught by CI)
+
+[code] The `/autobenchmark` client probes were written without the Minecraft jar at hand. The upload probe assumed
+`SectionRenderDispatcher.uploadAllPendingUploads()` returns a boolean; in 21.1.267 it returns nothing. With a
+`CallbackInfoReturnable` handler that injection would have failed when the class loaded, in the player's game, and
+`require = 0` does not cover a wrong handler. `ClientProbeTargetsCheck` reads the real class files in CI and stopped
+it before any JAR went out. Lesson: every mixin target written from memory gets a descriptor check that runs in CI.
+
 ## Earlier negative results in LearnerLib (read, not re-measured)
 
 Distance-based decision degradation, per-step memoisation, collision-based terrain geometry and squad route sharing

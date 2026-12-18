@@ -49,8 +49,10 @@ in the [run catalog](runs.md). Numbers below are medians of rounds 1 to 3 unless
 ## Decision
 
 - AUTO, when built, should pick CPU_MULTI for large plans needed at a marker and stay VANILLA for small ones.
-- The benchmark now recognises a whole-game pause (a tick and a frame both at least a second, GC under half a second,
-  engine work under 200 ms), writes a `#paused` line and leaves the step out of the summary. The catalog applies the
+- The benchmark now recognises a whole-game pause (a tick and a frame both at least a second and within 20 % of each
+  other, GC under half a second, engine work on server and client under 200 ms), writes a `#paused` line and leaves the step out of the summary. The catalog applies the
   same rule to this block: T1, T3 and T7 of CPU_MULTI round 1 are marked `paused`; T6 C 1 (tick 1.0 s, frame 0.9 s)
   stays just under the threshold.
 - Next measurement [hypothesis]: client chunk rebuild time after an edit, since that is where the fps 1 % low drops.
+  The benchmark now times the client's render-thread light updates, light data applied from packets, section
+  compiles, uploads and block or light packets per step (`#cw` lines); the next desktop run says which of them the drop comes from.
