@@ -26,7 +26,7 @@ The two research files use their own equivalent marks: `(src: …)` and `(hypoth
 | [cpu-parallelism](cpu-parallelism/calamidade-today.md) | Threads Calamidade uses today; [techniques](cpu-parallelism/techniques.md) and where they fit |
 | [gpu-compute](gpu-compute/feasibility.md) | What GPU compute the game allows and where it could pay |
 | [heterogeneous-computing](heterogeneous-computing/README.md) | CPU + GPU together (deferred) |
-| [benchmarks](benchmarks/phase-a-baselines.md) | Phase A numbers; [phase B guard](benchmarks/phase-b-guard.md); [phase B pool](benchmarks/phase-b-pool.md); [in-game matrix](benchmarks/in-game-matrix.md) (run on the desktop); [desktop run 1](benchmarks/desktop-run-2026-12-17.md); [run catalog](benchmarks/runs.md) |
+| [benchmarks](benchmarks/phase-a-baselines.md) | Phase A numbers; [phase B guard](benchmarks/phase-b-guard.md); [phase B pool](benchmarks/phase-b-pool.md); [in-game matrix](benchmarks/in-game-matrix.md) (run on the desktop); [desktop run 1](benchmarks/desktop-run-2026-12-17.md); [desktop run 2](benchmarks/desktop-run-2-2026-12-17.md); [run catalog](benchmarks/runs.md) |
 | [compatibility](compatibility/optimization-mods.md) | Expected interactions with optimization mods; licences |
 | [experiments](experiments/README.md) | Log of experiments |
 | [failures](failures/README.md) | Negative results and blocked attempts |
