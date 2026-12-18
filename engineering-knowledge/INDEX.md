@@ -31,7 +31,7 @@ The two research files use their own equivalent marks: `(src: …)` and `(hypoth
 | [experiments](experiments/README.md) | Log of experiments |
 | [failures](failures/README.md) | Negative results and blocked attempts |
 | [decisions](decisions/0001-base-branch.md) | [0001 base branch](decisions/0001-base-branch.md), [0002 no GPU for server logic](decisions/0002-no-gpu-for-server-logic.md), [0003 measure before scheduler](decisions/0003-measure-before-scheduler.md), [0004 guard: remove repeated work first](decisions/0004-guard-resolve-once-not-slice.md), [0005 ComputeExecutor](decisions/0005-compute-executor.md) |
-| project-applications | [Target scale: Shooting Star class](project-applications/target-scale.md) (read first); [Shooting Star study: how they carve, what we lack](research/shooting-star-study.md); [Calamidade](project-applications/Calamidade.md) (ranked candidates), [LearnerLib](project-applications/LearnerLib.md), [RespectCraft](project-applications/RespectCraft.md) |
+| project-applications | [Target scale: Shooting Star class](project-applications/target-scale.md) (read first); [Shooting Star study: how they carve, what we lack](research/shooting-star-study.md); [Plan to reach that scale](project-applications/scale-plan.md); [Calamidade](project-applications/Calamidade.md) (ranked candidates), [LearnerLib](project-applications/LearnerLib.md), [RespectCraft](project-applications/RespectCraft.md) |
 
 ## Tools added in phase A
 
