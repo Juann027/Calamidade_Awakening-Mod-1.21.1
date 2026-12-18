@@ -25,17 +25,49 @@ Read this before planning a benchmark or calling a result good enough.
   for light and block updates ([desktop run 3](../benchmarks/desktop-run-3-2026-12-18.md)). [hypothesis] At ten times
   the blocks, without spreading the client work, that becomes a stall of a few hundred ms per impact.
 
+## Shooting Star effects, from their public pages (2026-12-18)
+
+[doc] The base mod is The Shooting Star [Demo] by rimuru_dev (the RimuLib author), on NeoForge 21.1 among others, and
+it needs RimuLib 1.3.0+. Its pages give these sizes; everything else (duration, particle counts, frame time) is not
+stated:
+
+| Effect | Stated size | Source |
+|---|---|---|
+| SS-01 Railgun | beam "200 blocks in radius", erases the whole column from build limit to void; slider 10 to 1,500 | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/the-shooting-star-demo) |
+| SS-03 Gungnir | shock ring flattens land "400 blocks around" into a molten crater; up to 2,000 | same page |
+| SS-04 Seven Stars | constellation 1,440 blocks across, seven craters plus trenches along the lines | same page |
+| SS-05 Tesseract | cage 640 blocks across, 64 cells torn out one cube deep in four waves | same page |
+| SS-22 Hyperion (addon) | crater 56 blocks at power 1; locked stars 24 to 560 blocks; 13 fissures, 22 thrown rocks | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/ss-22-hyperion) |
+| SS-58 Betelgeuse (addon) | blast 120 blocks across at power 1, crater about a third of that | [Moddex](https://moddex.gg/mod/the-shooting-star-addition-ss-58-betelgeuse) |
+| SX-01 Solar Flare (addon) | molten trench and a lava crater; no sizes given | [Moddex](https://moddex.gg/mod/the-shooting-star-addition-sx-01-solar-flare) |
+
+[hypothesis] Block counts, from those sizes and simple geometry (overworld 384 blocks tall), against the benchmark's
+r48 crater (about 237,000 planned positions):
+
+- Hyperion at power 1 (bowl of radius 56): about 370,000, 1.5 times the r48 crater. Within reach of the current
+  pipeline if the volume limit is raised; `TerrainShape.MAX_EXTENT` 128 allows it.
+- Railgun at default (radius 200, full height): about 48 million, about 200 times the r48 crater.
+- Tesseract (640 by 640, 80 deep): about 33 million. Gungnir at 400: tens of millions, depth not stated.
+- Gungnir, Seven Stars and Tesseract reach past 336 blocks, the edge of loaded terrain at view distance 21, so they
+  also change chunks that are not loaded; the engine skips unloaded sections today.
+
+[bench] + [hypothesis] Run 3 measured 13 to 25 ms of client light and packet work in one frame for 73,000 to 237,000
+blocks. At 200 times the blocks, done the same way, that is seconds of frozen screen; it has to be spread over many
+frames, and the network has to send whole chunks rather than per-section updates.
+
 ## What is not known yet
 
-No measured numbers for a Shooting Star effect: crater size and blocks changed per impact, impacts at once, how long
-an ability lasts, beam length, particle and light counts, and its frame time on the reference desktop. Do not invent
-them. They come from the owner, or from running the Shooting Star Demo on the reference desktop with a profiler (this
-cloud machine has no GPU and cannot run it).
+Duration of each effect, particle and light counts, and the frame time of a Shooting Star skill on the reference
+desktop. Nothing public states them. The way to get them is to play the Demo on the reference desktop with the frame
+and tick probes; this cloud machine has no GPU.
 
 ## Proposed scale steps (not built yet)
 
-- Terrain: an r64 crater (the largest single edit), four r48 craters at once, a chain of impacts over a few seconds,
-  and a long trench carved along a beam path.
+- S1 Hyperion: one bowl of radius 56 (about 370,000 positions), the smallest stated Shooting Star crater at power 1.
+- S2 several at once: four r56 bowls in one second (Seven Stars style).
+- S3 Railgun slice: the largest single shape the engine accepts (128 wide) through the full height, then a tiled
+  r200 column, to find where the server queue, the client and the network break.
+- S4 beyond loaded terrain: an edit reaching past view distance, to see what the engine does there today.
 - Visuals at the same time: many effects with beams, lights and particles, so client frame time is measured with the
   terrain work, not apart from it.
 - Each becomes an `/autobenchmark` step with the same report format, so runs stay comparable in the
