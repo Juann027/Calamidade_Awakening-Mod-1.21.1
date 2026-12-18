@@ -7,6 +7,14 @@ now a short redirect). Engine releases are published only from explicitly author
 
 Older entries are in Portuguese and are kept as written (language policy).
 
+# 0.22.0 — Actor cinematics (experimental)
+
+Keep server and clients on the same version. The protocol identifier changes without new packets.
+Actor shots frame the caster and the targeted entity in third person: two-shot, over-the-shoulder, hero, close-up
+and reveal, scaled to the subject's size. `protectAudience()` keeps the players held by a camera safe until it ends.
+VFX Sample 1.22.0 adds `/vfxsample camera faceoff`, `domain` and `arrival`.
+See [Cinematics](systems/CINEMATICS.md#actor-shots-and-protected-audiences-0220).
+
 # 0.21.1 — Action camera (experimental)
 
 Keep server and clients on the same version. The protocol identifier changes without new packets.

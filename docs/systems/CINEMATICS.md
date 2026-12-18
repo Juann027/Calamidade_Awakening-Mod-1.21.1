@@ -11,6 +11,53 @@
 - **Lab:** `/vfxsample space <demo>` (also `/vfxsample celestial space <demo>`).
 - **Related:** [Models & Blockbench](MODELS.md), [Celestial Rendering](CELESTIAL.md), [Integration](INTEGRATION.md) (`AddonLayers.film`), [RimuLib boundaries](../RIMULIB.md).
 
+## Actor shots and protected audiences (0.22.0)
+
+Use actor shots for the special moments that should read as third-person cinema: a stand-off, a domain opening,
+a supreme attack or a boss entrance. The camera is placed on the instance's two actors every frame: the player who
+cast it (`withCaster`) and the entity it is placed on (`Placement.on`). It is not aimed at scene objects.
+
+```java
+var camera = CinematicCamera.builder().collision()
+    .shot(Shot.actors(ActorFraming.twoShot().push(.8)).fov(40).ticks(0, 36).build())
+    .shot(Shot.actors(ActorFraming.overShoulder(Actor.CASTER)).ticks(36, 68).build())
+    .shot(Shot.actors(ActorFraming.overShoulder(Actor.ANCHOR).side(-1)).ticks(68, 96).build())
+    .shot(Shot.actors(ActorFraming.hero(Actor.CASTER).arc(-25)).fov(52).ticks(96, 160).blend(8).build())
+    .build();
+Effects.start(id, level, Placement.on(target).withCaster(player));
+```
+
+- Kinds: `twoShot` (both in profile, below eye level), `overShoulder`, `hero` (low three-quarter angle),
+  `closeUp` (eyes) and `reveal` (wide and low). `push`, `arc`, `lift` and `distance` animate or scale each shot over
+  its window. Distances scale with the subject's height, so an 18-block boss is framed ten times farther away.
+- The 180-degree rule holds when shots keep their default side. A reverse over-the-shoulder on the other actor uses
+  `side(-1)`, as in the example. A missing actor falls back to the other one, then to the scene origin.
+- Actor shots need an anchored scene with at least one object (an empty pivot works). Other kinds still use scene units.
+  With `collision()`, the block ray starts at the actors' focus, not the player's eye.
+- `CinematicCamera.Builder.protectAudience()` cancels damage to the players the camera holds (the caster, or every
+  recipient at the start with `Audience.EVERYONE`) until the last shot ends. A hit from the instance's own cues lands
+  and ends that player's protection. Damage that bypasses invulnerability (void, `/kill`) always lands. Players who join
+  late are not held, matching the client, which gives the camera only within 8 ticks of the start.
+- The camera still plays through RimuLib films, so a player who turned automatic films off keeps their own view.
+  Protection still applies to them.
+- The RespectCraft Finisher Engine keeps `ActionCamera` for clip-timed finishers. Actor shots are for effects that
+  run on Calamidade's own timeline.
+
+Lab: `/vfxsample camera faceoff`, `/vfxsample camera domain` and `/vfxsample camera arrival` while looking at a mob
+within 32 blocks. `arrival` pulls every player in range and holds them safe. The domain is an original design (the
+Verdigris Orrery), not a copy of any series.
+
+| Need | Status | Where |
+|---|---|---|
+| Two-actor framing (shot grammar) | (d) new pure math | `ActorFraming`, `api/ActorFramingMath` |
+| Following live entities | (c) extension | `Shot.Kind.ACTORS` reads the caster and anchor already sent with the start packet |
+| Timing, blends, FOV, motion, shake | (a) exists | `CinematicCamera` shot windows, `CameraTrack` |
+| Who gets the camera | (a) exists | `Audience`, RimuLib `FilmApi` |
+| Invulnerability during the camera | (c) extension | `protectAudience()`, server damage guard in `StageNetwork` |
+| Impact frames, lights, particles | (a) exists | `ImpactFrame`, `Light`, `ParticleEmitter` |
+
+No packet changed. The protocol identifier changes with the version.
+
 ## External action cameras (0.21.1)
 
 Use `ActionCamera` when another mod owns the camera and the scene clock. RespectCraft uses

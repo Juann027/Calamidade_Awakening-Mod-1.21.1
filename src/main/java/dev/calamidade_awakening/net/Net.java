@@ -35,7 +35,7 @@ public final class Net {
     }
 
 
-    static final String PROTOCOL = "0.21.1";
+    static final String PROTOCOL = "0.22.0";
 
     public static final class Channel<T extends CustomPacketPayload> {
         private final CustomPacketPayload.Type<T> type;
