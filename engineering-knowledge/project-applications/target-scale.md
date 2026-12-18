@@ -76,6 +76,12 @@ and tick probes; this cloud machine has no GPU.
 
 S4 is about 6 % of a default Railgun shot; anything larger needs several edits or new limits.
 
+## How they do it, and what we lack
+
+See [the Shooting Star study](../research/shooting-star-study.md): RimuLib carves by copying and swapping whole
+sections, lights once per chunk, sends whole chunks, works in a 30 ms budget and finishes unloaded land later.
+The gap list there is ordered by impact.
+
 ## Proposed next scale steps
 
 - A tiled r200 full-height column (Railgun at default), many edits at once, to find where the server queue, the
