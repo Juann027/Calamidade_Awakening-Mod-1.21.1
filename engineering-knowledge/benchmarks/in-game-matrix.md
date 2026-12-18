@@ -43,8 +43,22 @@ Mod sets: **V** = NeoForge only, **C** = NeoForge + RimuLib + Calamidade (+ VFX 
 | G1 | `/vfxbench stress`, `hero`, `ultimate` | frame p50/p95/p99 | C (client) | Client cost of effects |
 | G2 | G1 with the dedicated-server world over LAN | client frames + server `/tick query` | C | Integrated server stops sharing the CPU |
 | T4 | T1 to T3 with `compute.computeMode = CPU_MULTI`, then again with `VANILLA` | stats line (`compute` part: queue wait, run time, marker wait p50/p95/p99, utilisation), MSPT p95/p99, F3 frame time | C | Does the CPU_MULTI lane lower the marker tick without raising MSPT or frame time elsewhere? |
-| T5 | Switch the mode with `/neoforge config` or the config screen while an edit is planning | log, stats `switches`, no error | C | Safe switch between tasks |
+| T5 | Switch the mode while edits are planning | eight edits all committed, plans equal to sequential, no error | C | Safe switch between tasks |
 | D1 | S2 and T1 on a dedicated server (no GPU, `nogui`) | `/tick query` | V, C | Must work without any graphics class |
+
+## Automated run of T1 to T5: `/autobenchmark` [code]
+
+Since 0.21.x the terrain rows run by themselves: `/autobenchmark <name> [rounds]` in a copy of the world (see
+[COMMANDS](../../docs/COMMANDS.md)). It runs T1, T2, T3, a rough r48 crater free (T6) and anchored (T7) in VANILLA and
+CPU_MULTI in ABBA order after a warm-up round, then T5 (a switch with eight edits in flight) and FX (sixteen engine
+effects), undoing every edit. It prints a pasteable `CCE-BENCH v1` block (header with build, versions, CPU, threads,
+heap, GC, JVM flags, server kind, distances, client renderer and the terrain and compute config, including the spawn
+shortcut state; one row per step; a V against C summary of medians; the checks) and writes the raw tick and frame times
+to `calamidade_bench/`. Rule from 2026-12-17: every new in-game benchmark is added there as a step, never as a manual
+procedure. S2 to S4 run too (1000 zombies with idle and r48 crater steps in both modes, 500 villagers, 512 hoppers, in a closed arena that is removed after); `terrain` leaves them out. The manual rows S1, S5, S6, G1, G2 and D1 are not automated yet.
+
+How to read a block: compare `=T…` summary lines only when the idle rows of V and C agree within their own spread;
+`plans same N` must hold everywhere; any `#problem` line is a finding before any speed number.
 
 ## Reading the results
 

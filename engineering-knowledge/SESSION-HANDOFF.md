@@ -4,6 +4,11 @@ Last update: 2026-12-16, phase B pool step (draft PR #10). Branches: `dev/comput
 `dev/camera-0.21.x` 5757da4; `dev/compute-b-guard` (PR #9) on top; `dev/compute-b-pool` (PR #10) on top of that.
 Nothing merged. Default config keeps the old behaviour.
 
+**Target, read first:** the owner's bar is Shooting Star-class effects, and the `/autobenchmark` shapes so far (r24
+spheres, r48 craters) are under a tenth of it ([target scale](project-applications/target-scale.md), 2026-12-18).
+Desktop runs 1 to 3 are in the [run catalog](benchmarks/runs.md); run 3 found the fps drop during edits is the
+client's light and block-packet work, not mesh rebuilds ([desktop run 3](benchmarks/desktop-run-3-2026-12-18.md)). The owner (2026-12-18): Shooting Star scale or more, Railgun class and beyond, using GPU, RAM and several cores; small-scale speed alone does not meet the goal. Gap list: [research/shooting-star-study.md](research/shooting-star-study.md).
+
 ## Where things stand
 
 - Phase A done: base branch chosen ([0001](decisions/0001-base-branch.md)), docs read, vanilla and Calamidade
@@ -28,8 +33,8 @@ Nothing merged. Default config keeps the old behaviour.
    in-game run happened ([failures](failures/README.md#cloud-network-blocks)). Pick an environment that can build,
    or rely on CI and the user's machine.
 2. No physical GPU was available. The probe ran on llvmpipe; never quote those numbers as GPU speed.
-3. The user's desktop runs are the next input: `scripts/compute/run-baselines.ps1`, then the
-   [in-game matrix](benchmarks/in-game-matrix.md). Copy their raw outputs under `benchmarks/results/`.
+3. The user's desktop runs are the next input: `scripts/compute/run-baselines.ps1`, then `/autobenchmark` (the
+   [in-game matrix](benchmarks/in-game-matrix.md) rows T1 to T5, automated). Copy their raw outputs under `benchmarks/results/`.
 4. Next after the user's in-game T1 to T5: guard slicing only if its rules phase is still large; AUTO only with data
    from those runs; trail meshing is the next lane candidate
    ([ranking](project-applications/Calamidade.md#candidates-ranked-for-phases-b-and-c)). Concurrency changes need an
@@ -39,6 +44,8 @@ Nothing merged. Default config keeps the old behaviour.
 6. `TerrainWorks`, `TerrainGuard` and `ServerConfig` cannot compile in the cloud box (no game jars); only CI checks
    them. Pure classes compile with `javac` and local stubs; run `ArchitectureCheck` and `DocLinks` locally too.
 7. RespectCraft's repository is not reachable from the cloud session; its notes are generic until it is read.
+8. Every benchmark is automated: add it as a step of `/autobenchmark` (`bench/AutoBenchmark`) so the user runs one
+   command and pastes back one `CCE-BENCH` block. Do not hand the user manual measuring steps (user rule, 2026-12-17).
 
 ## Rules carried from the brief
 

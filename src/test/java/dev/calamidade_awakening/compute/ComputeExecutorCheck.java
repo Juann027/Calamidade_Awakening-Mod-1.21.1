@@ -38,6 +38,9 @@ public final class ComputeExecutorCheck {
             ComputeEngine.stopAll();
         }
         System.out.println("ComputeExecutorCheck PASS");
+        // 0.21.x: the /autobenchmark text and numbers ride along with the compute tests.
+        dev.calamidade_awakening.bench.BenchReportCheck.run();
+        dev.calamidade_awakening.bench.ClientProbeTargetsCheck.run();
     }
 
     private static void settings() {
