@@ -363,6 +363,18 @@ tasks.register('computeBaseline', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'dev.calamidade_awakening.ComputeBaselineCheck'
 }
+// 0.21.x: the fast planner against the dense reference, one fresh JVM per path and case (the phase A baseline measured
+// both in one JVM, where the second path inherits the first one's JIT state). Never fails on a number.
+tasks.register('computePlannerForks', JavaExec) {
+    group = 'verification'
+    description = 'Fast planner against the reference planner on small rough shapes, one JVM per path and case (no game launch).'
+    dependsOn testClasses
+    ['compute.forks', 'compute.warm', 'compute.measure', 'compute.out'].each { key ->
+        if (project.hasProperty(key)) systemProperty key, project.property(key)
+    }
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.calamidade_awakening.compute.PlannerForkBench'
+}
 tasks.register('computeGpuProbe', JavaExec) {
     group = 'verification'
     description = 'Round trip of the engine noise through an OpenGL 4.3 compute shader in a hidden window (needs a GPU driver).'

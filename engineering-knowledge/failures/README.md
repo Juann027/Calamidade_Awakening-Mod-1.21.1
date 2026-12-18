@@ -18,9 +18,13 @@ Next time: run in the environment that earlier sessions used for in-game validat
 
 [bench] In the full phase A run, `TerrainPlanner.plan` (fast path) took 3.79 ms p50 against 3.54 ms for
 `planReference` on a noise-displaced r16 sphere (24,370 entries), while it was 15 to 20 % faster on smooth spheres.
-It still allocated 4x less. The quick run showed the same direction. Not yet confirmed on a desktop. If it holds,
-the fast path's shape test is the suspect for rough shapes [hypothesis]; do not change the planner in a compute
-phase without a separate review.
+It still allocated 4x less. The quick run showed the same direction.
+
+Corrected on 2026-12-17 [bench]: the loss was the measurement, not the planner. Both paths ran in one JVM, where the
+second inherits the JIT state of the first. With one fresh JVM per path the fast path ties the reference on very rough
+spheres and wins elsewhere (r16 rough 2/3: 0.89; crater r24 rough 2/5: 0.50). See
+[planner on rough shapes](../benchmarks/planner-rough.md). Lesson: compare two code paths that share hot callees in
+separate JVMs.
 
 ## Software rendering is not GPU evidence
 
