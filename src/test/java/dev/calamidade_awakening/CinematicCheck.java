@@ -61,6 +61,7 @@ public final class CinematicCheck {
         group("camera", CinematicCheck::camera);
         group("action", CinematicCheck::action);
         group("actors", () -> passed += ActorFramingCheck.run());
+        group("director", () -> passed += ActionDirectorCheck.run());
         group("projection", CinematicCheck::projection);
         group("depth", CinematicCheck::depth);
         group("budget", CinematicCheck::budget);

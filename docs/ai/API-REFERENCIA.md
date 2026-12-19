@@ -299,6 +299,10 @@ Units: time in ticks (20 per second), distances in blocks, colors in ARGB (`0xAA
 - [`WorldEvents.Handle`](#worldeventshandle)
 - [`WorldEvents.Options`](#worldeventsoptions)
 - [`WorldEvents.Scope`](#worldeventsscope)
+- [`ActionDirector`](#actiondirector)
+- [`ActionDirector.Frame`](#actiondirectorframe)
+- [`ActionDirector.Handle`](#actiondirectorhandle)
+- [`ActionDirector.Source`](#actiondirectorsource)
 - [`AddonLayers`](#addonlayers)
 - [`AddonLayers.Film`](#addonlayersfilm)
 - [`AddonLayers.Hud`](#addonlayershud)
@@ -6593,6 +6597,62 @@ Who sees the event.
 | `AREA` | An ordinary instance at a position: players within the effect's range (what `Effects.start` does). |
 | `DIMENSION` | Every player in the origin dimension. |
 | `SERVER` | Every player on the server, in any dimension, on their own sky. |
+
+## ActionDirector
+
+`dev.calamidade_awakening.api.v1.client.ActionDirector` ? class
+
+Third-person cameras of other mods (0.22.0): a finisher, a boss entrance or any scene whose clock lives in that mod.
+
+| Member | Description |
+|---|---|
+| `static int EFFECT` | Priority of an effect's own scene. |
+| `static int EVENT` | Priority of a boss entrance or another event seen by everyone nearby. |
+| `static int FINISHER` | Priority of a finisher; it wins over events and effects. |
+| `static ActionDirector.Handle claim(String owner, int priority, ActionDirector.Source source)` | Claims the camera. |
+| `static boolean active()` | True while a claim drives the camera. |
+| `static void shake(double intensity, int ticks)` | Shakes the local camera, with or without a claim. |
+| `static void zoom(double multiplier, int ticks)` | Pulses the field of view, with or without a claim: reaches `multiplier` quickly and eases back. |
+
+## ActionDirector.Frame
+
+`dev.calamidade_awakening.api.v1.client.ActionDirector.Frame` ? record
+
+Where the camera stands and what it looks at this frame, world coordinates in blocks.
+
+| Member | Description |
+|---|---|
+| `new Frame(double cameraX, double cameraY, double cameraZ, double focusX, double focusY, double focusZ, double roll, double fov)` | Canonical constructor: cameraX, cameraY, cameraZ, focusX, focusY, focusZ, roll, fov. |
+| `double cameraX()` | Camera x. |
+| `double cameraY()` | Camera y. |
+| `double cameraZ()` | Camera z. |
+| `double focusX()` | Looked-at x; walls between the focus and the camera pull the camera in. |
+| `double focusY()` | Looked-at y. |
+| `double focusZ()` | Looked-at z. |
+| `double roll()` | Roll, degrees. |
+| `double fov()` | Multiplier of the player's field of view (.1 to 4). |
+
+## ActionDirector.Handle
+
+`dev.calamidade_awakening.api.v1.client.ActionDirector.Handle` ? class
+
+A live claim.
+
+| Member | Description |
+|---|---|
+| `boolean live()` | False once released, or after logout or a world change. |
+| `boolean winning()` | True while this claim drives the camera. |
+| `void release()` | Gives the camera back; repeated calls do nothing. |
+
+## ActionDirector.Source
+
+`dev.calamidade_awakening.api.v1.client.ActionDirector.Source` ? interface
+
+Places the camera for one frame; null keeps the vanilla third-person view for that frame.
+
+| Member | Description |
+|---|---|
+| `ActionDirector.Frame sample(float partial)` | Camera of this frame. |
 
 ## AddonLayers
 

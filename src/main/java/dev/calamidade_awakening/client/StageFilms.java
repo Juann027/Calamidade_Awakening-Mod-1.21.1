@@ -19,12 +19,20 @@ public final class StageFilms implements CameraBackend {
     private VisualKind kind;
 
     private long order;
+
+    /** 0.22.0: true when the scene camera frames the real actors. */
+    private static boolean actorShots(dev.calamidade_awakening.api.v1.CinematicCamera camera) {
+        for (var shot : camera.shots())
+            if (shot.kind() == dev.calamidade_awakening.api.v1.CinematicCamera.Shot.Kind.ACTORS) return true;
+        return false;
+    }
     public void end(long instance) { if (kind != null && instance == order) cancel(); }
     public void start(Vec3 center, VisualKind selected, long instance) {
         Minecraft mc = Minecraft.getInstance();
         if (Boolean.getBoolean("calamidade.traceCamera"))
             LOGGER.info("Film request {} automatic {} active {}", instance, FilmApi.automatic(), FilmApi.active());
-        if (mc.player == null || mc.level == null || active() || !FilmApi.automatic()) return;
+        if (mc.player == null || mc.level == null || active() || !FilmApi.automatic()
+            || dev.calamidade_awakening.api.ActionDirectorState.SHARED.winner() != null) return;
         // A second request can arrive before the queued film reaches its first frame.
         if (subject != null) cancel();
         playback.reset();
@@ -32,7 +40,7 @@ public final class StageFilms implements CameraBackend {
 
         kind = selected;
         if (selected.cinematic() != null && selected.cinematic().camera() != null
-            && NativeShot.start(mc, order, Math.max(1, selected.duration))) return;
+            && NativeShot.start(mc, order, Math.max(1, selected.duration), actorShots(selected.cinematic().camera()))) return;
         subject = FilmApi.follow(mc.player, center);
         var addon = selected.addon();
         // 0.17.1: a cinematic scene's camera, evaluated every frame by the scene (RimuLib plays, blends and restores it).

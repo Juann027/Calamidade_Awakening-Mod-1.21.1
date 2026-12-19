@@ -33,9 +33,14 @@ public final class NativeShot {
         this.duration = duration;
     }
 
-    static boolean start(Minecraft mc, long order, int duration) {
-        if (!Boolean.getBoolean("calamidade.nativeCamera") || !(mc.gameRenderer.getMainCamera() instanceof View))
-            return false;
+    /**
+     * Native player for this scene: when {@code -Dcalamidade.nativeCamera} says so, else (0.22.0) by default for scenes
+     * with actor shots, which frame the real player in third person and need no film card.
+     */
+    static boolean start(Minecraft mc, long order, int duration, boolean actors) {
+        String choice = System.getProperty("calamidade.nativeCamera");
+        boolean wanted = choice == null ? actors : Boolean.parseBoolean(choice);
+        if (!wanted || !(mc.gameRenderer.getMainCamera() instanceof View)) return false;
         current = new NativeShot(mc, order, duration);
         return true;
     }
@@ -91,7 +96,7 @@ public final class NativeShot {
 
     static void fov(ViewportEvent.ComputeFov event) {
         var shot = current;
-        if (shot == null || !event.usedConfiguredFov()) return;
+        if (shot == null || !event.usedConfiguredFov() || ActionDirectorDriver.owning()) return;
         Minecraft mc = Minecraft.getInstance();
         if (event.getCamera() != mc.gameRenderer.getMainCamera()) return;
         float partial = (float) event.getPartialTick();

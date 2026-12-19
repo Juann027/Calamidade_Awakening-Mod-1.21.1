@@ -1,5 +1,6 @@
 package dev.calamidade_awakening.mixin;
 
+import dev.calamidade_awakening.client.ActionDirectorDriver;
 import dev.calamidade_awakening.client.NativeShot;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
@@ -26,6 +27,6 @@ abstract class CameraMixin implements NativeShot.View {
     @Inject(method = "setup", at = @At("RETURN"), require = 1)
     private void calamidade$scene(BlockGetter level, Entity entity, boolean thirdPerson, boolean reverse,
                                   float partial, CallbackInfo info) {
-        NativeShot.apply(this, partial);
+        if (!ActionDirectorDriver.apply(this, partial)) NativeShot.apply(this, partial);
     }
 }

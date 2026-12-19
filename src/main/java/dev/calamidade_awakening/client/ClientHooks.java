@@ -647,6 +647,9 @@ public final class ClientHooks {
 
     public static boolean cameraActive() { return FILMS.active(); }
 
+    /** 0.22.0: an ActionDirector claim took the camera; a playing film stops. */
+    static void cancelFilms() { FILMS.cancel(); }
+
     static CameraBackend.CameraPose cinematicPose(long order, Vec3 eye, float partial) {
         return SKY_OBJECTS.cinematic().film(order, eye, partial);
     }
