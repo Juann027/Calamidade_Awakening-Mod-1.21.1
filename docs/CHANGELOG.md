@@ -12,6 +12,9 @@ Older entries are in Portuguese and are kept as written (language policy).
 Keep server and clients on the same version. The protocol identifier changes without new packets.
 Actor shots frame the caster and the targeted entity in third person: two-shot, over-the-shoulder, hero, close-up
 and reveal, scaled to the subject's size. `protectAudience()` keeps the players held by a camera safe until it ends.
+`ActionDirector` gives other mods one camera owner with priorities: the engine handles third person, collision,
+shake, zoom, letterbox and restore, and RespectCraft's finishers win over effect films. Scenes with actor shots play
+on the native camera by default, without a film card.
 VFX Sample 1.22.0 adds `/vfxsample camera faceoff`, `domain` and `arrival`.
 See [Cinematics](systems/CINEMATICS.md#actor-shots-and-protected-audiences-0220).
 

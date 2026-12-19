@@ -38,10 +38,11 @@ Effects.start(id, level, Placement.on(target).withCaster(player));
   recipient at the start with `Audience.EVERYONE`) until the last shot ends. A hit from the instance's own cues lands
   and ends that player's protection. Damage that bypasses invulnerability (void, `/kill`) always lands. Players who join
   late are not held, matching the client, which gives the camera only within 8 ticks of the start.
-- The camera still plays through RimuLib films, so a player who turned automatic films off keeps their own view.
+- A scene with actor shots plays on the native camera by default, with no film card. `-Dcalamidade.nativeCamera=false`
+  sends it back to the RimuLib film. A player who turned automatic films off keeps their own view either way.
   Protection still applies to them.
-- The RespectCraft Finisher Engine keeps `ActionCamera` for clip-timed finishers. Actor shots are for effects that
-  run on Calamidade's own timeline.
+- Mods with their own clock, such as the RespectCraft Finisher Engine, use `ActionDirector` (below). Actor shots are
+  for effects that run on Calamidade's own timeline.
 
 Lab: `/vfxsample camera faceoff`, `/vfxsample camera domain` and `/vfxsample camera arrival` while looking at a mob
 within 32 blocks. `arrival` pulls every player in range and holds them safe. The domain is an original design (the
@@ -57,6 +58,37 @@ Verdigris Orrery), not a copy of any series.
 | Impact frames, lights, particles | (a) exists | `ImpactFrame`, `Light`, `ParticleEmitter` |
 
 No packet changed. The protocol identifier changes with the version.
+
+## Camera ownership for other mods (0.22.0)
+
+`ActionDirector` (client) lets another mod drive a third-person camera on its own clock while the engine owns
+everything around it: third person, wall collision, shake, zoom pulses, letterbox bars and restoring the player's view.
+RespectCraft's Finisher Engine uses it, so a finisher and a Calamidade effect never fight over the camera.
+
+```java
+handle = ActionDirector.claim("respectcraft:finisher", ActionDirector.FINISHER, partial -> {
+    double[] o = pose.offset(yaw);  // ActionCamera or any other placement
+    return new ActionDirector.Frame(ax + o[0], ay + o[1], az + o[2], ax, ay + pose.lookHeight(), az, pose.roll(), pose.fov());
+});
+ActionDirector.shake(.6, 8);  // hit keyframe
+ActionDirector.zoom(.85, 10); // punch in
+handle.release();             // end, cancel, death
+```
+
+- The highest priority claim drives the camera (`FINISHER` 300, `EVENT` 200, `EFFECT` 100); the newest wins a tie.
+- While a claim is live no effect film starts, and a playing film stops when the claim takes the camera.
+- Walls between the focus and the camera pull the camera in, a quarter block clear of the wall.
+- Shake and zoom also work without a claim, on the player's own view. Shake follows the screen effect setting.
+- Logout and world changes release every claim. Release yours when the scene ends, is cancelled or the player dies.
+- Only participants claim; spectators keep their own view.
+
+| Need | Status | Where |
+|---|---|---|
+| Camera placement on an external clock | (a) exists | `ActionCamera` math, the claimant's own track |
+| One camera owner, priorities | (d) new | `ActionDirector`, `api/ActionDirectorState` |
+| Third person, collision, restore | (c) moved | from RespectCraft's finisher camera into `client/ActionDirectorDriver` |
+| Shake, zoom pulse, letterbox | (c) moved | same driver; bars drawn like the scene bars |
+| Native placement | (a) exists | Camera.setup mixin (`NativeShot.View`) |
 
 ## External action cameras (0.21.1)
 
