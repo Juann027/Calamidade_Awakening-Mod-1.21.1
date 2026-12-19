@@ -6600,7 +6600,7 @@ Who sees the event.
 
 ## ActionDirector
 
-`dev.calamidade_awakening.api.v1.client.ActionDirector` ? class
+`dev.calamidade_awakening.api.v1.client.ActionDirector` · class
 
 Third-person cameras of other mods (0.22.0): a finisher, a boss entrance or any scene whose clock lives in that mod.
 
@@ -6616,7 +6616,7 @@ Third-person cameras of other mods (0.22.0): a finisher, a boss entrance or any 
 
 ## ActionDirector.Frame
 
-`dev.calamidade_awakening.api.v1.client.ActionDirector.Frame` ? record
+`dev.calamidade_awakening.api.v1.client.ActionDirector.Frame` · record
 
 Where the camera stands and what it looks at this frame, world coordinates in blocks.
 
@@ -6634,7 +6634,7 @@ Where the camera stands and what it looks at this frame, world coordinates in bl
 
 ## ActionDirector.Handle
 
-`dev.calamidade_awakening.api.v1.client.ActionDirector.Handle` ? class
+`dev.calamidade_awakening.api.v1.client.ActionDirector.Handle` · class
 
 A live claim.
 
@@ -6646,7 +6646,7 @@ A live claim.
 
 ## ActionDirector.Source
 
-`dev.calamidade_awakening.api.v1.client.ActionDirector.Source` ? interface
+`dev.calamidade_awakening.api.v1.client.ActionDirector.Source` · interface
 
 Places the camera for one frame; null keeps the vanilla third-person view for that frame.
 
