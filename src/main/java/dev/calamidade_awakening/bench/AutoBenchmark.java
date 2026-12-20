@@ -134,7 +134,11 @@ public final class AutoBenchmark {
                             .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true, true))
                             // "adaptive" (0.22.x): the terrain budget follows the tick's room (terrainMillisPerTick 15).
                             .then(Commands.literal("adaptive")
-                                .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true, true, true))))))));
+                                .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true, true, true))
+                                // "late" (0.22.x): commits start when their plan and check are done instead of
+                                // holding the marker's tick (terrainCommitWhenReady).
+                                .then(Commands.literal("late")
+                                    .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true, true, true, true)))))))));
     }
 
     /** (0.22.x) Milliseconds per tick of the "adaptive" variant's terrain budget. */
@@ -155,6 +159,11 @@ public final class AutoBenchmark {
 
     private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads, boolean scale, boolean chunks,
         boolean adaptive) throws CommandSyntaxException {
+        return start(ctx, rounds, loads, scale, chunks, adaptive, false);
+    }
+
+    private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads, boolean scale, boolean chunks,
+        boolean adaptive, boolean late) throws CommandSyntaxException {
         CommandSourceStack source = ctx.getSource();
         ServerPlayer player = source.getPlayerOrException();
         String name = StringArgumentType.getString(ctx, "name").replaceAll("[^A-Za-z0-9_.-]", "_");
@@ -195,6 +204,7 @@ public final class AutoBenchmark {
         // Set before the session so its header names the delivery; benchProbe(null) gives it back to the config.
         TerrainWorks.benchChunkPackets(chunks);
         TerrainWorks.benchMillisPerTick(adaptive ? ADAPTIVE_MILLIS : null);
+        TerrainWorks.benchCommitWhenReady(late ? Boolean.TRUE : null);
         session = new Session(name, player, level, rounds, sites, crater, yaw, loads, arena, scale, scaleSites, column);
         FrameLog.requestInfo();
         TerrainWorks.benchProbe(session::report);
@@ -676,7 +686,8 @@ public final class AutoBenchmark {
             ServerConfig.computeMode(), ServerConfig.computeWorkers(), TerrainWorks.plannerWorkers(ComputeMode.VANILLA),
             TerrainWorks.plannerWorkers(ComputeMode.CPU_MULTI), t.blocksPerTick(),
             millis > 0 ? String.format(Locale.ROOT, " (adaptive %d ms, up to x16)", millis) : "", t.maxVolume(), Math.max(t.maxVolume(), scale ? BenchPlan.SCALE_MAX_VOLUME : BenchPlan.MAX_VOLUME), t.explosionEvent(),
-            TerrainWorks.chunkPackets() ? "CHUNKS" : "SECTIONS", TerrainWorks.spawnShortcutState(server)));
+            TerrainWorks.chunkPackets() ? "CHUNKS" : "SECTIONS", TerrainWorks.spawnShortcutState(server))
+            + (TerrainWorks.commitWhenReady() ? " · commits start when ready (no wait at the marker)" : ""));
         out.add("#steps " + legend(scale) + " · round 0 = warm-up, left out of the summary · ABBA order");
         return out;
     }

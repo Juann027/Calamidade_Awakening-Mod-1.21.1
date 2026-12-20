@@ -101,6 +101,10 @@ public final class TerrainWorks {
     private static volatile int benchMaxVolume;
     /** (0.22.x) The benchmark's choice of how edits reach clients; null follows the config. */
     private static volatile Boolean benchChunkPackets;
+    /** (0.22.x) The benchmark's choice of commits that start when ready (null: the config's). */
+    private static volatile Boolean benchCommitWhenReady;
+    /** (0.22.x) Commits that reached their marker before their plan or check was done and started later. */
+    static long lateCommits;
     /** (0.22.x) The benchmark's adaptive budget in milliseconds per tick (null: the config's). */
     private static volatile Integer benchMillisPerTick;
     /** (0.22.x) Adaptive budget: nanoseconds per budget unit and terrain nanoseconds per tick, both averaged. */
@@ -189,6 +193,10 @@ public final class TerrainWorks {
         long guardTick;
         /** 0.22.x: the protection check under way over several ticks (state GUARDING), or null. */
         TerrainGuard.Pass guardPass;
+        /** 0.22.x: the marker came while the plan or check was still under way; the commit starts once both are done. */
+        boolean markerPassed;
+        /** 0.22.x: server tick at which the commit started. */
+        long startTick = -1;
         /** 0.22.x: ticks the check took when sliced (0 = done in one go), and the longest of its slices. */
         int guardSlices;
         long guardSliceMaxNanos;
@@ -468,7 +476,10 @@ public final class TerrainWorks {
         long spent = System.nanoTime() - start;
         run.guardNanos += spent;
         run.guardSliceMaxNanos = Math.max(run.guardSliceMaxNanos, spent);
-        if (applyGuard(run, result, true)) run.state = State.READY;
+        if (applyGuard(run, result, true)) {
+            run.state = State.READY;
+            if (run.markerPassed) afterMarker(run);
+        }
     }
 
     /**
@@ -538,10 +549,28 @@ public final class TerrainWorks {
             lane.recordMarkerWait(run.markerWaitNanos);
             planned(run, true);
         } else if (run.state == State.PLANNING) {
+            // 0.22.x: with commits that start when ready, a plan still on a worker does not hold this tick.
+            if (commitWhenReady() && run.future != null && !run.future.isDone()) {
+                run.markerPassed = true;
+                lateCommits++;
+                return;
+            }
             await(run);
             planned(run, true);
         }
-        if (run.state == State.GUARDING) finishGuard(run);
+        if (run.state == State.GUARDING) {
+            if (commitWhenReady()) {
+                run.markerPassed = true;
+                lateCommits++;
+                return;
+            }
+            finishGuard(run);
+        }
+        afterMarker(run);
+    }
+
+    /** The marker's work once the run is READY: wait for an overlapping commit, check again if stale, then start. */
+    private static void afterMarker(Run run) {
         if (run.state != State.READY) return;
         // 0.16.6: an overlapping commit still writing: wait for it (deterministic arrival order), then revalidate.
         if (overlapping(run) || queuedBefore(run)) {
@@ -607,6 +636,7 @@ public final class TerrainWorks {
         var job = new TerrainJob.Commit(level, run, run.plan, bands, fill, structure, data,
             run.edit.replacesBlockEntities() && rules.blockEntities(), snapshot);
         run.commitTick = level.getGameTime();
+        run.startTick = level.getServer().getTickCount();
         run.state = State.COMMITTING;
         run.job = job;
         // 0.16.6: keep the loaded chunks of an edit that takes more than one tick loaded until it ends.
@@ -971,6 +1001,8 @@ public final class TerrainWorks {
                 run.guardSliceMaxNanos / 1e6) : "",
             job.nanos / 1e6, job.ticks, job.maxNanos / 1e6,
             job.level.getServer().getAverageTickTimeNanos() / 1e6)
+            + (run.markerPassed && run.startTick >= 0 && run.markerTick >= 0
+                ? " · started " + (run.startTick - run.markerTick) + " ticks after its marker (plan or check not done there)" : "")
             + (millisPerTick() > 0 ? String.format(java.util.Locale.ROOT, " · adaptive budget %d (largest %d, %.0f ns a unit)",
                 lastBudget, maxBudget, nanosPerUnit) : ""));
         lines.add(String.format(java.util.Locale.ROOT, "world: %d light checks queued · %d blocks lit by %d chunk light jobs · %d sections carved whole · %d section packets (%d entries, ~%d KiB) · %d border updates · %d chunks kept loaded · ~%.1f MiB prepared+undo",
@@ -1028,6 +1060,7 @@ public final class TerrainWorks {
             benchMaxVolume = 0;
             benchChunkPackets = null;
             benchMillisPerTick = null;
+            benchCommitWhenReady = null;
         }
     }
 
@@ -1046,6 +1079,16 @@ public final class TerrainWorks {
 
     /** 0.22.x: the benchmark sends edits as whole chunks (true), section packets (false) or as the config says (null). */
     public static void benchChunkPackets(Boolean chunks) { benchChunkPackets = chunks; }
+
+    /** (0.22.x) The benchmark's choice of commits that start when ready (null gives the choice back to the config). */
+    public static void benchCommitWhenReady(Boolean late) { benchCommitWhenReady = late; }
+
+    /** Whether a commit whose plan or check is not done at its marker starts later instead of holding the tick. */
+    public static boolean commitWhenReady() {
+        Boolean bench = benchCommitWhenReady;
+        if (bench != null) return bench;
+        return ServerConfig.terrainCommitWhenReady();
+    }
 
     /** (0.22.x) The benchmark's adaptive budget (null gives the choice back to the config). */
     public static void benchMillisPerTick(Integer millis) { benchMillisPerTick = millis; }

@@ -39,6 +39,7 @@ public final class ServerConfig {
     private static final ModConfigSpec.BooleanValue TERRAIN_SPAWN_SHORTCUT;
     /** (0.22.x) Terrain edits reach clients as whole lit chunks instead of section block packets (see ChunkResend). */
     private static final ModConfigSpec.BooleanValue TERRAIN_CHUNK_PACKETS;
+    private static final ModConfigSpec.BooleanValue TERRAIN_COMMIT_WHEN_READY;
     private static final ModConfigSpec.IntValue TERRAIN_MILLIS_PER_TICK;
     /** (0.16.6) Default of {@link #terrainChunkTickets()}. */
     public static final int TERRAIN_CHUNK_TICKETS_DEFAULT = 256;
@@ -157,6 +158,9 @@ public final class ServerConfig {
         TERRAIN_MILLIS_PER_TICK = builder.comment("(0.22.x, experimental) Above 0, terrain edits write as many blocks each tick as fit in this many milliseconds, measured as they run, from terrainBlocksPerTick up to 16 times it, and less when the server's ticks are already long. 0 keeps the fixed terrainBlocksPerTick, as before.")
             .translation("calamidade_awakening.configuration.terrainMillisPerTick")
             .defineInRange("terrainMillisPerTick", 0, 0, 40);
+        TERRAIN_COMMIT_WHEN_READY = builder.comment("(0.22.x, experimental) When an edit's plan or protection check is not finished at its marker, the server does not wait for it in that tick: the commit starts as soon as both are done, a few ticks late. Off waits at the marker, as before (a crater of a million blocks can then hold one tick for half a second).")
+            .translation("calamidade_awakening.configuration.terrainCommitWhenReady")
+            .define("terrainCommitWhenReady", false);
         builder.pop();
         builder.comment("Global events (0.12.0): effects seen by a whole dimension or by the whole server, such as an eclipse.")
             .translation("calamidade_awakening.configuration.worldEvents").push("worldEvents");
@@ -231,6 +235,15 @@ public final class ServerConfig {
     public static boolean terrainChunkPackets() {
         try {
             return TERRAIN_CHUNK_PACKETS.get();
+        } catch (IllegalStateException notLoaded) {
+            return false;
+        }
+    }
+
+    /** (0.22.x) Commits start when their plan and check are done instead of waiting at the marker; off until the config loads. */
+    public static boolean terrainCommitWhenReady() {
+        try {
+            return TERRAIN_COMMIT_WHEN_READY.get();
         } catch (IllegalStateException notLoaded) {
             return false;
         }
