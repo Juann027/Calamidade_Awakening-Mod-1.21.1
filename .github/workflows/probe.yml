@@ -30,10 +30,12 @@ jobs:
           grep -i 'api\|carv\|light\|section\|sink\|relight\|terrain' out/classes.txt > out/picked.txt || true
           cat out/picked.txt
           p=cyou.rimuru.rimulib.mc1211
-          javap -public -cp "$jar" $p.api.CarveApi $p.terrain.Carving $p.terrain.SectionSink $p.terrain.SectionWriter \
-            $p.terrain.SectionCut $p.terrain.BlockSink $p.terrain.SectionCopy $p.terrain.ChunkEdits $p.terrain.Fresh \
-            $p.api.EraseApi $p.api.WardApi 2>&1 || true
-          javap -public -cp "$jar" $(unzip -l "$jar" | awk '{print $4}' | grep "mc1211/api/CarveApi\\$\|mc1211/terrain/Carving\\$" | sed 's/\.class$//; s#/#.#g') 2>&1 || true
+          # Bytecode of the batched aftermath only (which game calls it makes), to plan the integration.
+          javap -c -p -cp "$jar" $p.terrain.Carving > /tmp/carving.txt 2>&1 || true
+          for m in 'static void swap(' 'static void relight(' 'static void relightAll(' 'static void resend(' 'void primeHeightmaps' 'void markLight' 'void sendAll'; do
+            awk -v m="$m" 'index($0,m){p=1} p{print} p && /^$/{p=0}' /tmp/carving.txt | grep -v '^ *[0-9]*: \(aload\|iload\|astore\|istore\|dup\|pop\|iconst\|lload\|lstore\|goto\|if\)' | head -120
+          done
+          grep -n 'private static .*(' /tmp/carving.txt | head -80
       - uses: actions/upload-artifact@v4
         with:
           name: rimulib-api
