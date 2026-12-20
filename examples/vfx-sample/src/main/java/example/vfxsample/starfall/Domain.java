@@ -29,7 +29,7 @@ public final class Domain {
     static final int SEAL = 30, CLOSE = 58, TITLE = 80, FOLD = 300, LENGTH = 340;
     static final float DOME = 80;
     static final ResourceLocation DOMAIN = id("domain");
-    static final int CRIMSON = 0xffe0103a, BLOOD = 0xff6a0010, VOID = 0xff050008, BONE = 0xfff4e8e0;
+    static final int CRIMSON = 0xffe0103a, BLOOD = 0xff3a0008, VOID = 0xff050008, BONE = 0xfff4e8e0;
 
     public static void register() {
         Effects.register(DOMAIN, new Effects.Definition(LENGTH, 140, CRIMSON, Effects.Shape.NONE, Effects.Material.NONE, null, null)
@@ -66,22 +66,22 @@ public final class Domain {
             lines.add(Trail.path(feet, (s, t, out) -> {
                 double a = s * Math.TAU, d = t.value("dome");
                 out[0] = Math.cos(a) * d * Math.cos(phi); out[1] = d * Math.sin(phi); out[2] = Math.sin(a) * d * Math.cos(phi);
-            }).width(latitude == 0 ? 2.2f : 1.2f).segments(128).gradient(BONE, CRIMSON, BLOOD).blend(Trail.Blend.ADDITIVE)
-                .intensity(latitude == 0 ? 5 : 3.5f).softness(.5f).weightPhase("domain").build());
+            }).width(latitude == 0 ? 3.2f : 2f).segments(128).gradient(BONE, CRIMSON, BLOOD).blend(Trail.Blend.ADDITIVE)
+                .intensity(latitude == 0 ? 6 : 4.5f).softness(.5f).weightPhase("domain").build());
         }
         for (int k = 0; k < 4; k++) {
             double theta = k * Math.PI / 4;
             lines.add(Trail.path(feet, (s, t, out) -> {
                 double psi = s * Math.PI, d = t.value("dome");
                 out[0] = Math.cos(psi) * d * Math.cos(theta); out[1] = Math.sin(psi) * d; out[2] = Math.cos(psi) * d * Math.sin(theta);
-            }).width(1.2f).segments(96).gradient(CRIMSON, BONE, CRIMSON).blend(Trail.Blend.ADDITIVE).intensity(3.5f)
+            }).width(2f).segments(96).gradient(CRIMSON, BONE, CRIMSON).blend(Trail.Blend.ADDITIVE).intensity(4.5f)
                 .softness(.5f).weightPhase("domain").build());
         }
         Effects.trails(DOMAIN, lines.toArray(Trail[]::new));
 
         // Inside: a closed sky, crimson fog and light.
         Effects.backdrop(DOMAIN, Backdrop.gradient(VOID, BLOOD, VOID).weightPhase("domain").build());
-        Effects.atmosphere(DOMAIN, Atmosphere.builder().sky(VOID, BLOOD, .9f).fog(0xff2a0410, .1f, 20, 220)
+        Effects.atmosphere(DOMAIN, Atmosphere.builder().sky(VOID, 0xff220006, .9f).fog(0xff2a0410, .1f, 20, 220)
             .ambient(CRIMSON, .22f).exposure(.75f).weightPhase("domain").build());
         Effects.lights(DOMAIN,
             Light.point(Point.center(0, 6, 0)).color(CRIMSON).intensity(5).radius(96).track(Light.Param.WEIGHT, "glow").build(),
