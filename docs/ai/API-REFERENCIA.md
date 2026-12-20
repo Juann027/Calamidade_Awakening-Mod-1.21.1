@@ -141,6 +141,8 @@ Units: time in ticks (20 per second), distances in blocks, colors in ARGB (`0xAA
 - [`EnergyMaterial.Space`](#energymaterialspace)
 - [`EnergyMaterial.State`](#energymaterialstate)
 - [`EnergyMaterial.Target`](#energymaterialtarget)
+- [`HitStop`](#hitstop)
+- [`HitStop.Builder`](#hitstopbuilder)
 - [`ImpactFrame`](#impactframe)
 - [`ImpactFrame.Builder`](#impactframebuilder)
 - [`Light`](#light)
@@ -278,6 +280,10 @@ Units: time in ticks (20 per second), distances in blocks, colors in ARGB (`0xAA
 - [`Timeline.Oscillator`](#timelineoscillator)
 - [`Timeline.Sampler`](#timelinesampler)
 - [`Timeline.Wave`](#timelinewave)
+- [`TitleCard`](#titlecard)
+- [`TitleCard.Builder`](#titlecardbuilder)
+- [`TitleCard.Face`](#titlecardface)
+- [`TitleCard.Place`](#titlecardplace)
 - [`Trail`](#trail)
 - [`Trail.Blend`](#trailblend)
 - [`Trail.Builder`](#trailbuilder)
@@ -2577,6 +2583,8 @@ Public common-side API: register effects, schedule server cues and start or stop
 | `static void atmosphere(ResourceLocation id, Atmosphere atmosphere)` | Attaches an `Atmosphere` to a registered external effect (0.8.0): sky tint, fog, exposure, ambient tint and stars while its instances are active. |
 | `static void beams(ResourceLocation id, Beam... beams)` | Attaches 1..`Beam.MAX_PER_EFFECT` beams to a registered external effect (0.9.0). |
 | `static void impactFrames(ResourceLocation id, ImpactFrame... styles)` | Registers 1..8 native impact styles for an external effect (0.16.3). |
+| `static void hitStop(ResourceLocation id, HitStop hitStop)` | Registers a `HitStop` (0.22.x): a short window where viewers in range see the world held still and stepping at a low frame rate. |
+| `static void titleCards(ResourceLocation id, TitleCard... cards)` | Registers 1..`TitleCard.MAX_PER_EFFECT` title cards (0.22.x): on-screen text on the effect's Timeline. |
 | `static void distortions(ResourceLocation id, Distortion... distortions)` | Registers 1..8 spatial distortions (0.16.3). |
 | `static void lights(ResourceLocation id, Light... lights)` | Attaches 1..`Light.MAX_PER_EFFECT` visual lights to a registered external effect (0.9.0). |
 | `static void trails(ResourceLocation id, Trail... trails)` | (0.16.0) Attaches 1..`Trail.MAX_PER_EFFECT` native trails (motion trails, swept weapon trails, procedural ribbons) to a registered external effect. |
@@ -3092,6 +3100,36 @@ Which emissive term a layer modulates.
 | `BODY` | The body (the host's own color) only. |
 | `RIM` | The rim only. |
 | `GLOW` | Core and halo (the glow), not the body. |
+
+## HitStop
+
+`dev.calamidade_awakening.api.v1.HitStop` · class
+
+Hit-stop (0.22.x): for a short window of an effect's Timeline, each viewer in range sees the world held still and stepping at a low frame rate, drained of colour, while the interface and the hand stay live.
+
+| Member | Description |
+|---|---|
+| `static HitStop.Builder at(int tick, int duration)` | Starts at `tick` of the effect's Timeline and lasts `duration` ticks (1..40). |
+| `int tick()` | First tick. |
+| `int duration()` | Length in ticks. |
+| `float fps()` | Frames shown per second while held, 1..30. |
+| `float desaturate()` | Colour drained while held, 0..1. |
+| `double range()` | Viewers farther than this from the effect, in blocks, do not see it. |
+| `boolean covers(double age)` | Whether the hold covers this local age (ticks since the effect started, partial ticks included). |
+| `void validate(Timeline timeline)` | Checks the window against the effect's Timeline. |
+
+## HitStop.Builder
+
+`dev.calamidade_awakening.api.v1.HitStop.Builder` · class
+
+Builder of a `HitStop`.
+
+| Member | Description |
+|---|---|
+| `HitStop.Builder fps(float value)` | Frames per second while held, 1..30. |
+| `HitStop.Builder desaturate(float value)` | Colour drained while held, 0..1. |
+| `HitStop.Builder range(double value)` | Range in blocks, 1..4096. |
+| `HitStop build()` | The hit-stop. |
 
 ## ImpactFrame
 
@@ -6153,6 +6191,80 @@ Read-only view of a timeline at one local age (client layers receive one per ins
 | `NOISE` | Smooth deterministic value noise, about -1..1, one new value per period (unstable energy, breathing). |
 | `FLICKER` | Stepped deterministic noise, -1..1, one random level per period (electric flicker, strobing). |
 | `float at(double x)` | Value of this wave at `x` periods (any real), -1..1. |
+
+## TitleCard
+
+`dev.calamidade_awakening.api.v1.TitleCard` · class
+
+Title card (0.22.x): a line of on-screen text tied to an effect's Timeline, for naming a skill or a moment the way films and anime do.
+
+| Member | Description |
+|---|---|
+| `static int MAX_PER_EFFECT` | Maximum cards per effect. |
+| `static TitleCard.Builder at(int tick, int duration)` | Shown from `tick` of the effect's Timeline for `duration` ticks (10..400). |
+| `int tick()` | First tick on the effect's Timeline. |
+| `int duration()` | Length in ticks. |
+| `int color()` | Text colour, ARGB. |
+| `int accent()` | Colour of the rule and the subtitle, ARGB. |
+| `String text()` | Main line: plain text or a translation key. |
+| `String subtitle()` | Second line, or null. |
+| `TitleCard.Face face()` | Letter face. |
+| `TitleCard.Place place()` | Where the card sits on screen. |
+| `float scale()` | Size of the main line, 1..8 times the interface scale. |
+| `float tracking()` | Extra space between letters, in letter widths, 0..2. |
+| `float veil()` | Darkness of the band behind the text, 0..1. |
+| `float bars()` | Height of each cinema bar, 0..0.2 of the screen. |
+| `float reveal()` | Seconds for the letters to arrive, 0..3. |
+| `boolean rule()` | Whether a thin rule is drawn between the lines. |
+| `double range()` | Viewers farther than this from the effect, in blocks, do not see it. |
+| `float weight(double age)` | 0..1 visibility at this local age, with a short fade in and a longer fade out. |
+| `void validate(Timeline timeline)` | Checks the card against the effect's Timeline. |
+
+## TitleCard.Builder
+
+`dev.calamidade_awakening.api.v1.TitleCard.Builder` · class
+
+Builder of a `TitleCard`.
+
+| Member | Description |
+|---|---|
+| `TitleCard.Builder text(String value)` | Main line: plain text or a translation key (required). |
+| `TitleCard.Builder subtitle(String value)` | Second line, plain text or a translation key; null for none. |
+| `TitleCard.Builder face(TitleCard.Face value)` | Letter face (default DISPLAY). |
+| `TitleCard.Builder place(TitleCard.Place value)` | Where the card sits (default CENTER). |
+| `TitleCard.Builder color(int argb)` | Text colour, ARGB (default white). |
+| `TitleCard.Builder accent(int argb)` | Colour of the rule and the subtitle, ARGB. |
+| `TitleCard.Builder scale(float value)` | Size of the main line, 1..8 times the interface scale (default 4). |
+| `TitleCard.Builder tracking(float value)` | Extra space between letters, 0..2 letter widths (default 0.25). |
+| `TitleCard.Builder veil(float value)` | Darkness of the band behind the text, 0..1 (default 0.55). |
+| `TitleCard.Builder bars(float value)` | Height of each cinema bar, 0..0.2 of the screen (default 0, none). |
+| `TitleCard.Builder reveal(float seconds)` | Seconds for the letters to arrive, 0..3 (default 0.6). |
+| `TitleCard.Builder rule(boolean value)` | Whether a thin rule is drawn under the main line (default true). |
+| `TitleCard.Builder range(double value)` | Range in blocks, 1..4096 (default 256). |
+| `TitleCard build()` | The title card. |
+
+## TitleCard.Face
+
+`dev.calamidade_awakening.api.v1.TitleCard.Face` · enum
+
+Letter face.
+
+| Member | Description |
+|---|---|
+| `DISPLAY` | The game font, bold. |
+| `LABEL` | The thin Unicode font. |
+
+## TitleCard.Place
+
+`dev.calamidade_awakening.api.v1.TitleCard.Place` · enum
+
+Where the card sits on screen.
+
+| Member | Description |
+|---|---|
+| `CENTER` | A little above the middle. |
+| `LOWER_THIRD` | Lower third, like a film caption. |
+| `TOP` | Near the top. |
 
 ## Trail
 
