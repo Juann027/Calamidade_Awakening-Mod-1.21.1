@@ -154,6 +154,8 @@ final class AutobenchScript implements Runnable {
         onServer(() -> {
             dev.calamidade_awakening.terrain.TerrainWorks.benchMaxVolume(2_000_000);
             dev.calamidade_awakening.terrain.TerrainWorks.benchChunkPackets(true);
+            // The settings the owner is asked to try: commits that start when ready as well.
+            dev.calamidade_awakening.terrain.TerrainWorks.benchCommitWhenReady(true);
         });
         // Watch from above (70 blocks over the ground, looking down 35 degrees: the view's centre meets the ground about
         // 100 blocks ahead, where the hero effects land), so trees do not hide the impact.
