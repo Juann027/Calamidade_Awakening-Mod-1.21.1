@@ -287,6 +287,8 @@ neoForge {
             // The sample's diagnostic variants (/vfxsample starfall without <layer>) exist only in this run.
             systemProperty 'vfxsample.debugLayers', 'true'
             jvmArgument '-Xmx6g'
+            // A CPU profile of the whole run (bench.yml prints where the server and render threads spend their time).
+            jvmArgument '-XX:StartFlightRecording=filename=calamidade-autobench.jfr,settings=profile,dumponexit=true'
             programArgument '--quickPlaySingleplayer'; programArgument 'bench'
             programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]

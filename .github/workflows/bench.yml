@@ -50,6 +50,14 @@ jobs:
       - name: Report
         if: always()
         run: cat run/autobench-game/calamidade-autobench.txt || true
+      - name: CPU profile
+        if: always()
+        run: |
+          f=$(ls run/autobench-game/*.jfr 2>/dev/null | head -1)
+          if [ -n "$f" ]; then
+            jfr print --events jdk.ExecutionSample "$f" | python3 .github/scripts/jfr_top.py "Server thread" "Render thread" > run/autobench-game/calamidade-profile.txt || true
+            head -120 run/autobench-game/calamidade-profile.txt
+          fi
       - name: Publish the results to a bench-results branch
         if: always()
         env:
@@ -57,6 +65,8 @@ jobs:
         run: |
           mkdir -p /tmp/res/shots
           cp run/autobench-game/calamidade-autobench.txt /tmp/res/ 2>/dev/null || true
+          cp run/autobench-game/calamidade-profile.txt /tmp/res/ 2>/dev/null || true
+          tail -c 400000 run/autobench-game/logs/latest.log > /tmp/res/client-latest.log 2>/dev/null || true
           cp -r run/autobench-game/calamidade_bench /tmp/res/ 2>/dev/null || true
           cp docs/ai/API-REFERENCIA.md /tmp/res/ 2>/dev/null || true
           for f in run/autobench-game/screenshots/*.png; do
