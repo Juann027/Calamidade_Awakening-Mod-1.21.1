@@ -45,7 +45,8 @@ jobs:
             ./gradlew build dist -x checkApiDocs --console=plain
             ./gradlew -p examples/vfx-sample build --console=plain
           fi
-          xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew autobenchGame "-Pautobench.runs=$runs" "-Pautobench.sample=$sample" --console=plain
+          # A client that fails to load (a crash screen) never quits: give the whole run a time limit.
+          timeout 100m xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew autobenchGame "-Pautobench.runs=$runs" "-Pautobench.sample=$sample" --console=plain
       - name: Report
         if: always()
         run: cat run/autobench-game/calamidade-autobench.txt || true

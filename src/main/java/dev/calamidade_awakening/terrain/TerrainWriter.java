@@ -33,7 +33,9 @@ import java.util.Map;
  * goes once to the players that track its chunk, as a section update packet, followed by the data packet of each new
  * block entity; the client relights locally, and players at the edge of their view distance get light through the
  * game's own path. With {@code terrainChunkPackets} (0.22.x) each changed chunk is instead sent whole once lit
- * ({@link ChunkResend}).
+ * ({@link ChunkResend}), and blocks carved to air that gave no light skip their own light check: their chunk is lit once
+ * per batch from its sources ({@code propagateLightSources}, as chunk generation does and as RimuLib's batched relight
+ * does), since carving can only let light in; removed light sources and placed blocks keep their checks.
  */
 final class TerrainWriter {
     private static final Heightmap.Types[] HEIGHTMAPS = {Heightmap.Types.MOTION_BLOCKING,
@@ -52,11 +54,16 @@ final class TerrainWriter {
     private long packetEntries;
     /** (0.22.x) Changed chunks go to clients whole, once lit ({@link ChunkResend}), instead of section packets. */
     private final boolean chunkPackets;
+    /** (0.22.x) Chunks to light once at the end of the batch from their sources, and blocks lit that way. */
+    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet relight = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+    private long lightBatched;
+    private int chunksRelit, wholeSections;
 
     /** A section changed in this batch. */
     private static final class Touched {
         final LevelChunk chunk;
-        final LevelChunkSection section;
+        /** Not final: a whole-section carve swaps in a new empty section (0.22.x). */
+        LevelChunkSection section;
         final SectionPos sectionPos;
         final Heightmap[] heightmaps = new Heightmap[HEIGHTMAPS.length];
         final ShortSet changed = new ShortOpenHashSet();
@@ -150,8 +157,16 @@ final class TerrainWriter {
         if (LightEngine.hasDifferentLightProperties(t.chunk, at, old, target)) {
             ChunkSkyLightSources sources = t.chunk.getSkyLightSources();
             if (sources != null) sources.update(t.chunk, lx, y, lz);
-            light.checkBlock(fixed);
-            lightChecks++;
+            // 0.22.x, with whole-chunk sends: a block carved to air that gave no light can only let light in, so the
+            // chunk is lit once per batch from its sources (as chunk generation does) instead of one check per block.
+            // Removed light sources and placed blocks can darken, so they keep their own check.
+            if (chunkPackets && target.isAir() && old.getLightEmission() == 0) {
+                relight.add(t.chunk.getPos().toLong());
+                lightBatched++;
+            } else {
+                light.checkBlock(fixed);
+                lightChecks++;
+            }
         }
         level.onBlockStateChange(fixed, old, target);
         if (target.hasBlockEntity()) {
@@ -169,6 +184,87 @@ final class TerrainWriter {
         written++;
     }
 
+    /**
+     * (0.22.x) Whether the current section may be carved whole by {@link #carveWhole}: only with whole-chunk sends and
+     * batched light, and only when nothing in it needs more than a state change (no block entity, point of interest,
+     * protected or unbreakable state may be in its palette; the palette may list states that are gone, which only
+     * sends the section down the ordinary path).
+     */
+    boolean canCarveWhole(java.util.function.Predicate<BlockState> keep) {
+        if (!chunkPackets) return false;
+        LevelChunkSection s = current.section;
+        return !s.maybeHas(state -> state.hasBlockEntity() || keep.test(state)
+            || net.minecraft.world.entity.ai.village.poi.PoiTypes.hasPoi(state));
+    }
+
+    /**
+     * (0.22.x) Carves the current section to air in one swap, the way The Shooting Star's carving engine does: a new
+     * empty section (same biomes) replaces it, and the section status, sky light sources and heightmaps are updated per
+     * column instead of per block; the chunk is lit once per batch and sent whole. The caller recorded the old states.
+     * Only the six faces go to {@link #writtenPositions()}: the outer shell only looks outward from written blocks, and
+     * an inner block has no unwritten neighbour. Returns the blocks that were not air.
+     */
+    int carveWhole() {
+        Touched t = current;
+        LevelChunkSection old = t.section;
+        int solid = 4096 - countAir(old);
+        if (solid == 0) return 0;
+        var states = new net.minecraft.world.level.chunk.PalettedContainer<>(net.minecraft.world.level.block.Block.BLOCK_STATE_REGISTRY,
+            net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(),
+            net.minecraft.world.level.chunk.PalettedContainer.Strategy.SECTION_STATES);
+        LevelChunkSection fresh = new LevelChunkSection(states, old.getBiomes());
+        int index = level.getSectionIndexFromSectionY(t.sectionPos.y());
+        t.chunk.getSections()[index] = fresh;
+        t.section = fresh;
+        if (!t.empty) {
+            light.updateSectionStatus(t.sectionPos, true);
+            t.empty = true;
+        }
+        int bottom = t.sectionPos.minBlockY(), top = bottom + 15;
+        ChunkSkyLightSources sources = t.chunk.getSkyLightSources();
+        var air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        for (int lz = 0; lz < 16; lz++) {
+            for (int lx = 0; lx < 16; lx++) {
+                // A column whose highest block was in this section scans down to its next one; deeper ones are unchanged.
+                for (Heightmap heightmap : t.heightmaps) {
+                    int surface = heightmap.getFirstAvailable(lx, lz) - 1;
+                    if (surface >= bottom && surface <= top) heightmap.update(lx, surface, lz, air);
+                }
+                if (sources != null) {
+                    int lowest = sources.getLowestSourceY(lx, lz) - 1;
+                    if (lowest >= bottom && lowest <= top) sources.update(t.chunk, lx, lowest, lz);
+                }
+            }
+        }
+        relight.add(t.chunk.getPos().toLong());
+        lightBatched += solid;
+        int sx = t.sectionPos.minBlockX(), sz = t.sectionPos.minBlockZ();
+        for (int y = 0; y < 16; y++)
+            for (int z = 0; z < 16; z++)
+                for (int x = 0; x < 16; x++)
+                    if (x == 0 || x == 15 || y == 0 || y == 15 || z == 0 || z == 15)
+                        positions.add(BlockPos.asLong(sx + x, bottom + y, sz + z));
+        t.changed.add((short) 0);
+        written += solid;
+        wholeSections++;
+        return solid;
+    }
+
+    private static int countAir(LevelChunkSection section) {
+        int air = 0;
+        for (int y = 0; y < 16; y++)
+            for (int z = 0; z < 16; z++)
+                for (int x = 0; x < 16; x++)
+                    if (section.getBlockState(x, y, z).isAir()) air++;
+        return air;
+    }
+
+    /** (0.22.x) Sections carved whole by a swap. */
+    int wholeSections() { return wholeSections; }
+
+    /** The current section (read only). */
+    LevelChunkSection section() { return current.section; }
+
     /** Saved data of the block entity at a packed local index of the current section, or null. */
     CompoundTag blockEntity(int index) {
         BlockEntity entity = current.chunk.getBlockEntity(pos(index));
@@ -183,6 +279,16 @@ final class TerrainWriter {
                 light.updateSectionStatus(t.sectionPos, true);
                 t.empty = true;
             }
+        }
+        // 0.22.x: one light job per chunk for the blocks carved this batch, queued before the sends wait for light.
+        if (!relight.isEmpty()) {
+            var it = relight.iterator();
+            while (it.hasNext()) light.propagateLightSources(new ChunkPos(it.nextLong()));
+            chunksRelit += relight.size();
+            relight.clear();
+        }
+        for (Touched t : touched.values()) {
+            if (t.changed.isEmpty()) continue;
             t.chunk.setUnsaved(true);
             if (chunkPackets) {
                 // The chunk packet carries the sections, their light and the block entities.
@@ -219,6 +325,12 @@ final class TerrainWriter {
 
     /** (0.16.6) Light checks queued by this writer (block changes with different light properties). */
     int lightChecks() { return lightChecks; }
+
+    /** (0.22.x) Blocks lit by the per-chunk light job instead of a check of their own, and chunks relit. */
+    long lightBatched() { return lightBatched; }
+
+    /** (0.22.x) Light jobs queued for whole chunks. */
+    int chunksRelit() { return chunksRelit; }
 
     /** (0.16.6) Changed positions carried by the section packets of this writer. */
     long packetEntries() { return packetEntries; }

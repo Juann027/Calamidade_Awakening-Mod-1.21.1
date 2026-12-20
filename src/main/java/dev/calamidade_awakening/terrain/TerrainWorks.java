@@ -886,8 +886,8 @@ public final class TerrainWorks {
             run.guardNanos / 1e6, run.guardRulesNanos / 1e6, run.guardListenersNanos / 1e6, run.guardMatchNanos / 1e6,
             job.nanos / 1e6, job.ticks, job.maxNanos / 1e6,
             job.level.getServer().getAverageTickTimeNanos() / 1e6));
-        lines.add(String.format(java.util.Locale.ROOT, "world: %d light checks queued · %d section packets (%d entries, ~%d KiB) · %d border updates · %d chunks kept loaded · ~%.1f MiB prepared+undo",
-            job.writer.lightChecks(), job.writer.sectionsSent(), job.writer.packetEntries(),
+        lines.add(String.format(java.util.Locale.ROOT, "world: %d light checks queued · %d blocks lit by %d chunk light jobs · %d sections carved whole · %d section packets (%d entries, ~%d KiB) · %d border updates · %d chunks kept loaded · ~%.1f MiB prepared+undo",
+            job.writer.lightChecks(), job.writer.lightBatched(), job.writer.chunksRelit(), job.writer.wholeSections(), job.writer.sectionsSent(), job.writer.packetEntries(),
             (job.writer.sectionsSent() * 12L + job.writer.packetEntries() * 4L) / 1024, job.borderUpdates,
             job.tickets == null ? 0 : job.ticketCount, mib));
         lines.add(String.format(java.util.Locale.ROOT, "skipped: %d protected · %d guarded · %d unloaded sections%s",
@@ -960,9 +960,14 @@ public final class TerrainWorks {
     public static void benchChunkPackets(Boolean chunks) { benchChunkPackets = chunks; }
 
     /** Whether edits reach clients as whole lit chunks: the benchmark's choice, else the config's. */
+    private static final boolean FORCED_CHUNK_PACKETS = Boolean.getBoolean("calamidade.terrainChunkPackets");
+
     public static boolean chunkPackets() {
         Boolean bench = benchChunkPackets;
-        return bench != null ? bench : ServerConfig.terrainChunkPackets();
+        if (bench != null) return bench;
+        // The game tests can force it (-Dcalamidade.terrainChunkPackets=true) without a config file.
+        if (FORCED_CHUNK_PACKETS) return true;
+        return ServerConfig.terrainChunkPackets();
     }
 
     /** 0.21.x: the spawn shortcut line of the stats, for the benchmark header. */
