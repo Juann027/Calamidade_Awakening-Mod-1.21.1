@@ -28,6 +28,8 @@ def testeJogoDir = layout.projectDirectory.dir('run/teste-jogo').asFile
 def testFabulous = providers.gradleProperty('testFabulous').map { it.toBoolean() }.getOrElse(false)
 def testeClienteDir = layout.projectDirectory.dir('run/teste-cliente').asFile
 def testeMedicaoDir = layout.projectDirectory.dir('run/teste-medicao').asFile
+def autobenchWorldDir = layout.projectDirectory.dir('run/autobench-world').asFile
+def autobenchGameDir = layout.projectDirectory.dir('run/autobench-game').asFile
 neoForge {
     version = neoForgeVersion
     mods {
@@ -261,6 +263,27 @@ neoForge {
             gameDirectory = layout.projectDirectory.dir('run/teste-orfaos').asFile
             systemProperty 'calamidade.teste', 'orfaos'
             programArgument '--quickPlaySingleplayer'; programArgument 'teste'
+            programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
+            loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
+        }
+        // 0.22.x: world for the unattended autobenchmark (normal terrain, fixed seed); the server stops once it is up.
+        autobenchWorld {
+            server(); programArgument '--nogui'
+            sourceSet = sourceSets.testeJogo
+            gameDirectory = autobenchWorldDir
+            systemProperty 'calamidade.teste', 'mundo'
+            loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
+        }
+        // 0.22.x: unattended /autobenchmark in a client (xvfb-run -a ./gradlew autobenchGame -Pautobench.runs="a 1 scale;b 1 scale chunks").
+        autobenchGame {
+            client()
+            sourceSet = sourceSets.testeJogo
+            gameDirectory = autobenchGameDir
+            systemProperty 'calamidade.teste', 'autobench'
+            systemProperty 'calamidade.autobench.runs', providers.gradleProperty('autobench.runs').getOrElse('ci 1 scale;cichunks 1 scale chunks')
+            systemProperty 'calamidade.autobench.minutes', providers.gradleProperty('autobench.minutes').getOrElse('90')
+            jvmArgument '-Xmx6g'
+            programArgument '--quickPlaySingleplayer'; programArgument 'bench'
             programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
         }
@@ -1771,4 +1794,59 @@ tasks.register('checkWorldForge', JavaCompile) {
     classpath = files(tasks.named('jar').flatMap { it.archiveFile }) + sourceSets.main.compileClasspath
     destinationDirectory = layout.buildDirectory.dir('worldforge-consumer')
     options.compilerArgs.add('-proc:none')
+}
+
+// 0.22.x: unattended /autobenchmark (CI: .github/workflows/bench.yml). autobenchWorld makes a normal world with a fixed
+// seed on a dedicated server, autobenchGame opens it in a client and runs each command of -Pautobench.runs. Report in
+// run/autobench-game/calamidade-autobench.txt. On CI the client renders in software: compare rows of one run, and take
+// frame rates as not those of a real graphics card.
+def autobenchRender = providers.gradleProperty('autobench.view').getOrElse('16')
+def prepararAutobenchWorld = tasks.register('prepararAutobenchWorld') {
+    group = 'verification'
+    description = 'Writes run/autobench-world: eula and server.properties for a normal world with a fixed seed.'
+    doLast {
+        autobenchWorldDir.mkdirs()
+        ['world', 'logs'].each { project.delete(new File(autobenchWorldDir, it)) }
+        new File(autobenchWorldDir, 'eula.txt').text = 'eula=true\n'
+        new File(autobenchWorldDir, 'server.properties').text = [
+            'level-type=minecraft\\:normal', 'level-seed=' + providers.gradleProperty('autobench.seed').getOrElse('20261220'),
+            'online-mode=false', 'spawn-monsters=false', 'difficulty=peaceful', 'max-tick-time=-1', 'server-port=25589',
+            'view-distance=' + autobenchRender, 'simulation-distance=12', 'enable-rcon=false', 'spawn-protection=0'].join('\n') + '\n'
+    }
+}
+def prepararAutobenchGame = tasks.register('prepararAutobenchGame') {
+    group = 'verification'
+    description = 'Copies the autobench world to run/autobench-game/saves/bench and writes options.txt.'
+    mustRunAfter 'runAutobenchWorld'
+    doLast {
+        def world = new File(autobenchWorldDir, 'world')
+        if (!world.isDirectory()) throw new GradleException('prepararAutobenchGame: run ./gradlew runAutobenchWorld first')
+        ['saves', 'screenshots', 'logs', 'calamidade_bench'].each { project.delete(new File(autobenchGameDir, it)) }
+        project.delete(new File(autobenchGameDir, 'calamidade-autobench.txt'))
+        project.copy { from world; into new File(autobenchGameDir, 'saves/bench'); exclude 'session.lock' }
+        // Cheats on, so the script can make the player an operator.
+        new File(autobenchGameDir, 'options.txt').text = ['onboardAccessibility:false', 'pauseOnLostFocus:false',
+            'renderDistance:' + autobenchRender, 'simulationDistance:12', 'guiScale:2', 'tutorialStep:none',
+            'skipMultiplayerWarning:true', 'narrator:0', 'soundCategory_master:0.0', 'renderClouds:"false"',
+            'joinedFirstServer:true', 'maxFps:80', 'enableVsync:false'].join('\n') + '\n'
+        if (testeMods.isPresent()) project.copy { from(testeMods.get()) { include '*.jar' }; into new File(autobenchGameDir, 'mods') }
+    }
+}
+tasks.configureEach { task ->
+    if (task.name == 'runAutobenchWorld') task.dependsOn prepararAutobenchWorld
+    if (task.name == 'runAutobenchGame') { task.dependsOn prepararAutobenchGame; task.mustRunAfter 'runAutobenchWorld' }
+}
+tasks.register('autobenchGame') {
+    group = 'verification'
+    description = 'Makes the bench world and runs /autobenchmark unattended in a client (needs a display: xvfb-run).'
+    dependsOn 'runAutobenchWorld', 'runAutobenchGame'
+    doLast {
+        def report = new File(autobenchGameDir, 'calamidade-autobench.txt')
+        if (!report.exists()) throw new GradleException('autobenchGame: no report written')
+        def lines = report.readLines('UTF-8')
+        def failed = lines.findAll { it.startsWith('FAIL') }
+        if (!lines.contains('END autobench')) failed << 'FAIL script did not finish'
+        logger.lifecycle("autobenchGame: ${lines.size()} lines in ${report}")
+        if (!failed.isEmpty()) throw new GradleException('autobenchGame:\n' + failed.join('\n'))
+    }
 }

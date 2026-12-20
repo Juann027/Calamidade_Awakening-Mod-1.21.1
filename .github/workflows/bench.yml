@@ -1,0 +1,54 @@
+# Unattended /autobenchmark on CI (0.22.x). Runs on pushes to bench/** branches and by hand. It makes a normal world with
+# a fixed seed, opens it in a client under Xvfb with Mesa software rendering, runs each command of
+# .github/bench-runs.txt (one line each, the arguments after /autobenchmark, or several separated by ;) and uploads the
+# reports, the screenshots and the logs. Software rendering: server ticks and the client's light and packet work are
+# CPU work and comparable between rows of one run; frame rates are not those of a real graphics card. It never creates
+# tags or releases.
+name: Bench
+
+on:
+  push:
+    branches: ["bench/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Xvfb and Mesa
+        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb xauth libgl1-mesa-dri mesa-utils
+      - name: Host
+        run: nproc; free -g; lscpu | grep 'Model name'
+      - name: Run the benchmark
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "true"
+        run: |
+          runs="ci 1 scale;cichunks 1 scale chunks"
+          if [ -f .github/bench-runs.txt ]; then runs=$(grep -v '^#' .github/bench-runs.txt | grep -v '^ *$' | paste -sd ';'); fi
+          echo "Runs: $runs"
+          xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew autobenchGame "-Pautobench.runs=$runs" --console=plain
+      - name: Report
+        if: always()
+        run: cat run/autobench-game/calamidade-autobench.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-${{ github.sha }}
+          path: |
+            run/autobench-game/calamidade-autobench.txt
+            run/autobench-game/calamidade_bench/
+            run/autobench-game/screenshots/
+            run/autobench-game/logs/latest.log
+            run/autobench-world/logs/latest.log
+          if-no-files-found: warn
+          retention-days: 30
