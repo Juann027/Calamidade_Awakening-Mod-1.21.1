@@ -93,24 +93,24 @@ public final class OrbitalLance {
             Decal.ground(Point.center(), 64).pattern(Decal.Pattern.CRACKS).blend(Decal.Blend.MULTIPLY).color(SOOT).alpha(.95f)
                 .glow(0xffff8a30, 3).cooling(LENGTH - STRIKE, MAGMA).startAt("strike").fade(1, 80).persist(600).build());
         Effects.particles(LANCE,
-            ParticleEmitter.at(ground).ring(50, 4).burstAt("strike", 3000).radial(30).speed(4, 14).spread(25)
+            ParticleEmitter.at(ground).ring(50, 4).burstAt("strike", 1200).radial(30).speed(4, 14).spread(25)
                 .gravity(14).drag(.4f).lifetime(40, 90).size(.5f, 1.2f).colors(SOOT, 0xff4a3a30, ASH).texture(SMOKE)
-                .sheet(4, 2, 8, ParticleEmitter.Animation.RANDOM, 0).rotation(0, 360).spin(-90, 90).lit().maxParticles(3000).build(),
-            ParticleEmitter.at(ground).ring(50, 6).burstAt("strike", 2000).radial(40).speed(.5f, 2).spread(20)
+                .sheet(4, 2, 8, ParticleEmitter.Animation.RANDOM, 0).rotation(0, 360).spin(-90, 90).lit().maxParticles(1200).build(),
+            ParticleEmitter.at(ground).ring(50, 6).burstAt("strike", 700).radial(40).speed(.5f, 2).spread(20)
                 .acceleration(0, 1.5f, 0).drag(.5f).turbulence(1.5f, .15f).lifetime(160, 300).size(4, 9)
                 .sizeOverLife(Trail.Curve.smooth(.6f, 2.2f)).alphaOverLife(Trail.Curve.smoothPoints(0, .7f, .5f, 0))
                 .colors(0xffc8d4e8, 0xff9aa6bc, 0xffe8eef8).texture(SMOKE).sheet(4, 2, 8, ParticleEmitter.Animation.LIFETIME, 0)
-                .rotation(0, 360).spin(-6, 6).lit().maxParticles(2000).build(),
-            ParticleEmitter.along(lance).rate(1500).radial(8).lifetime(15, 30).size(.12f, .25f).colors(WHITE, COLD, BLUE)
+                .rotation(0, 360).spin(-6, 6).lit().maxParticles(700).build(),
+            ParticleEmitter.along(lance).rate(600).radial(8).lifetime(15, 30).size(.12f, .25f).colors(WHITE, COLD, BLUE)
                 .blend(Trail.Blend.ADDITIVE).intensity(4).facing(Facing.VELOCITY).stretch(.04f).texture(SPARK)
-                .emitPhase("strike").maxParticles(4096).build(),
+                .emitPhase("strike").maxParticles(1500).build(),
             ParticleEmitter.along(lock).rate(200).radial(.6f).lifetime(10, 20).size(.05f, .1f).colors(WHITE, BLUE)
                 .blend(Trail.Blend.ADDITIVE).intensity(3).emitPhase("lock").maxParticles(512).build(),
-            ParticleEmitter.at(Point.center(0, -10, 0)).disc(40).startAt("strike").rate(200).speed(5, 11).spread(10)
+            ParticleEmitter.at(Point.center(0, -10, 0)).disc(40).startAt("strike").rate(60).speed(5, 11).spread(10)
                 .acceleration(0, 3, 0).drag(.3f).turbulence(1, .3f).lifetime(120, 220).size(3, 6)
                 .sizeOverLife(Trail.Curve.smooth(.5f, 3)).alphaOverLife(Trail.Curve.smoothPoints(0, .55f, .35f, 0))
                 .colors(0xffe8eef8, 0xffb8c0d0, 0xff707888).texture(SMOKE).sheet(4, 2, 8, ParticleEmitter.Animation.LIFETIME, 0)
-                .rotation(0, 360).spin(-6, 6).lit().emitPhase("after").maxParticles(4096).build());
+                .rotation(0, 360).spin(-6, 6).lit().emitPhase("after").maxParticles(1200).build());
     }
 
     public static LiteralArgumentBuilder<CommandSourceStack> command() {

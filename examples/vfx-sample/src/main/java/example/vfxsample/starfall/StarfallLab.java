@@ -128,41 +128,41 @@ public final class StarfallLab {
         // Particles: ejecta, sparks, chunky debris, three dust walls riding the front, a steam column and embers.
         float r = Math.min(128, crater);
         Effects.particles(id,
-            ParticleEmitter.at(Point.center(0, 1, 0)).hemisphere(crater * .25f).burstAt("impact", 4096).speed(18, 55)
+            ParticleEmitter.at(Point.center(0, 1, 0)).hemisphere(crater * .25f).burstAt("impact", 2500).speed(18, 55)
                 .gravity(24).drag(.4f).lifetime(30, 70).size(.08f, .16f).colors(WHITE, GOLD, EMBER, MAGMA)
                 .blend(Trail.Blend.ADDITIVE).intensity(4).texture(SPARK).facing(Facing.VELOCITY).stretch(.05f)
-                .collide(Collision.BOUNCE, .3f, 2).maxParticles(4096).build(),
-            ParticleEmitter.at(Point.center(0, 2, 0)).hemisphere(crater * .3f).burstAt("impact", 2048).speed(10, 34)
+                .collide(Collision.BOUNCE, .3f, 2).maxParticles(2500).build(),
+            ParticleEmitter.at(Point.center(0, 2, 0)).hemisphere(crater * .3f).burstAt("impact", 800).speed(10, 34)
                 .gravity(28).drag(.2f).lifetime(50, 110).size(.5f, 1.4f).colors(SOOT, 0xff4a3a30, ASH)
                 .texture(SMOKE).sheet(4, 2, 8, ParticleEmitter.Animation.RANDOM, 0).rotation(0, 360).spin(-180, 180)
-                .lit().collide(Collision.SETTLE, 0, 1).maxParticles(2048).build(),
-            ParticleEmitter.at(Point.center(0, 1, 0)).ring(r * .5f, 6).burstAt("impact", 1600).radial(26).speed(.5f, 3)
+                .lit().collide(Collision.SETTLE, 0, 1).maxParticles(800).build(),
+            ParticleEmitter.at(Point.center(0, 1, 0)).ring(r * .5f, 6).burstAt("impact", 500).radial(26).speed(.5f, 3)
                 .spread(40).acceleration(0, 2.2f, 0).drag(.9f).turbulence(1.4f, .2f).lifetime(140, 260)
                 .size(3, 6.5f).sizeOverLife(Trail.Curve.smooth(.5f, 2.4f)).alphaOverLife(Trail.Curve.smoothPoints(0, .8f, .55f, 0))
                 .colors(0xff9a9086, ASH, 0xffc8c0b6).texture(SMOKE).sheet(4, 2, 8, ParticleEmitter.Animation.LIFETIME, 0)
-                .rotation(0, 360).spin(-10, 10).lit().maxParticles(1600).build(),
-            ParticleEmitter.at(Point.center(0, 1, 0)).ring(r, 10).burstAtTick(IMPACT + 8, 2000).radial(48).speed(.5f, 2)
+                .rotation(0, 360).spin(-10, 10).lit().maxParticles(500).build(),
+            ParticleEmitter.at(Point.center(0, 1, 0)).ring(r, 10).burstAtTick(IMPACT + 8, 700).radial(48).speed(.5f, 2)
                 .spread(30).acceleration(0, 1.6f, 0).drag(.6f).turbulence(1.6f, .15f).lifetime(160, 300)
                 .size(4, 8).sizeOverLife(Trail.Curve.smooth(.6f, 2.2f)).alphaOverLife(Trail.Curve.smoothPoints(0, .7f, .5f, 0))
                 .colors(0xffa09890, ASH, 0xffd8d0c6).texture(SMOKE).sheet(4, 2, 8, ParticleEmitter.Animation.LIFETIME, 0)
-                .rotation(0, 360).spin(-8, 8).lit().maxParticles(2000).build(),
-            ParticleEmitter.at(Point.center(0, 1, 0)).ring(Math.min(128, r * 1.6f), 14).burstAtTick(IMPACT + 16, 2400)
+                .rotation(0, 360).spin(-8, 8).lit().maxParticles(700).build(),
+            ParticleEmitter.at(Point.center(0, 1, 0)).ring(Math.min(128, r * 1.6f), 14).burstAtTick(IMPACT + 16, 900)
                 .radial(64).speed(.5f, 2).spread(30).acceleration(0, 1.2f, 0).drag(.45f).turbulence(1.8f, .12f)
                 .lifetime(180, 320).size(5, 10).sizeOverLife(Trail.Curve.smooth(.6f, 2)).alphaOverLife(Trail.Curve.smoothPoints(0, .6f, .45f, 0))
                 .colors(0xffb0a8a0, 0xffd8d0c6, 0xffe8e2da).texture(SMOKE).sheet(4, 2, 8, ParticleEmitter.Animation.LIFETIME, 0)
-                .rotation(0, 360).spin(-6, 6).lit().maxParticles(2400).build(),
-            ParticleEmitter.at(Point.center(0, 0, 0)).disc(crater * .35f).startAt("impact").rate(220).speed(4, 9).spread(12)
+                .rotation(0, 360).spin(-6, 6).lit().maxParticles(900).build(),
+            ParticleEmitter.at(Point.center(0, 0, 0)).disc(crater * .35f).startAt("impact").rate(60).speed(4, 9).spread(12)
                 .acceleration(0, 3, 0).drag(.3f).turbulence(1, .3f).lifetime(120, 220).size(2.5f, 5)
                 .sizeOverLife(Trail.Curve.smooth(.5f, 3)).alphaOverLife(Trail.Curve.smoothPoints(0, .55f, .35f, 0))
                 .colors(0xffe8e8f0, 0xffb8b8c8, 0xff707080).texture(SMOKE).sheet(4, 2, 8, ParticleEmitter.Animation.LIFETIME, 0)
-                .rotation(0, 360).spin(-6, 6).lit().emitPhase("after").maxParticles(4096).build(),
-            ParticleEmitter.at(Point.center(0, 0, 0)).disc(crater * .8f).startAt("impact").rate(160).speed(.8f, 3).spread(30)
+                .rotation(0, 360).spin(-6, 6).lit().emitPhase("after").maxParticles(1200).build(),
+            ParticleEmitter.at(Point.center(0, 0, 0)).disc(crater * .8f).startAt("impact").rate(80).speed(.8f, 3).spread(30)
                 .acceleration(0, 1.2f, 0).drag(.4f).turbulence(1.4f, .5f).lifetime(60, 140).size(.08f, .14f)
                 .colors(0xffffe8a0, GOLD, EMBER, MAGMA).alphaOverLife(Trail.Curve.points(1, 1, .8f, 0)).texture(EMBERS)
                 .sheet(4, 1, 4, ParticleEmitter.Animation.RANDOM, 0).pixelated().blend(Trail.Blend.ADDITIVE).intensity(3)
-                .track(ParticleEmitter.Param.RATE, "heat").maxParticles(2048).build(),
-            ParticleEmitter.along(pillar).rate(600).radial(3).lifetime(20, 40).size(.1f, .2f).colors(WHITE, ICE)
-                .blend(Trail.Blend.ADDITIVE).intensity(3).emitPhase("pillar").maxParticles(1024).build());
+                .track(ParticleEmitter.Param.RATE, "heat").maxParticles(1000).build(),
+            ParticleEmitter.along(pillar).rate(300).radial(3).lifetime(20, 40).size(.1f, .2f).colors(WHITE, ICE)
+                .blend(Trail.Blend.ADDITIVE).intensity(3).emitPhase("pillar").maxParticles(600).build());
 
         // Ground: cracks racing out past the rim, a scorched ring and the glowing core.
         float decal = Math.min(Decal.MAX_SIZE, crater * 1.1f);

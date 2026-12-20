@@ -161,6 +161,13 @@ final class AutobenchScript implements Runnable {
                 line("# config not changed: " + failure);
             }
         });
+        // Watch from above (45 blocks over the ground, looking down 25 degrees), so trees do not hide the impact.
+        onServer(() -> {
+            var spawn = level().getSharedSpawnPos();
+            int y = level().getHeight(Heightmap.Types.MOTION_BLOCKING, spawn.getX(), spawn.getZ());
+            player().teleportTo(level(), spawn.getX() + .5, y + 45, spawn.getZ() + .5, 0, 25);
+        });
+        ticks(60);
         int result = command(() -> server().getCommands().getDispatcher().execute(command, source()));
         if (result <= 0) {
             line("FAIL /" + command + " did not start (" + result + ")");
@@ -173,7 +180,12 @@ final class AutobenchScript implements Runnable {
             long due = t0 + (long) shot * every;
             long wait = due - System.currentTimeMillis();
             if (wait > 0) Thread.sleep(wait);
-            screenshot(String.format(java.util.Locale.ROOT, "%s-%03d-t%05d", name, shot, System.currentTimeMillis() - t0));
+            long s0 = System.currentTimeMillis();
+            screenshot(String.format(java.util.Locale.ROOT, "%s-%03d-t%05d", name, shot, s0 - t0));
+            long took = System.currentTimeMillis() - s0;
+            // Where the time goes: a picture waits for the next frame, so a long wait is a long frame.
+            line(String.format(java.util.Locale.ROOT, "#   t %5.1f s · picture waited %d ms · fps %d · server tick %.1f ms",
+                (s0 - t0) / 1000.0, took, mc.getFps(), server().getAverageTickTimeNanos() / 1e6));
             shot++;
         }
         line("# " + shot + " pictures of /" + command + "; fps now " + onClient(() -> mc.getFps()));
