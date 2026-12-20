@@ -1,0 +1,135 @@
+== Server thread: 4231 samples
+-- self
+ 15.8% net.minecraft.world.level.chunk.PalettedContainer.get
+  7.7% net.minecraft.server.level.DistanceManager$FixedPlayerDistanceChunkTracker.runAllUpdates
+  5.3% net.minecraft.world.ticks.LevelTicks.sortContainersToTick
+  5.0% net.minecraft.server.level.ChunkHolder.getTickingChunk
+  3.5% net.minecraft.server.level.ChunkMap.saveChunkIfNeeded
+  2.3% net.minecraft.tags.TagKey.equals
+  2.0% net.minecraft.util.SimpleBitStorage.<init>
+  1.9% it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap.get
+  1.7% net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase.randomTick
+  1.4% net.minecraft.server.level.DistanceManager.purgeStaleTickets
+  1.4% net.minecraft.world.level.pathfinder.PathTypeCache.compute
+  1.4% net.minecraft.server.level.ChunkHolder.broadcastChanges
+  1.4% it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap.get
+  1.2% net.minecraft.world.level.BlockCollisions.computeNext
+  1.2% net.minecraft.util.CrudeIncrementalIntIdentityHashBiMap.byId
+  1.0% net.minecraft.server.level.ServerChunkCache.getChunk
+  0.9% net.minecraft.util.SimpleBitStorage.unpack
+  0.9% net.minecraft.world.level.NaturalSpawner.createState
+  0.9% net.minecraft.server.level.GenerationChunkHolder.getChunkIfPresentUnchecked
+  0.9% it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap.get
+  0.8% com.google.common.collect.RegularImmutableMap.get
+  0.8% net.minecraft.util.CrudeIncrementalIntIdentityHashBiMap.indexOf
+  0.8% net.neoforged.bus.EventBus.post
+  0.8% it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap.get
+  0.6% it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap.find
+  0.6% java.util.Comparator.lambda$comparingLong$6043328a$1
+  0.5% com.google.common.collect.Iterators$1.hasNext
+  0.5% net.minecraft.client.multiplayer.ClientLevel.lambda$tickEntities$4
+  0.5% java.util.HashMap.getNode
+  0.5% net.minecraft.world.level.LevelReader.getChunk
+-- self with callers
+  7.7% net.minecraft.server.level.DistanceManager$FixedPlayerDistanceChunkTracker.runAllUpdates  <  net.minecraft.server.level.DistanceManager.hasPlayersNearby  <  net.minecraft.server.level.ChunkMap.anyPlayerCloseEnoughForSpawning  <  net.minecraft.server.level.ServerChunkCache.tickChunks  <  net.minecraft.server.level.ServerChunkCache.tick
+  7.1% net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.LevelChunkSection.getBlockState  <  net.minecraft.server.level.ServerLevel.tickChunk  <  net.minecraft.server.level.ServerChunkCache.tickChunks
+  5.3% net.minecraft.world.ticks.LevelTicks.sortContainersToTick  <  net.minecraft.world.ticks.LevelTicks.collectTicks  <  net.minecraft.world.ticks.LevelTicks.tick  <  net.minecraft.server.level.ServerLevel.tick  <  net.minecraft.server.MinecraftServer.tickChildren
+  5.0% net.minecraft.server.level.ChunkHolder.getTickingChunk  <  net.minecraft.server.level.ServerChunkCache.tickChunks  <  net.minecraft.server.level.ServerChunkCache.tick  <  net.minecraft.server.level.ServerLevel.tick  <  net.minecraft.server.MinecraftServer.tickChildren
+  3.5% net.minecraft.server.level.ChunkMap.saveChunkIfNeeded  <  net.minecraft.server.level.ChunkMap.processUnloads  <  net.minecraft.server.level.ChunkMap.tick  <  net.minecraft.server.level.ServerChunkCache.tick  <  net.minecraft.server.level.ServerLevel.tick
+  2.2% net.minecraft.tags.TagKey.equals  <  java.util.ImmutableCollections$SetN.probe  <  java.util.ImmutableCollections$SetN.contains  <  net.minecraft.core.Holder$Reference.is  <  net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase.is
+  2.2% net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.LevelChunkSection.getBlockState  <  net.minecraft.world.level.chunk.LevelChunk.getBlockState  <  net.minecraft.world.level.PathNavigationRegion.getBlockState
+  2.2% net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.LevelChunkSection.getBlockState  <  net.minecraft.world.level.chunk.LevelChunk.getBlockState  <  net.minecraft.world.level.BlockCollisions.computeNext
+  2.0% net.minecraft.util.SimpleBitStorage.<init>  <  net.minecraft.world.level.chunk.PalettedContainer.pack  <  net.minecraft.world.level.chunk.PalettedContainer.lambda$codec$5  <  com.mojang.serialization.Encoder$1.encode  <  com.mojang.serialization.Codec$2.encode
+  1.7% net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase.randomTick  <  net.minecraft.server.level.ServerLevel.tickChunk  <  net.minecraft.server.level.ServerChunkCache.tickChunks  <  net.minecraft.server.level.ServerChunkCache.tick  <  net.minecraft.server.level.ServerLevel.tick
+  1.6% net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.LevelChunkSection.getBlockState  <  net.minecraft.world.level.chunk.LevelChunk.getBlockState  <  net.minecraft.world.level.Level.getBlockState
+  1.4% net.minecraft.server.level.DistanceManager.purgeStaleTickets  <  net.minecraft.server.level.ServerChunkCache.tick  <  net.minecraft.server.level.ServerLevel.tick  <  net.minecraft.server.MinecraftServer.tickChildren  <  net.minecraft.server.MinecraftServer.tickServer
+  1.4% net.minecraft.server.level.ChunkHolder.broadcastChanges  <  net.minecraft.server.level.ServerChunkCache.lambda$tickChunks$3  <  java.util.ArrayList.forEach  <  net.minecraft.server.level.ServerChunkCache.tickChunks  <  net.minecraft.server.level.ServerChunkCache.tick
+  1.2% net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.LevelChunkSection.getFluidState  <  net.minecraft.world.level.chunk.LevelChunk.getFluidState  <  net.minecraft.world.level.chunk.LevelChunk.getFluidState
+  1.2% net.minecraft.world.level.pathfinder.PathTypeCache.compute  <  net.minecraft.world.level.pathfinder.PathTypeCache.getOrCompute  <  net.minecraft.world.level.pathfinder.PathfindingContext.getPathTypeFromState  <  net.minecraft.world.level.pathfinder.WalkNodeEvaluator.checkNeighbourBlocks  <  net.minecraft.world.level.pathfinder.WalkNodeEvaluator.getPathTypeStatic
+  1.1% net.minecraft.util.CrudeIncrementalIntIdentityHashBiMap.byId  <  net.minecraft.world.level.chunk.HashMapPalette.valueFor  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.LevelChunkSection.getBlockState
+  1.1% net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.LevelChunkSection.getNoiseBiome  <  net.minecraft.world.level.chunk.ChunkAccess.getNoiseBiome  <  net.minecraft.world.level.NaturalSpawner.getRoughBiome
+  0.9% net.minecraft.util.SimpleBitStorage.unpack  <  net.minecraft.world.level.chunk.PalettedContainer.pack  <  net.minecraft.world.level.chunk.PalettedContainer.lambda$codec$5  <  com.mojang.serialization.Encoder$1.encode  <  com.mojang.serialization.Codec$2.encode
+  0.9% net.minecraft.world.level.NaturalSpawner.createState  <  net.minecraft.server.level.ServerChunkCache.tickChunks  <  net.minecraft.server.level.ServerChunkCache.tick  <  net.minecraft.server.level.ServerLevel.tick  <  net.minecraft.server.MinecraftServer.tickChildren
+  0.8% it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap.get  <  net.minecraft.server.level.TickingTracker.getLevel  <  net.minecraft.server.level.DistanceManager.inEntityTickingRange  <  net.minecraft.server.level.ChunkMap.tick  <  net.minecraft.server.level.ServerChunkCache.tick
+  0.8% net.minecraft.server.level.GenerationChunkHolder.getChunkIfPresentUnchecked  <  net.minecraft.server.level.GenerationChunkHolder.getLatestChunk  <  net.minecraft.server.level.ChunkMap.saveChunkIfNeeded  <  net.minecraft.server.level.ChunkMap.processUnloads  <  net.minecraft.server.level.ChunkMap.tick
+  0.8% net.minecraft.server.level.ServerChunkCache.getChunk  <  net.minecraft.world.level.Level.getChunk  <  net.minecraft.world.level.LevelReader.getChunk  <  net.minecraft.world.level.Level.getChunk  <  net.minecraft.world.level.Level.getBlockState
+  0.8% net.minecraft.util.CrudeIncrementalIntIdentityHashBiMap.indexOf  <  net.minecraft.util.CrudeIncrementalIntIdentityHashBiMap.getId  <  net.minecraft.world.level.chunk.HashMapPalette.idFor  <  net.minecraft.world.level.chunk.PalettedContainer.lambda$pack$11  <  net.minecraft.world.level.chunk.PalettedContainer.swapPalette
+  0.7% net.minecraft.world.level.BlockCollisions.computeNext  <  com.google.common.collect.AbstractIterator.tryToComputeNext  <  com.google.common.collect.AbstractIterator.hasNext  <  com.google.common.collect.ImmutableCollection$Builder.addAll  <  com.google.common.collect.ImmutableList$Builder.addAll
+  0.6% java.util.Comparator.lambda$comparingLong$6043328a$1  <  net.minecraft.server.level.Ticket.compareTo  <  net.minecraft.server.level.Ticket.compareTo  <  java.util.Comparators$NaturalOrderComparator.compare  <  java.util.Comparators$NaturalOrderComparator.compare
+  0.5% com.google.common.collect.Iterators$1.hasNext  <  net.minecraft.world.level.entity.EntitySection.getEntities  <  net.minecraft.world.level.entity.EntitySectionStorage.lambda$getEntities$1  <  net.minecraft.world.level.entity.EntitySectionStorage.forEachAccessibleNonEmptySection  <  net.minecraft.world.level.entity.EntitySectionStorage.getEntities
+  0.5% net.minecraft.client.multiplayer.ClientLevel.lambda$tickEntities$4  <  net.minecraft.world.level.entity.EntityTickList.forEach  <  net.minecraft.server.level.ServerLevel.tick  <  net.minecraft.server.MinecraftServer.tickChildren  <  net.minecraft.server.MinecraftServer.tickServer
+  0.4% net.minecraft.world.entity.ai.goal.GoalSelector.tick  <  net.minecraft.world.entity.Mob.serverAiStep  <  net.minecraft.world.entity.LivingEntity.aiStep  <  net.minecraft.world.entity.Mob.aiStep  <  net.minecraft.world.entity.AgeableMob.aiStep
+  0.4% net.minecraft.world.level.pathfinder.NodeEvaluator.isBurningBlock  <  net.neoforged.neoforge.common.extensions.IBlockExtension.getAdjacentBlockPathType  <  net.neoforged.neoforge.common.extensions.IBlockStateExtension.getAdjacentBlockPathType  <  net.minecraft.world.level.pathfinder.WalkNodeEvaluator.checkNeighbourBlocks  <  net.minecraft.world.level.pathfinder.WalkNodeEvaluator.getPathTypeStatic
+  0.4% net.minecraft.server.level.ChunkResult$Success.ifSuccess  <  net.minecraft.server.level.ServerChunkCache.getFullChunk  <  net.minecraft.world.level.NaturalSpawner.createState  <  net.minecraft.server.level.ServerChunkCache.tickChunks  <  net.minecraft.server.level.ServerChunkCache.tick
+  0.4% net.minecraft.world.level.chunk.PalettedContainer.lambda$pack$11  <  net.minecraft.world.level.chunk.PalettedContainer.swapPalette  <  net.minecraft.world.level.chunk.PalettedContainer.pack  <  net.minecraft.world.level.chunk.PalettedContainer.lambda$codec$5  <  com.mojang.serialization.Encoder$1.encode
+  0.4% com.google.common.collect.RegularImmutableMap.get  <  com.google.common.collect.RegularImmutableMap.get  <  net.minecraft.world.entity.ai.attributes.AttributeSupplier.getAttributeInstance  <  net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue  <  net.minecraft.world.entity.ai.attributes.AttributeMap.getValue
+  0.4% it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap.get  <  net.minecraft.world.level.lighting.SkyLightSectionStorage.getLightValue  <  net.minecraft.world.level.lighting.SkyLightSectionStorage.getLightValue  <  net.minecraft.world.level.lighting.LightEngine.getLightValue  <  net.minecraft.world.level.lighting.LevelLightEngine.getRawBrightness
+  0.4% net.minecraft.world.level.chunk.LevelChunk$BoundTickingBlockEntity.isRemoved  <  net.minecraft.world.level.chunk.LevelChunk$RebindableTickingBlockEntityWrapper.isRemoved  <  net.minecraft.world.level.Level.tickBlockEntities  <  net.minecraft.server.level.ServerLevel.tick  <  net.minecraft.server.MinecraftServer.tickChildren
+  0.4% java.util.concurrent.locks.AbstractQueuedSynchronizer.signalNext  <  java.util.concurrent.locks.AbstractQueuedSynchronizer.release  <  java.util.concurrent.locks.ReentrantLock.unlock  <  net.minecraft.util.ThreadingDetector.checkAndLock  <  net.minecraft.world.level.chunk.PalettedContainer.acquire
+  0.4% it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap.get  <  net.minecraft.world.level.lighting.DataLayerStorageMap.getLayer  <  net.minecraft.world.level.lighting.LayerLightSectionStorage.getDataLayer  <  net.minecraft.world.level.lighting.LayerLightSectionStorage.getDataLayer  <  net.minecraft.world.level.lighting.LayerLightSectionStorage.getDataLayerData
+  0.4% java.util.Arrays.binarySearch  <  net.minecraft.util.SortedArraySet.findIndex  <  net.minecraft.util.SortedArraySet.addOrGet  <  net.minecraft.server.level.DistanceManager.addTicket  <  net.minecraft.server.level.DistanceManager.addTicket
+  0.4% it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap.get  <  java.util.Map.computeIfAbsent  <  net.minecraft.world.entity.ai.attributes.AttributeMap.getInstance  <  net.minecraft.world.entity.LivingEntity.getAttribute  <  net.minecraft.world.entity.LivingEntity.decreaseAirSupply
+  0.4% net.minecraft.world.level.material.FluidState.isRandomlyTicking  <  net.minecraft.server.level.ServerLevel.tickChunk  <  net.minecraft.server.level.ServerChunkCache.tickChunks  <  net.minecraft.server.level.ServerChunkCache.tick  <  net.minecraft.server.level.ServerLevel.tick
+  0.4% net.minecraft.world.level.chunk.LinearPalette.valueFor  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.LevelChunkSection.getBlockState  <  net.minecraft.server.level.ServerLevel.tickChunk
+-- total
+ 27.5% net.minecraft.server.level.ServerChunkCache.tickChunks
+ 26.0% net.minecraft.server.level.ServerChunkCache.tick
+ 21.7% net.minecraft.server.level.ServerLevel.tick
+ 17.5% net.minecraft.world.level.chunk.PalettedContainer.get
+ 15.2% net.minecraft.world.level.chunk.LevelChunkSection.getBlockState
+ 15.2% net.minecraft.server.MinecraftServer.tickChildren
+ 10.2% net.minecraft.server.level.ServerLevel.tickChunk
+  7.8% net.minecraft.server.level.ChunkMap.anyPlayerCloseEnoughForSpawning
+  7.8% net.minecraft.server.level.DistanceManager.hasPlayersNearby
+  7.8% net.minecraft.server.level.DistanceManager$FixedPlayerDistanceChunkTracker.runAllUpdates
+  6.4% net.minecraft.world.level.chunk.LevelChunk.getBlockState
+  6.4% net.minecraft.server.level.ChunkMap.tick
+  5.8% net.minecraft.world.ticks.LevelTicks.collectTicks
+  5.8% net.minecraft.world.ticks.LevelTicks.sortContainersToTick
+  5.6% net.minecraft.world.ticks.LevelTicks.tick
+  5.2% net.minecraft.server.level.ChunkHolder.getTickingChunk
+  4.9% net.minecraft.server.level.ChunkMap.processUnloads
+  4.8% net.minecraft.server.level.ChunkMap.saveChunkIfNeeded
+  4.5% net.minecraft.world.level.BlockCollisions.computeNext
+  3.7% com.mojang.serialization.Encoder$1.encode
+  3.5% net.minecraft.world.level.chunk.PalettedContainer.pack
+  3.5% net.minecraft.world.level.chunk.PalettedContainer.lambda$codec$5
+  3.3% com.mojang.serialization.Codec$2.encode
+  3.3% net.minecraft.world.entity.LivingEntity.aiStep
+  2.8% net.minecraft.world.level.Level.getBlockState
+  2.8% net.minecraft.core.Holder$Reference.is
+  2.6% net.minecraft.world.entity.Mob.serverAiStep
+  2.6% java.util.ImmutableCollections$SetN.probe
+  2.6% net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase.is
+  2.6% net.minecraft.server.MinecraftServer.tickServer
+  2.5% java.util.ImmutableCollections$SetN.contains
+  2.4% net.minecraft.world.level.pathfinder.WalkNodeEvaluator.getPathTypeStatic
+  2.4% net.minecraft.world.entity.Mob.aiStep
+  2.4% net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase.randomTick
+  2.3% net.minecraft.tags.TagKey.equals
+  2.3% net.minecraft.world.level.NaturalSpawner.createState
+  2.2% com.google.common.collect.AbstractIterator.tryToComputeNext
+  2.2% net.minecraft.world.level.PathNavigationRegion.getBlockState
+  2.2% net.minecraft.world.level.pathfinder.WalkNodeEvaluator.checkNeighbourBlocks
+  2.1% net.minecraft.world.level.Level.getChunk
+  2.1% com.google.common.collect.AbstractIterator.hasNext
+  2.0% net.minecraft.util.SimpleBitStorage.<init>
+  1.9% it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap.get
+  1.8% net.minecraft.server.level.TickingTracker.getLevel
+  1.7% net.minecraft.world.level.pathfinder.PathTypeCache.compute
+  1.7% net.minecraft.world.level.pathfinder.PathTypeCache.getOrCompute
+  1.7% net.minecraft.server.level.DistanceManager.purgeStaleTickets
+  1.7% net.minecraft.world.level.pathfinder.PathfindingContext.getPathTypeFromState
+  1.6% net.minecraft.world.level.LevelReader.getChunk
+  1.6% net.minecraft.world.level.entity.EntityTickList.forEach
+  1.5% net.minecraft.server.level.ServerChunkCache.getChunk
+  1.5% net.minecraft.world.level.entity.EntitySectionStorage.forEachAccessibleNonEmptySection
+  1.4% net.neoforged.bus.EventBus.post
+  1.4% java.util.ArrayList.forEach
+  1.4% net.minecraft.world.level.chunk.PalettedContainer.lambda$pack$11
+  1.4% net.minecraft.server.level.ChunkHolder.broadcastChanges
+  1.4% net.minecraft.server.level.ServerChunkCache.lambda$tickChunks$3
+  1.4% net.minecraft.server.level.ServerLevel.lambda$tick$2
+  1.4% it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap.get
+  1.4% net.minecraft.world.level.pathfinder.WalkNodeEvaluator.getNeighbors
+== Render thread: 0 samples
