@@ -1,8 +1,8 @@
 # Visual survey of the sample's hero demos (pictures only).
+/vfxsample lance|20|800
 /vfxsample impact hero|10|1000
 /vfxsample terrain hero|12|1000
 /vfxsample beam hero|10|1000
 /vfxsample particle hero|10|1000
 /vfxsample surface hero|10|1000
 /vfxsample material hero|10|1000
-/vfxsample lance|20|800
