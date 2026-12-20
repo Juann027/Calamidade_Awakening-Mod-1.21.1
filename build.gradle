@@ -1829,7 +1829,13 @@ def prepararAutobenchGame = tasks.register('prepararAutobenchGame') {
             'renderDistance:' + autobenchRender, 'simulationDistance:12', 'guiScale:2', 'tutorialStep:none',
             'skipMultiplayerWarning:true', 'narrator:0', 'soundCategory_master:0.0', 'renderClouds:"false"',
             'joinedFirstServer:true', 'maxFps:80', 'enableVsync:false'].join('\n') + '\n'
+        project.delete(new File(autobenchGameDir, 'mods'))
         if (testeMods.isPresent()) project.copy { from(testeMods.get()) { include '*.jar' }; into new File(autobenchGameDir, 'mods') }
+        // -Pautobench.sample=true: the vfx-sample in mods/ (build it first: ./gradlew dist, then -p examples/vfx-sample build).
+        if (providers.gradleProperty('autobench.sample').getOrElse('false').toBoolean()) {
+            if (labSample.isEmpty()) throw new GradleException('prepararAutobenchGame: build the vfx-sample first')
+            project.copy { from labSample; into new File(autobenchGameDir, 'mods') }
+        }
     }
 }
 tasks.configureEach { task ->

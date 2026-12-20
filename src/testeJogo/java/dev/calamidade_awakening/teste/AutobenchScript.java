@@ -61,7 +61,8 @@ final class AutobenchScript implements Runnable {
             String runs = System.getProperty("calamidade.autobench.runs", "ci 1 scale;cichunks 1 scale chunks");
             for (String args : runs.split(";")) {
                 args = args.trim();
-                if (!args.isEmpty()) bench(args);
+                if (args.startsWith("/")) watch(args.substring(1));
+                else if (!args.isEmpty()) bench(args);
             }
             write("END autobench", true);
         } catch (Throwable failure) {
@@ -133,6 +134,35 @@ final class AutobenchScript implements Runnable {
         line("# report " + report.getFileName() + " after " + (System.currentTimeMillis() - t0) / 1000 + " s");
         for (String l : Files.readAllLines(report, StandardCharsets.UTF_8)) line(l);
         ticks(100);
+    }
+
+    /**
+     * Runs a command (an effect of the vfx-sample, say) and takes a picture every {@code every} milliseconds for
+     * {@code seconds}: {@code "/vfxsample starfall|24|400"}. The pictures go to screenshots/ for a look at the visuals.
+     */
+    private void watch(String spec) throws Exception {
+        String[] parts = spec.split("\\|");
+        String command = parts[0].trim();
+        int seconds = parts.length > 1 ? Integer.parseInt(parts[1].trim()) : 20;
+        int every = parts.length > 2 ? Integer.parseInt(parts[2].trim()) : 500;
+        line("# /" + command + " (pictures every " + every + " ms for " + seconds + " s)");
+        int result = command(() -> server().getCommands().getDispatcher().execute(command, source()));
+        if (result <= 0) {
+            line("FAIL /" + command + " did not start (" + result + ")");
+            return;
+        }
+        long t0 = System.currentTimeMillis();
+        String name = command.replaceAll("[^A-Za-z0-9]+", "-");
+        int shot = 0;
+        while (System.currentTimeMillis() - t0 < seconds * 1000L) {
+            long due = t0 + (long) shot * every;
+            long wait = due - System.currentTimeMillis();
+            if (wait > 0) Thread.sleep(wait);
+            screenshot(String.format(java.util.Locale.ROOT, "%s-%03d-t%05d", name, shot, System.currentTimeMillis() - t0));
+            shot++;
+        }
+        line("# " + shot + " pictures of /" + command + "; fps now " + onClient(() -> mc.getFps()));
+        ticks(60);
     }
 
     private boolean groundAheadLoaded() {
