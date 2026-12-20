@@ -1,0 +1,14 @@
+# Calamidade_Awakening: unattended autobenchmark, 2026-12-20T08:39:46.217365319
+# renderer llvmpipe (LLVM 22.1.2, 256 bits)
+# ground 352 blocks ahead loaded after 134 s
+# chunks around the player rendered after 164 s
+# /vfxsample starfall (pictures every 400 ms for 24 s)
+# > Starfall: the star falls 90 blocks ahead; the crater needs terrainMaxVolume of 500000 or more (and looks best with terrainChunkPackets on)
+# 14 pictures of /vfxsample starfall; fps now 3
+# /vfxsample lance (pictures every 400 ms for 22 s)
+# > Orbital Lance: locking on 110 blocks ahead; the shaft needs terrainMaxVolume of 1000000 or more
+# 56 pictures of /vfxsample lance; fps now 4
+# /vfxsample impact hero (pictures every 500 ms for 12 s)
+# > Impact Laboratory: hero (1)
+# 25 pictures of /vfxsample impact hero; fps now 3
+END autobench
