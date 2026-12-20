@@ -46,7 +46,7 @@ final class TerrainWriter {
     private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
     private final Map<Long, Touched> touched = new LinkedHashMap<>();
     /** Every position written by this writer (0.11.1): the inside of the outer shell ({@link TerrainBorder}). */
-    private final LongOpenHashSet positions = new LongOpenHashSet();
+    private final WrittenSet positions = new WrittenSet();
     private Touched current;
     private int written, sectionsSent;
     /** (0.16.6) Light checks queued and section packet entries sent (diagnostics). */
@@ -56,6 +56,8 @@ final class TerrainWriter {
     private final boolean chunkPackets;
     /** (0.22.x) Chunks to light once at the end of the batch from their sources, and blocks lit that way. */
     private final it.unimi.dsi.fastutil.longs.LongOpenHashSet relight = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+    /** The chunk added to {@link #relight} last, so a run of blocks in one chunk adds it once. */
+    private long lastRelight = Long.MIN_VALUE;
     private long lightBatched;
     private int chunksRelit, wholeSections;
 
@@ -161,7 +163,11 @@ final class TerrainWriter {
             // chunk is lit once per batch from its sources (as chunk generation does) instead of one check per block.
             // Removed light sources and placed blocks can darken, so they keep their own check.
             if (chunkPackets && target.isAir() && old.getLightEmission() == 0) {
-                relight.add(t.chunk.getPos().toLong());
+                long chunkKey = t.chunk.getPos().toLong();
+                if (chunkKey != lastRelight) {
+                    relight.add(chunkKey);
+                    lastRelight = chunkKey;
+                }
                 lightBatched++;
             } else {
                 light.checkBlock(fixed);
@@ -201,8 +207,8 @@ final class TerrainWriter {
      * (0.22.x) Carves the current section to air in one swap, the way The Shooting Star's carving engine does: a new
      * empty section (same biomes) replaces it, and the section status, sky light sources and heightmaps are updated per
      * column instead of per block; the chunk is lit once per batch and sent whole. The caller recorded the old states.
-     * Only the six faces go to {@link #writtenPositions()}: the outer shell only looks outward from written blocks, and
-     * an inner block has no unwritten neighbour. Returns the blocks that were not air.
+     * The whole section is marked written and only its six faces are listed for the outer shell's scan: an inner
+     * block has no unwritten neighbour. Returns the blocks that were not air.
      */
     int carveWhole() {
         Touched t = current;
@@ -238,25 +244,20 @@ final class TerrainWriter {
         }
         relight.add(t.chunk.getPos().toLong());
         lightBatched += solid;
-        int sx = t.sectionPos.minBlockX(), sz = t.sectionPos.minBlockZ();
-        for (int y = 0; y < 16; y++)
-            for (int z = 0; z < 16; z++)
-                for (int x = 0; x < 16; x++)
-                    if (x == 0 || x == 15 || y == 0 || y == 15 || z == 0 || z == 15)
-                        positions.add(BlockPos.asLong(sx + x, bottom + y, sz + z));
+        positions.addSection(t.sectionPos.x(), t.sectionPos.y(), t.sectionPos.z());
         t.changed.add((short) 0);
         written += solid;
         wholeSections++;
         return solid;
     }
 
+    /** Air blocks of a section, counted per palette entry (as the section's own block counts are). */
     private static int countAir(LevelChunkSection section) {
-        int air = 0;
-        for (int y = 0; y < 16; y++)
-            for (int z = 0; z < 16; z++)
-                for (int x = 0; x < 16; x++)
-                    if (section.getBlockState(x, y, z).isAir()) air++;
-        return air;
+        int[] air = {0};
+        section.getStates().count((state, count) -> {
+            if (state.isAir()) air[0] += count;
+        });
+        return air[0];
     }
 
     /** (0.22.x) Sections carved whole by a swap. */
@@ -286,6 +287,7 @@ final class TerrainWriter {
             while (it.hasNext()) light.propagateLightSources(new ChunkPos(it.nextLong()));
             chunksRelit += relight.size();
             relight.clear();
+            lastRelight = Long.MIN_VALUE;
         }
         for (Touched t : touched.values()) {
             if (t.changed.isEmpty()) continue;
@@ -318,7 +320,7 @@ final class TerrainWriter {
     }
 
     /** Positions written since this writer was made (packed {@link BlockPos#asLong}). */
-    LongOpenHashSet writtenPositions() { return positions; }
+    WrittenSet writtenPositions() { return positions; }
 
     /** Blocks written since this writer was made. */
     int written() { return written; }

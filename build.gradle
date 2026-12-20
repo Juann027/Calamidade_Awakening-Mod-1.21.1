@@ -274,6 +274,8 @@ neoForge {
             sourceSet = sourceSets.testeJogo
             gameDirectory = autobenchWorldDir
             systemProperty 'calamidade.teste', 'mundo'
+            // Same diagnostic variants as the client, so a sample that fails to load fails here, before the client.
+            systemProperty 'vfxsample.debugLayers', 'true'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
         }
         // 0.22.x: unattended /autobenchmark in a client (xvfb-run -a ./gradlew autobenchGame -Pautobench.runs="a 1 scale;b 1 scale chunks").

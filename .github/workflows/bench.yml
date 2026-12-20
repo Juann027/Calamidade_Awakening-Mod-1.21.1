@@ -46,7 +46,19 @@ jobs:
             ./gradlew -p examples/vfx-sample build --console=plain
           fi
           # A client that fails to load (a crash screen) never quits: give the whole run a time limit.
-          timeout 75m xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew autobenchGame "-Pautobench.runs=$runs" "-Pautobench.sample=$sample" --console=plain
+          timeout 75m xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew autobenchGame "-Pautobench.runs=$runs" "-Pautobench.sample=$sample" --console=plain &
+          bench=$!
+          # A mod that fails to load leaves the client on its error screen: stop at once instead of at the time limit.
+          while kill -0 $bench 2>/dev/null; do
+            if grep -q "Mod loading has failed\|has failed to load correctly" run/autobench-game/logs/latest.log 2>/dev/null; then
+              echo "::error::A mod failed to load in the client"
+              grep -m3 -A2 "has failed to load correctly" run/autobench-game/logs/latest.log || true
+              pkill -f 'calamidade.teste=autobench' || true
+              break
+            fi
+            sleep 15
+          done
+          wait $bench
       - name: Report
         if: always()
         run: cat run/autobench-game/calamidade-autobench.txt || true
