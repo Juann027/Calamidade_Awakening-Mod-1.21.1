@@ -358,6 +358,14 @@ public final class Effects {
     }
 
     /**
+     * Registers {@link FilmPanels} (0.22.x): pictures of the screen taken at chosen ticks come back as comic panels
+     * that hold and shatter. Register the definition and Timeline first. Cosmetic; no new network packet.
+     */
+    public static void filmPanels(ResourceLocation id, FilmPanels panels) {
+        VisualKind.setFilmPanels(Objects.requireNonNull(id), Objects.requireNonNull(panels));
+    }
+
+    /**
      * Registers 1..{@value TitleCard#MAX_PER_EFFECT} {@link TitleCard title cards} (0.22.x): on-screen text on the
      * effect's Timeline. Register the definition and Timeline first. Cosmetic; no new network packet.
      */

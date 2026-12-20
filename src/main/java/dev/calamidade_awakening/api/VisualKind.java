@@ -48,6 +48,18 @@ public final class VisualKind {
         for (var card : list) card.validate(kind.clock());
         kind.titleCards = list;
     }
+    private volatile dev.calamidade_awakening.api.v1.FilmPanels filmPanels;
+    /** Film panels of an external effect, or null (0.22.x). */
+    public dev.calamidade_awakening.api.v1.FilmPanels filmPanels() { return filmPanels; }
+
+    public static synchronized void setFilmPanels(net.minecraft.resources.ResourceLocation id,
+            dev.calamidade_awakening.api.v1.FilmPanels value) {
+        VisualKind kind = BY_NAME.get(id.toString());
+        if (kind == null || kind.externalKey == null || kind.filmPanels != null)
+            throw new IllegalArgumentException("Register the external effect once before its film panels: " + id);
+        value.validate(kind.clock());
+        kind.filmPanels = value;
+    }
     /** Hit-stop of an external effect, or null (0.22.x). */
     public dev.calamidade_awakening.api.v1.HitStop hitStop() { return hitStop; }
 

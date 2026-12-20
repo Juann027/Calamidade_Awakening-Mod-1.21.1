@@ -183,5 +183,8 @@
   "vfxsample.starfall.started.huge": "Starfall (huge): the star falls 150 blocks ahead; if the crater is refused, raise terrainMaxVolume to 2000000",
   "vfxsample.lance.title": "ORBITAL LANCE",
   "vfxsample.lance.subtitle": "a strike from above the sky",
-  "vfxsample.lance.started": "Orbital Lance: locking on 110 blocks ahead; the shaft needs terrainMaxVolume of 1200000 or more"
+  "vfxsample.lance.started": "Orbital Lance: locking on 110 blocks ahead; the shaft needs terrainMaxVolume of 1200000 or more",
+  "vfxsample.convergence.title": "CONVERGENCE",
+  "vfxsample.convergence.subtitle": "three skies, one point",
+  "vfxsample.convergence.started": "Convergence: three strikes land 70 blocks ahead"
 }

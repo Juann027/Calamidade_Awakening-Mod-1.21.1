@@ -60,6 +60,7 @@ public final class StarfallLab {
         build(HUGE, 88, 34, 420, java.util.Set.of());
         if (DEBUG_LAYERS) for (String layer : LAYERS) build(id("starfall_without_" + layer), 56, 26, 300, java.util.Set.of(layer));
         OrbitalLance.register();
+        Convergence.register();
     }
 
     private static void build(ResourceLocation id, float crater, float depth, float reach, java.util.Set<String> skip) {
@@ -226,6 +227,9 @@ public final class StarfallLab {
     /** {@code /vfxsample lance}: the Orbital Lance. */
     public static LiteralArgumentBuilder<CommandSourceStack> lanceCommand() { return OrbitalLance.command(); }
 
+    /** {@code /vfxsample convergence}: three strikes on one point, comic panels and a title. */
+    public static LiteralArgumentBuilder<CommandSourceStack> convergenceCommand() { return Convergence.command(); }
+
     public static void clear() { LIVE.clear(); }
 
     public static boolean stop(ServerPlayer player) {
@@ -257,6 +261,7 @@ public final class StarfallLab {
 
         public static void setup() {
             OrbitalLance.Client.setup();
+            Convergence.Client.setup();
             List<ResourceLocation> ids = new ArrayList<>(List.of(STARFALL, HUGE));
             if (DEBUG_LAYERS) for (String layer : LAYERS) if (!layer.equals("post")) ids.add(id("starfall_without_" + layer));
             for (ResourceLocation id : ids) {
