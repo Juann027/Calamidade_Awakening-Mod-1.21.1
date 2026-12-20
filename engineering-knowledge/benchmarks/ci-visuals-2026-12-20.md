@@ -50,3 +50,19 @@ event's contract. One run each; CI times move by tens of percent between runs.
 | Pictures drawn in the LOW profile | AUTO falls to LOW within seconds at the 2 to 5 frames a second of software rendering | Picture runs pin the profile to HIGH [code] |
 
 Film panels worked in both runs: in the second, three slanted panels of the strikes at 6 s with no white frame, then the title. [bench]
+
+## Protection check over several ticks (run 50621464444, profile pinned to HIGH) [bench]
+
+| Effect | Before: guard in one tick | After: guard total, ticks, largest slice |
+|---|---|---|
+| Orbital Lance | 225 to 300 ms | 64 ms over 7 ticks, largest 25 ms |
+| Starfall huge | about 100 ms (an earlier run) | 92 ms over 10 ticks, largest 31 ms |
+| Starfall | 215 ms (run 50620772623) | not in this run |
+
+The largest slice is the explosion events and the matching, which see all offered positions at once on purpose
+(protection mods expect one explosion). The same run had a 173 ms worst commit tick for the Lance (22 to 51 ms in
+earlier runs) and 71 ms for Quake (14 ms earlier), with the server at 19 to 25 ms MSPT; a second sample is in
+the next section. [bench] [hypothesis]
+
+Domain (Closed Sky) at HIGH: dome lines, dark crimson sky and title read well; the first run (LOW, flat bright
+red sky, faint lines) led to a darker sky and wider lines. [bench]

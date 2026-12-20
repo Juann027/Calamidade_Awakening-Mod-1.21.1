@@ -16,15 +16,19 @@ client's light and block-packet work, not mesh rebuilds ([desktop run 3](benchma
   masks, an adaptive budget (`terrainMillisPerTick`), and a guard that passes whole clear sections at once. CI numbers:
   [ci-scale](benchmarks/ci-scale-2026-12-20.md); S4 (3.1M blocks) commit 3.6 s to 0.8 s of server time, 16.7 s to
   3.1 s wall time with the adaptive budget. Game tests 98/98 on both paths.
-- Effects: `Effects.hitStop`, `Effects.titleCards`; samples `/vfxsample starfall [huge]` and `/vfxsample lance`
-  (need `terrainMaxVolume` 1,000,000 and 1,200,000). CI pictures and what they found:
-  [ci-visuals](benchmarks/ci-visuals-2026-12-20.md).
+- Effects: `Effects.hitStop`, `Effects.titleCards`, `Effects.filmPanels` (screen captures shown as slanted comic
+  panels that shatter); samples `/vfxsample starfall [huge]`, `/vfxsample lance` (need `terrainMaxVolume` 1,000,000
+  and 1,200,000), `/vfxsample convergence`, `/vfxsample quake` and `/vfxsample domain` (default limits). CI pictures
+  and what they found: [ci-visuals](benchmarks/ci-visuals-2026-12-20.md).
+- Client: after section or chunk packets the occlusion graph is rebuilt (`SectionVisibility`), so fresh holes show
+  their floor with a still camera instead of the sky.
+- Guard: a plan ready before its marker is checked over several ticks (state GUARDING, 6 ms a tick); Lance 225 to
+  300 ms in one tick became 64 ms over 7 ticks (largest slice 25 ms, the explosion events). [bench]
 - CI: `bench.yml` (push to `bench/**`) runs `.github/bench-runs.txt` lines in a client under Xvfb, with pictures,
   terrain stats and a CPU profile, published to `bench-results/<run>` branches (artifacts cannot be downloaded from
   the cloud box). `gametest.yml` runs on `test/**` with and without whole-chunk sends.
 - Open: the owner's real-GPU runs (`/autobenchmark <n> 1 scale`, `scale chunks`, `scale chunks adaptive`); whole
-  sections under progressive fronts (none carved whole today); the one-tick guard cost on solid ground with explosion
-  events; edits in unloaded chunks (plan step 5); 64,958 blocks skipped as protected by the huge Starfall.
+  sections under progressive fronts (none carved whole today); edits in unloaded chunks (plan step 5); 64,958 blocks skipped as protected by the huge Starfall.
 
 ## Where things stand
 
