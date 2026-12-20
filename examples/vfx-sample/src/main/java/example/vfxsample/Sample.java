@@ -193,6 +193,7 @@ public final class Sample {
         root.then(example.vfxsample.starfall.StarfallLab.command());
         root.then(example.vfxsample.starfall.StarfallLab.lanceCommand());
         root.then(example.vfxsample.starfall.StarfallLab.convergenceCommand());
+        root.then(example.vfxsample.starfall.StarfallLab.quakeCommand());
         // 1.16.7: /vfxsample cosmos is an alias of the Celestial Laboratory's analytic category.
         root.then(example.vfxsample.celestial.CelestialLab.cosmosAlias());
         // 1.17.0: /vfxsample models is a shortcut of the Celestial Laboratory's models category (Blockbench sky models).
