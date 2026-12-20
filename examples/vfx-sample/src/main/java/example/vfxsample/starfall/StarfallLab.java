@@ -62,6 +62,7 @@ public final class StarfallLab {
         OrbitalLance.register();
         Convergence.register();
         Quake.register();
+        Domain.register();
     }
 
     private static void build(ResourceLocation id, float crater, float depth, float reach, java.util.Set<String> skip) {
@@ -234,6 +235,9 @@ public final class StarfallLab {
     /** {@code /vfxsample quake}: a blow whose shock front throws up the ground as it passes. */
     public static LiteralArgumentBuilder<CommandSourceStack> quakeCommand() { return Quake.command(); }
 
+    /** {@code /vfxsample domain}: the caster closes the sky under a dome of light. */
+    public static LiteralArgumentBuilder<CommandSourceStack> domainCommand() { return Domain.command(); }
+
     public static void clear() { LIVE.clear(); }
 
     public static boolean stop(ServerPlayer player) {
@@ -267,6 +271,7 @@ public final class StarfallLab {
             OrbitalLance.Client.setup();
             Convergence.Client.setup();
             Quake.Client.setup();
+            Domain.Client.setup();
             List<ResourceLocation> ids = new ArrayList<>(List.of(STARFALL, HUGE));
             if (DEBUG_LAYERS) for (String layer : LAYERS) if (!layer.equals("post")) ids.add(id("starfall_without_" + layer));
             for (ResourceLocation id : ids) {

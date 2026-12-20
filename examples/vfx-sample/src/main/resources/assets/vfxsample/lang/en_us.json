@@ -187,5 +187,8 @@
   "vfxsample.convergence.title": "CONVERGENCE",
   "vfxsample.convergence.subtitle": "three skies, one point",
   "vfxsample.convergence.started": "Convergence: three strikes land 70 blocks ahead",
+  "vfxsample.domain.title": "CLOSED SKY",
+  "vfxsample.domain.subtitle": "a domain of one",
+  "vfxsample.domain.started": "Domain: the sky closes over you, 80 blocks around",
   "vfxsample.quake.started": "Quake: the blow lands 50 blocks ahead; its front runs 120 blocks out"
 }
