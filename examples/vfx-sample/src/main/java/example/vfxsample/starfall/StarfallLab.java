@@ -46,13 +46,23 @@ public final class StarfallLab {
 
     static final ResourceLocation STARFALL = id("starfall"), HUGE = id("starfall_huge");
 
+    /**
+     * Layers that a diagnostic variant leaves out (0.22.x). With {@code -Dvfxsample.debugLayers=true} the sample also
+     * registers {@code starfall_without_<layer>} for each of these, started by {@code /vfxsample starfall without
+     * <layer>}, so a cost can be traced to one layer by running the variants one after another.
+     */
+    static final List<String> LAYERS = List.of("atmosphere", "standin", "terrain", "beams", "lights", "distortions",
+        "frames", "particles", "decals", "post");
+    static final boolean DEBUG_LAYERS = Boolean.getBoolean("vfxsample.debugLayers");
+
     public static void register() {
-        build(STARFALL, 56, 26, 300);
-        build(HUGE, 88, 34, 420);
+        build(STARFALL, 56, 26, 300, java.util.Set.of());
+        build(HUGE, 88, 34, 420, java.util.Set.of());
+        if (DEBUG_LAYERS) for (String layer : LAYERS) build(id("starfall_without_" + layer), 56, 26, 300, java.util.Set.of(layer));
         OrbitalLance.register();
     }
 
-    private static void build(ResourceLocation id, float crater, float depth, float reach) {
+    private static void build(ResourceLocation id, float crater, float depth, float reach, java.util.Set<String> skip) {
         float scale = crater / 56f;
         Effects.register(id, new Effects.Definition(LENGTH, Math.min(512, reach), GOLD, Effects.Shape.NONE, Effects.Material.NONE,
             null, null).withRange(1024).withPriority(Effects.Priority.HERO));
@@ -73,14 +83,15 @@ public final class StarfallLab {
             .build());
 
         // The crater, opened outward behind a molten front, with the burning star as the engine's stand-in.
-        Effects.terrain(id, TerrainEdit.carve(craterShape(crater, depth))
+        TerrainEdit.Builder edit = TerrainEdit.carve(craterShape(crater, depth))
             .commitAt("impact").burn(TerrainPalette.burnt(), 2).glow(MAGMA).cracks(1).smoke(1).cooling(LENGTH)
             .fill(TerrainEdit.Fill.solid("minecraft:magma_block", 4).at(0, -depth * .55f, 0))
-            .standIn(TerrainEdit.StandIn.sphere(Math.min(9, 6 * scale)).from(-110, 250, -190).fall(30).reveal(60)
-                .trail(64).color(EMBER).build())
-            .progressive(TerrainProgression.radial().over(Math.round(22 * scale), Timeline.Easing.EASE_OUT)
-                .front(5, GOLD, 2).build())
-            .build());
+            ;
+        if (!skip.contains("standin")) edit.standIn(TerrainEdit.StandIn.sphere(Math.min(9, 6 * scale)).from(-110, 250, -190).fall(30).reveal(60)
+                .trail(64).color(EMBER).build());
+        edit.progressive(TerrainProgression.radial().over(Math.round(22 * scale), Timeline.Easing.EASE_OUT)
+                .front(5, GOLD, 2).build());
+        if (!skip.contains("terrain")) Effects.terrain(id, edit.build());
 
         Point center = Point.center(0, 2, 0);
         // A column of light out of the hole, and the white-hot core of the hit.
@@ -88,15 +99,15 @@ public final class StarfallLab {
             .color(WHITE, ICE).track(Beam.Param.REVEAL, "pillar").weightPhase("pillar")
             .emission(Emission.builder().core(WHITE, 6).halo(ICE, 0xff4b6dff, 1.8f, 1.2f).body(.5f).whiteHot(.7f)
                 .gradient(WHITE, ICE, 0xff4b6dff).build()).build();
-        Effects.beams(id, pillar);
-        Effects.lights(id,
+        if (!skip.contains("beams")) Effects.beams(id, pillar);
+        if (!skip.contains("lights")) Effects.lights(id,
             Light.point(Point.center(0, 12, 0)).color(PALE).intensity(8).radius(128).track(Light.Param.WEIGHT, "flash").build(),
             Light.along(pillar).color(ICE).intensity(5).radius(48).build(),
             Light.point(Point.center(0, 3, 0)).color(EMBER).intensity(5).radius(Math.min(128, crater * 1.2f))
                 .flicker(.2f, 4).track(Light.Param.WEIGHT, "heat").build());
 
         // The shock front: a distortion shell riding the front track, chromatic at its edge; heat over the hole.
-        Effects.distortions(id,
+        if (!skip.contains("distortions")) Effects.distortions(id,
             Distortion.builder(Distortion.Mode.SHOCKWAVE, ScreenRegion.shell(center, 1, .12f)).strength(1)
                 .track(Distortion.Param.RADIUS, "front").weightPhase("front").frequency(1).speed(.5f).chromatic(1).build(),
             Distortion.builder(Distortion.Mode.HEAT, ScreenRegion.segment(Point.center(0, 0, 0), Point.center(0, 90, 0),
@@ -115,19 +126,19 @@ public final class StarfallLab {
         frames.add(ImpactFrame.builder().palette(INK, WHITE).threshold(.42f, .01f).contour(.4f).timing(IMPACT + 4, 1).build());
         frames.add(ImpactFrame.builder().palette(INK, 0xffbfe6ff, WHITE).threshold(.5f, .02f).posterize(3).contour(1)
             .streaks(1).contrast(1).timing(IMPACT + 5, 2).build());
-        Effects.impactFrames(id, frames.toArray(ImpactFrame[]::new));
-        Effects.hitStop(id, HitStop.at(IMPACT + 6, 9).fps(12).desaturate(.85f).range(reach * 2).build());
-        Effects.titleCards(id, TitleCard.at(IMPACT + 34, 110).text("vfxsample.starfall.title")
+        if (!skip.contains("frames")) Effects.impactFrames(id, frames.toArray(ImpactFrame[]::new));
+        if (!skip.contains("frames")) Effects.hitStop(id, HitStop.at(IMPACT + 6, 9).fps(12).desaturate(.85f).range(reach * 2).build());
+        if (!skip.contains("frames")) Effects.titleCards(id, TitleCard.at(IMPACT + 34, 110).text("vfxsample.starfall.title")
             .subtitle(id.equals(HUGE) ? "vfxsample.starfall.subtitle.huge" : "vfxsample.starfall.subtitle")
             .color(WHITE).accent(GOLD).scale(5).tracking(.45f).veil(.6f).bars(.11f).reveal(.8f).range(reach * 2).build());
 
         // Sky: an omen of dusk that darkens as the star falls, then an ash haze after the hit.
-        Effects.atmosphere(id, Atmosphere.builder().sky(NIGHT, 0xff3b2350, .75f).fog(0xff2a1c30, .1f, 40, 400)
+        if (!skip.contains("atmosphere")) Effects.atmosphere(id, Atmosphere.builder().sky(NIGHT, 0xff3b2350, .75f).fog(0xff2a1c30, .1f, 40, 400)
             .ambient(0xff6a4cff, .2f).exposure(.82f).weightPhase("omen").build());
 
         // Particles: ejecta, sparks, chunky debris, three dust walls riding the front, a steam column and embers.
         float r = Math.min(128, crater);
-        Effects.particles(id,
+        if (!skip.contains("particles")) Effects.particles(id,
             ParticleEmitter.at(Point.center(0, 1, 0)).hemisphere(crater * .25f).burstAt("impact", 2500).speed(18, 55)
                 .gravity(24).drag(.4f).lifetime(30, 70).size(.08f, .16f).colors(WHITE, GOLD, EMBER, MAGMA)
                 .blend(Trail.Blend.ADDITIVE).intensity(4).texture(SPARK).facing(Facing.VELOCITY).stretch(.05f)
@@ -166,7 +177,7 @@ public final class StarfallLab {
 
         // Ground: cracks racing out past the rim, a scorched ring and the glowing core.
         float decal = Math.min(Decal.MAX_SIZE, crater * 1.1f);
-        Effects.decals(id,
+        if (!skip.contains("decals")) Effects.decals(id,
             Decal.ground(Point.center(), decal).pattern(Decal.Pattern.CRACKS).blend(Decal.Blend.MULTIPLY).color(SOOT).alpha(.95f)
                 .glow(EMBER, 3).reveal(Decal.Reveal.RADIAL, 2.5f).track(Decal.Param.REVEAL, "cracks").cooling(LENGTH - IMPACT, MAGMA)
                 .startAt("impact").fade(1, 80).persist(600).build(),
@@ -197,6 +208,10 @@ public final class StarfallLab {
         return Commands.literal("starfall")
             .executes(ctx -> start(ctx.getSource(), STARFALL, 90))
             .then(Commands.literal("huge").executes(ctx -> start(ctx.getSource(), HUGE, 150)))
+            .then(Commands.literal("without").requires(s -> DEBUG_LAYERS)
+                .then(Commands.argument("layer", com.mojang.brigadier.arguments.StringArgumentType.word())
+                    .executes(ctx -> start(ctx.getSource(), id("starfall_without_"
+                        + com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "layer")), 90))))
             .then(Commands.literal("stop").executes(ctx -> stop(ctx.getSource().getPlayerOrException()) ? 1 : 0));
     }
 
@@ -234,7 +249,9 @@ public final class StarfallLab {
 
         public static void setup() {
             OrbitalLance.Client.setup();
-            for (ResourceLocation id : List.of(STARFALL, HUGE)) {
+            List<ResourceLocation> ids = new ArrayList<>(List.of(STARFALL, HUGE));
+            if (DEBUG_LAYERS) for (String layer : LAYERS) if (!layer.equals("post")) ids.add(id("starfall_without_" + layer));
+            for (ResourceLocation id : ids) {
                 double reach = id.equals(HUGE) ? 900 : 700;
                 dev.calamidade_awakening.api.v1.client.AddonLayers.post(id, post -> {
                     // Viewers far away still feel it: never below 15%.

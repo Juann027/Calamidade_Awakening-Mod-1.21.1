@@ -284,6 +284,8 @@ neoForge {
             systemProperty 'calamidade.teste', 'autobench'
             systemProperty 'calamidade.autobench.runs', providers.gradleProperty('autobench.runs').getOrElse('ci 1 scale;cichunks 1 scale chunks')
             systemProperty 'calamidade.autobench.minutes', providers.gradleProperty('autobench.minutes').getOrElse('90')
+            // The sample's diagnostic variants (/vfxsample starfall without <layer>) exist only in this run.
+            systemProperty 'vfxsample.debugLayers', 'true'
             jvmArgument '-Xmx6g'
             programArgument '--quickPlaySingleplayer'; programArgument 'bench'
             programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
