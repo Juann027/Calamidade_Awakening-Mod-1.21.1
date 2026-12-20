@@ -24,6 +24,9 @@ client's light and block-packet work, not mesh rebuilds ([desktop run 3](benchma
   their floor with a still camera instead of the sky.
 - Guard: a plan ready before its marker is checked over several ticks (state GUARDING, 6 ms a tick); Lance 225 to
   300 ms in one tick became 64 ms over 7 ticks (largest slice 25 ms, the explosion events). [bench]
+- `terrainCommitWhenReady` (off by default): a commit whose plan or check is not done at its marker starts when
+  they are, instead of holding the marker's tick; scale suite worst tick S2 624 to 76 ms, S4 625 to 152 to 180 ms.
+- `/vfxsample showcase` plays the five hero samples in a row.
 - CI: `bench.yml` (push to `bench/**`) runs `.github/bench-runs.txt` lines in a client under Xvfb, with pictures,
   terrain stats and a CPU profile, published to `bench-results/<run>` branches (artifacts cannot be downloaded from
   the cloud box). `gametest.yml` runs on `test/**` with and without whole-chunk sends.
