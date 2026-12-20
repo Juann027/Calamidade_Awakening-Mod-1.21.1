@@ -131,8 +131,14 @@ public final class AutoBenchmark {
                     .then(Commands.literal("scale")
                         .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true))
                         .then(Commands.literal("chunks")
-                            .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true, true)))))));
+                            .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true, true))
+                            // "adaptive" (0.22.x): the terrain budget follows the tick's room (terrainMillisPerTick 15).
+                            .then(Commands.literal("adaptive")
+                                .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true, true, true))))))));
     }
+
+    /** (0.22.x) Milliseconds per tick of the "adaptive" variant's terrain budget. */
+    static final int ADAPTIVE_MILLIS = 15;
 
     private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads) throws CommandSyntaxException {
         return start(ctx, rounds, loads, false);
@@ -144,6 +150,11 @@ public final class AutoBenchmark {
 
     private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads, boolean scale, boolean chunks)
         throws CommandSyntaxException {
+        return start(ctx, rounds, loads, scale, chunks, false);
+    }
+
+    private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads, boolean scale, boolean chunks,
+        boolean adaptive) throws CommandSyntaxException {
         CommandSourceStack source = ctx.getSource();
         ServerPlayer player = source.getPlayerOrException();
         String name = StringArgumentType.getString(ctx, "name").replaceAll("[^A-Za-z0-9_.-]", "_");
@@ -183,6 +194,7 @@ public final class AutoBenchmark {
         Vec3 arena = feet.subtract(forward.scale(ARENA_BACK)).add(0, ARENA_UP, 0);
         // Set before the session so its header names the delivery; benchProbe(null) gives it back to the config.
         TerrainWorks.benchChunkPackets(chunks);
+        TerrainWorks.benchMillisPerTick(adaptive ? ADAPTIVE_MILLIS : null);
         session = new Session(name, player, level, rounds, sites, crater, yaw, loads, arena, scale, scaleSites, column);
         FrameLog.requestInfo();
         TerrainWorks.benchProbe(session::report);
@@ -659,9 +671,11 @@ public final class AutoBenchmark {
         String client = FrameLog.info();
         out.add("#client " + (client.isEmpty() ? "none in this JVM (frames not measured)" : client));
         var t = ServerConfig.terrain();
-        out.add(String.format(Locale.ROOT, "#cfg config.mode %s · config.workers %d · planner workers V %d C %d · blocksPerTick %d · maxVolume %d (bench %d) · explosionEvent %s · send %s · %s",
+        int millis = TerrainWorks.millisPerTick();
+        out.add(String.format(Locale.ROOT, "#cfg config.mode %s · config.workers %d · planner workers V %d C %d · blocksPerTick %d%s · maxVolume %d (bench %d) · explosionEvent %s · send %s · %s",
             ServerConfig.computeMode(), ServerConfig.computeWorkers(), TerrainWorks.plannerWorkers(ComputeMode.VANILLA),
-            TerrainWorks.plannerWorkers(ComputeMode.CPU_MULTI), t.blocksPerTick(), t.maxVolume(), Math.max(t.maxVolume(), scale ? BenchPlan.SCALE_MAX_VOLUME : BenchPlan.MAX_VOLUME), t.explosionEvent(),
+            TerrainWorks.plannerWorkers(ComputeMode.CPU_MULTI), t.blocksPerTick(),
+            millis > 0 ? String.format(Locale.ROOT, " (adaptive %d ms, up to x16)", millis) : "", t.maxVolume(), Math.max(t.maxVolume(), scale ? BenchPlan.SCALE_MAX_VOLUME : BenchPlan.MAX_VOLUME), t.explosionEvent(),
             TerrainWorks.chunkPackets() ? "CHUNKS" : "SECTIONS", TerrainWorks.spawnShortcutState(server)));
         out.add("#steps " + legend(scale) + " · round 0 = warm-up, left out of the summary · ABBA order");
         return out;
