@@ -9,6 +9,8 @@ import sys
 
 threads = sys.argv[1:] or ["Server thread", "Render thread"]
 self_count = {t: collections.Counter() for t in threads}
+# Hot method with the first frame of this mod or Minecraft below it, to see who calls it.
+callers = {t: collections.Counter() for t in threads}
 total_count = {t: collections.Counter() for t in threads}
 samples = collections.Counter()
 
@@ -21,6 +23,8 @@ def flush():
     if thread in self_count and frames:
         samples[thread] += 1
         self_count[thread][frames[0]] += 1
+        path = [f for f in frames[1:6]]
+        callers[thread][frames[0] + "  <  " + "  <  ".join(path)] += 1
         for f in set(frames):
             total_count[thread][f] += 1
 
@@ -53,6 +57,9 @@ for t in threads:
         continue
     print("-- self")
     for f, c in self_count[t].most_common(30):
+        print(f"{100 * c / n:5.1f}% {f}")
+    print("-- self with callers")
+    for f, c in callers[t].most_common(40):
         print(f"{100 * c / n:5.1f}% {f}")
     print("-- total")
     for f, c in total_count[t].most_common(60):
