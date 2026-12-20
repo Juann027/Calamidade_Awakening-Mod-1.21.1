@@ -1,0 +1,135 @@
+== Server thread: 10266 samples
+-- self
+ 16.9% net.minecraft.world.level.chunk.PalettedContainer.get
+ 11.7% it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap.get
+  2.8% net.minecraft.server.level.ChunkHolder.getTickingChunk
+  2.1% dev.calamidade_awakening.terrain.TerrainWriter.fullChunk
+  2.0% java.util.ImmutableCollections$SetN.probe
+  1.9% net.minecraft.server.level.ChunkMap.processUnloads
+  1.8% dev.calamidade_awakening.bench.PlanDigest.of
+  1.8% net.minecraft.world.level.chunk.PalettedContainer.lambda$pack$11
+  1.7% java.util.concurrent.CompletableFuture.reportJoin
+  1.6% net.minecraft.world.level.levelgen.Heightmap.update
+  1.5% net.minecraft.server.level.GenerationChunkHolder.getChunkIfPresentUnchecked
+  1.4% net.minecraft.util.SimpleBitStorage.unpack
+  1.4% net.minecraft.world.level.BlockCollisions.computeNext
+  1.4% dev.calamidade_awakening.api.v1.TerrainShape$Primitive.distance
+  1.1% it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap.find
+  1.1% dev.calamidade_awakening.api.TerrainFastPlanner.emit
+  1.1% net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase.randomTick
+  1.1% net.minecraft.util.thread.StrictQueue$QueueStrictQueue.isEmpty
+  1.0% net.minecraft.server.level.ChunkHolder.broadcastChanges
+  0.9% net.minecraft.server.level.ChunkMap.saveChunkIfNeeded
+  0.9% net.minecraft.server.level.ChunkMap$TrackedEntity.updatePlayers
+  0.9% net.minecraft.util.CrudeIncrementalIntIdentityHashBiMap.indexOf
+  0.9% it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap.get
+  0.8% net.minecraft.server.level.ServerChunkCache.getChunk
+  0.8% net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase.is
+  0.7% net.minecraft.util.CrudeIncrementalIntIdentityHashBiMap.byId
+  0.7% net.minecraft.world.entity.ai.village.poi.PoiTypes.forState
+  0.7% net.minecraft.util.thread.ProcessorHandle$1.tell
+  0.7% net.minecraft.util.SimpleBitStorage.<init>
+  0.7% it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap.get
+-- self with callers
+  5.4% it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap.get  <  net.minecraft.world.level.entity.PersistentEntitySectionManager.canPositionTick  <  net.minecraft.server.level.ServerLevel.isNaturalSpawningAllowed  <  net.minecraft.server.level.ServerChunkCache.tickChunks  <  net.minecraft.server.level.ServerChunkCache.tick
+  4.8% it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap.get  <  net.minecraft.world.level.entity.PersistentEntitySectionManager.areEntitiesLoaded  <  net.minecraft.server.level.ServerLevel.areEntitiesLoaded  <  net.minecraft.server.level.ServerLevel.isPositionTickingWithEntitiesLoaded  <  net.minecraft.world.ticks.LevelTicks.sortContainersToTick
+  4.6% net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.LevelChunkSection.getBlockState  <  net.minecraft.server.level.ServerLevel.tickChunk  <  net.minecraft.server.level.ServerChunkCache.tickChunks
+  3.5% net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.LevelChunkSection.getBlockState  <  net.minecraft.world.level.chunk.LevelChunk.getBlockState  <  net.minecraft.world.level.PathNavigationRegion.getBlockState
+  3.0% net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.LevelChunkSection.getBlockState  <  net.minecraft.world.level.chunk.LevelChunk.getBlockState  <  net.minecraft.world.level.BlockCollisions.computeNext
+  2.8% net.minecraft.server.level.ChunkHolder.getTickingChunk  <  net.minecraft.server.level.ServerChunkCache.tickChunks  <  net.minecraft.server.level.ServerChunkCache.tick  <  net.minecraft.server.level.ServerLevel.tick  <  net.minecraft.server.MinecraftServer.tickChildren
+  1.9% net.minecraft.server.level.ChunkMap.processUnloads  <  net.minecraft.server.level.ChunkMap.tick  <  net.minecraft.server.level.ServerChunkCache.tick  <  net.minecraft.server.level.ServerLevel.tick  <  net.minecraft.server.MinecraftServer.tickChildren
+  1.9% dev.calamidade_awakening.terrain.TerrainWriter.fullChunk  <  dev.calamidade_awakening.terrain.TerrainBorder.loaded  <  dev.calamidade_awakening.terrain.TerrainBorder.step  <  dev.calamidade_awakening.terrain.TerrainJob.step  <  dev.calamidade_awakening.terrain.TerrainWorks.tick
+  1.8% dev.calamidade_awakening.bench.PlanDigest.of  <  dev.calamidade_awakening.bench.AutoBenchmark$Session.check  <  dev.calamidade_awakening.bench.AutoBenchmark$Session.tick  <  dev.calamidade_awakening.bench.AutoBenchmark.tickEnd  <  net.neoforged.bus.EventBus.post
+  1.8% net.minecraft.world.level.chunk.PalettedContainer.lambda$pack$11  <  net.minecraft.world.level.chunk.PalettedContainer.swapPalette  <  net.minecraft.world.level.chunk.PalettedContainer.pack  <  net.minecraft.world.level.chunk.PalettedContainer.lambda$codec$5  <  com.mojang.serialization.Encoder$1.encode
+  1.8% net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.LevelChunkSection.getBlockState  <  net.minecraft.world.level.chunk.LevelChunk.getBlockState  <  net.minecraft.world.level.Level.getBlockState
+  1.7% java.util.concurrent.CompletableFuture.reportJoin  <  java.util.concurrent.CompletableFuture.getNow  <  net.minecraft.server.level.ChunkHolder.getTickingChunk  <  net.minecraft.server.level.ServerChunkCache.tickChunks  <  net.minecraft.server.level.ServerChunkCache.tick
+  1.4% net.minecraft.util.SimpleBitStorage.unpack  <  net.minecraft.world.level.chunk.PalettedContainer.pack  <  net.minecraft.world.level.chunk.PalettedContainer.lambda$codec$5  <  com.mojang.serialization.Encoder$1.encode  <  com.mojang.serialization.Codec$2.encode
+  1.4% dev.calamidade_awakening.api.v1.TerrainShape$Primitive.distance  <  dev.calamidade_awakening.api.v1.TerrainShape.baseDistance  <  dev.calamidade_awakening.api.TerrainFastPlanner.lambda$plan$1  <  dev.calamidade_awakening.api.TerrainPlanner$Parallel.lambda$static$0  <  dev.calamidade_awakening.api.TerrainFastPlanner.plan
+  1.3% net.minecraft.server.level.GenerationChunkHolder.getChunkIfPresentUnchecked  <  net.minecraft.server.level.GenerationChunkHolder.getLatestChunk  <  net.minecraft.server.level.ChunkMap.saveChunkIfNeeded  <  net.minecraft.server.level.ChunkMap.processUnloads  <  net.minecraft.server.level.ChunkMap.tick
+  1.3% net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.LevelChunkSection.getFluidState  <  net.minecraft.world.level.chunk.LevelChunk.getFluidState  <  net.minecraft.world.level.chunk.LevelChunk.getFluidState
+  1.2% java.util.ImmutableCollections$SetN.probe  <  java.util.ImmutableCollections$SetN.contains  <  net.minecraft.core.Holder$Reference.is  <  net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase.is  <  net.minecraft.world.level.pathfinder.NodeEvaluator.isBurningBlock
+  1.1% dev.calamidade_awakening.api.TerrainFastPlanner.emit  <  dev.calamidade_awakening.api.TerrainFastPlanner.lambda$plan$2  <  dev.calamidade_awakening.api.TerrainPlanner$Parallel.lambda$static$0  <  dev.calamidade_awakening.api.TerrainFastPlanner.plan  <  dev.calamidade_awakening.api.TerrainPlanner.plan
+  1.1% net.minecraft.world.level.levelgen.Heightmap.update  <  dev.calamidade_awakening.terrain.TerrainWriter.put  <  dev.calamidade_awakening.terrain.TerrainJob$Undo.work  <  dev.calamidade_awakening.terrain.TerrainJob.step  <  dev.calamidade_awakening.terrain.TerrainWorks.tick
+  1.1% net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase.randomTick  <  net.minecraft.server.level.ServerLevel.tickChunk  <  net.minecraft.server.level.ServerChunkCache.tickChunks  <  net.minecraft.server.level.ServerChunkCache.tick  <  net.minecraft.server.level.ServerLevel.tick
+  1.0% net.minecraft.util.thread.StrictQueue$QueueStrictQueue.isEmpty  <  net.minecraft.util.thread.ProcessorMailbox.canBeScheduled  <  net.minecraft.util.thread.ProcessorMailbox.registerForExecution  <  net.minecraft.util.thread.ProcessorMailbox.tell  <  net.minecraft.server.level.ChunkTaskPriorityQueueSorter.submit
+  1.0% net.minecraft.server.level.ChunkHolder.broadcastChanges  <  net.minecraft.server.level.ServerChunkCache.lambda$tickChunks$3  <  java.util.ArrayList.forEach  <  net.minecraft.server.level.ServerChunkCache.tickChunks  <  net.minecraft.server.level.ServerChunkCache.tick
+  0.9% net.minecraft.server.level.ChunkMap.saveChunkIfNeeded  <  net.minecraft.server.level.ChunkMap.processUnloads  <  net.minecraft.server.level.ChunkMap.tick  <  net.minecraft.server.level.ServerChunkCache.tick  <  net.minecraft.server.level.ServerLevel.tick
+  0.9% net.minecraft.server.level.ChunkMap$TrackedEntity.updatePlayers  <  net.minecraft.server.level.ChunkMap.tick  <  net.minecraft.server.level.ServerChunkCache.tick  <  net.minecraft.server.level.ServerLevel.tick  <  net.minecraft.server.MinecraftServer.tickChildren
+  0.8% net.minecraft.util.CrudeIncrementalIntIdentityHashBiMap.indexOf  <  net.minecraft.util.CrudeIncrementalIntIdentityHashBiMap.getId  <  net.minecraft.world.level.chunk.HashMapPalette.idFor  <  net.minecraft.world.level.chunk.PalettedContainer.lambda$pack$11  <  net.minecraft.world.level.chunk.PalettedContainer.swapPalette
+  0.8% net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.LevelChunkSection.getNoiseBiome  <  net.minecraft.world.level.chunk.ChunkAccess.getNoiseBiome  <  net.minecraft.world.level.NaturalSpawner.getRoughBiome
+  0.7% net.minecraft.util.thread.ProcessorHandle$1.tell  <  net.minecraft.server.level.ThreadedLevelLightEngine.addTask  <  net.minecraft.server.level.ThreadedLevelLightEngine.addTask  <  net.minecraft.server.level.ThreadedLevelLightEngine.checkBlock  <  dev.calamidade_awakening.terrain.TerrainWriter.put
+  0.7% it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap.find  <  it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap.computeIfAbsent  <  net.minecraft.server.level.TickingTracker.getTickets  <  net.minecraft.server.level.TickingTracker.removeTicket  <  net.minecraft.server.level.DistanceManager.purgeStaleTickets
+  0.7% net.minecraft.util.SimpleBitStorage.<init>  <  net.minecraft.world.level.chunk.PalettedContainer.pack  <  net.minecraft.world.level.chunk.PalettedContainer.lambda$codec$5  <  com.mojang.serialization.Encoder$1.encode  <  com.mojang.serialization.Codec$2.encode
+  0.7% net.minecraft.util.CrudeIncrementalIntIdentityHashBiMap.byId  <  net.minecraft.world.level.chunk.HashMapPalette.valueFor  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.LevelChunkSection.getBlockState
+  0.7% net.minecraft.world.level.BlockCollisions.computeNext  <  com.google.common.collect.AbstractIterator.tryToComputeNext  <  com.google.common.collect.AbstractIterator.hasNext  <  com.google.common.collect.ImmutableCollection$Builder.addAll  <  com.google.common.collect.ImmutableList$Builder.addAll
+  0.6% net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase.is  <  net.minecraft.world.level.pathfinder.NodeEvaluator.isBurningBlock  <  net.neoforged.neoforge.common.extensions.IBlockExtension.getAdjacentBlockPathType  <  net.neoforged.neoforge.common.extensions.IBlockStateExtension.getAdjacentBlockPathType  <  net.minecraft.world.level.pathfinder.WalkNodeEvaluator.checkNeighbourBlocks
+  0.5% java.lang.String.hashCode  <  net.minecraft.resources.ResourceLocation.hashCode  <  java.util.Objects.hashCode  <  net.minecraft.tags.TagKey.hashCode  <  java.util.ImmutableCollections$SetN.probe
+  0.5% net.minecraft.world.level.levelgen.Heightmap.update  <  dev.calamidade_awakening.terrain.TerrainWriter.put  <  dev.calamidade_awakening.terrain.TerrainJob$Commit.work  <  dev.calamidade_awakening.terrain.TerrainJob.step  <  dev.calamidade_awakening.terrain.TerrainWorks.tick
+  0.5% net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.PalettedContainer.get  <  net.minecraft.world.level.chunk.LevelChunkSection.getBlockState  <  net.minecraft.world.level.chunk.LevelChunk.getBlockState  <  net.minecraft.world.level.levelgen.Heightmap.update
+  0.5% it.unimi.dsi.fastutil.longs.LongOpenHashSet.add  <  dev.calamidade_awakening.terrain.TerrainBorder.step  <  dev.calamidade_awakening.terrain.TerrainJob.step  <  dev.calamidade_awakening.terrain.TerrainWorks.tick  <  dev.calamidade_awakening.net.StageNetwork.tick
+  0.5% net.minecraft.world.level.Level.lambda$getEntities$1  <  net.minecraft.util.AbortableIterationConsumer.lambda$forConsumer$0  <  net.minecraft.world.level.entity.EntitySection.getEntities  <  net.minecraft.world.level.entity.EntitySectionStorage.lambda$getEntities$1  <  net.minecraft.world.level.entity.EntitySectionStorage.forEachAccessibleNonEmptySection
+  0.5% java.util.concurrent.ConcurrentLinkedQueue.offer  <  java.util.concurrent.ConcurrentLinkedQueue.add  <  net.minecraft.util.thread.StrictQueue$FixedPriorityQueue.push  <  net.minecraft.util.thread.StrictQueue$FixedPriorityQueue.push  <  net.minecraft.util.thread.ProcessorMailbox.tell
+  0.4% net.minecraft.server.level.ServerChunkCache.getChunk  <  net.minecraft.world.level.Level.getChunk  <  net.minecraft.world.level.LevelReader.getChunk  <  net.minecraft.world.level.Level.getChunk  <  net.minecraft.world.level.Level.getBlockState
+  0.4% net.minecraft.world.entity.ai.village.poi.PoiTypes.forState  <  net.minecraft.server.level.ServerLevel.onBlockStateChange  <  dev.calamidade_awakening.terrain.TerrainWriter.put  <  dev.calamidade_awakening.terrain.TerrainJob$Undo.work  <  dev.calamidade_awakening.terrain.TerrainJob.step
+-- total
+ 19.7% net.minecraft.server.level.ServerChunkCache.tickChunks
+ 19.3% net.minecraft.server.level.ServerChunkCache.tick
+ 17.9% net.minecraft.world.level.chunk.PalettedContainer.get
+ 15.7% net.minecraft.world.level.chunk.LevelChunkSection.getBlockState
+ 11.7% it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap.get
+ 11.3% net.minecraft.server.level.ServerLevel.tick
+  9.3% net.minecraft.world.level.chunk.LevelChunk.getBlockState
+  7.8% dev.calamidade_awakening.terrain.TerrainJob.step
+  7.7% net.minecraft.server.MinecraftServer.tickChildren
+  6.4% net.minecraft.server.level.ServerLevel.tickChunk
+  6.2% dev.calamidade_awakening.terrain.TerrainWorks.tick
+  6.0% net.minecraft.server.level.ChunkMap.tick
+  5.5% net.minecraft.server.level.ServerLevel.isNaturalSpawningAllowed
+  5.5% net.minecraft.world.level.entity.PersistentEntitySectionManager.canPositionTick
+  5.4% dev.calamidade_awakening.terrain.TerrainWriter.put
+  5.3% net.minecraft.world.ticks.LevelTicks.sortContainersToTick
+  5.0% net.minecraft.world.level.BlockCollisions.computeNext
+  4.9% net.minecraft.server.level.ServerLevel.isPositionTickingWithEntitiesLoaded
+  4.8% net.minecraft.server.level.ServerLevel.areEntitiesLoaded
+  4.8% net.minecraft.world.level.entity.PersistentEntitySectionManager.areEntitiesLoaded
+  4.5% net.minecraft.server.level.ChunkMap.processUnloads
+  4.5% net.minecraft.server.level.ChunkHolder.getTickingChunk
+  4.2% com.mojang.serialization.Encoder$1.encode
+  4.0% net.minecraft.world.level.chunk.PalettedContainer.pack
+  4.0% net.minecraft.world.level.chunk.PalettedContainer.lambda$codec$5
+  3.6% net.minecraft.world.level.PathNavigationRegion.getBlockState
+  3.4% dev.calamidade_awakening.api.TerrainPlanner$Parallel.lambda$static$0
+  3.3% dev.calamidade_awakening.api.TerrainFastPlanner.plan
+  3.2% net.neoforged.bus.EventBus.post
+  3.1% dev.calamidade_awakening.terrain.TerrainJob$Undo.work
+  3.0% dev.calamidade_awakening.terrain.TerrainBorder.step
+  3.0% net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase.is
+  2.9% net.minecraft.world.level.chunk.PalettedContainer.lambda$pack$11
+  2.9% net.minecraft.world.level.chunk.PalettedContainer.swapPalette
+  2.8% dev.calamidade_awakening.terrain.TerrainJob$Commit.work
+  2.6% net.minecraft.server.level.ChunkMap.saveChunkIfNeeded
+  2.6% java.util.ImmutableCollections$SetN.probe
+  2.4% com.mojang.serialization.Codec$2.encode
+  2.4% net.minecraft.world.level.Level.getBlockState
+  2.4% net.minecraft.world.level.levelgen.Heightmap.update
+  2.3% net.minecraft.core.Holder$Reference.is
+  2.2% dev.calamidade_awakening.terrain.TerrainWriter.fullChunk
+  2.2% net.minecraft.world.level.pathfinder.NodeEvaluator.isBurningBlock
+  2.1% dev.calamidade_awakening.api.TerrainFastPlanner.lambda$plan$1
+  2.1% com.google.common.collect.AbstractIterator.tryToComputeNext
+  2.1% dev.calamidade_awakening.terrain.TerrainBorder.loaded
+  2.1% dev.calamidade_awakening.api.v1.TerrainShape.baseDistance
+  2.1% java.util.ImmutableCollections$SetN.contains
+  1.9% com.google.common.collect.AbstractIterator.hasNext
+  1.9% dev.calamidade_awakening.net.StageNetwork.tick
+  1.9% it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap.computeIfAbsent
+  1.9% dev.calamidade_awakening.bench.AutoBenchmark$Session.tick
+  1.9% dev.calamidade_awakening.bench.AutoBenchmark.tickEnd
+  1.9% dev.calamidade_awakening.bench.AutoBenchmark$Session.check
+  1.9% dev.calamidade_awakening.bench.PlanDigest.of
+  1.8% java.util.concurrent.CompletableFuture.getNow
+  1.7% java.util.concurrent.CompletableFuture.reportJoin
+  1.7% net.minecraft.util.thread.ProcessorMailbox.tell
+  1.7% net.minecraft.world.level.entity.EntitySectionStorage.forEachAccessibleNonEmptySection
+  1.6% net.minecraft.world.level.pathfinder.PathFinder.findPath
+== Render thread: 0 samples
