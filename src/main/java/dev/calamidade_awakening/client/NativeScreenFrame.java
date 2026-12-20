@@ -34,6 +34,7 @@ final class NativeScreenFrame {
 
     void begin(Quality quality, Vec3 camera, Vec3 look, float partial, boolean flashAllowed) {
         distortions.clear(); impacts.clear(); drawnDistortions=drawnImpacts=0;
+        TitleCardFrame.begin();
         this.camera=camera; this.look=look; this.partial=partial; this.quality=quality;
         this.flashAllowed=flashAllowed; access=ClientConfig.screenEffects(); motion=ClientConfig.motionEffects();
     }
@@ -41,6 +42,11 @@ final class NativeScreenFrame {
     void collect(StageScene.Sample sample) {
         for (var distortion:sample.kind().distortions()) distortion(sample,distortion,1);
         for (var impact:sample.kind().impactFrames()) impact(sample,impact,1);
+        for (var card:sample.kind().titleCards()) {
+            float w=card.weight(sample.localAge());
+            if (w>.001f && sample.relative().lengthSqr()<=card.range()*card.range())
+                TitleCardFrame.request(card,w,(float)(sample.localAge()-card.tick())/20f);
+        }
         var stop=sample.kind().hitStop();
         if (stop != null && motion && access > .001f && stop.covers(sample.localAge())
             && sample.relative().lengthSqr() <= stop.range()*stop.range())

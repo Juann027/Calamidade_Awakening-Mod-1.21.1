@@ -33,6 +33,21 @@ public final class VisualKind {
 
     public java.util.List<dev.calamidade_awakening.api.v1.ImpactFrame> impactFrames() { return impactFrames; }
     private volatile dev.calamidade_awakening.api.v1.HitStop hitStop;
+    private volatile java.util.List<dev.calamidade_awakening.api.v1.TitleCard> titleCards = java.util.List.of();
+    /** Title cards of an external effect (0.22.x). */
+    public java.util.List<dev.calamidade_awakening.api.v1.TitleCard> titleCards() { return titleCards; }
+
+    public static synchronized void setTitleCards(net.minecraft.resources.ResourceLocation id,
+            java.util.List<dev.calamidade_awakening.api.v1.TitleCard> values) {
+        VisualKind kind = BY_NAME.get(id.toString());
+        if (kind == null || kind.externalKey == null || !kind.titleCards.isEmpty())
+            throw new IllegalArgumentException("Register the external effect once before its title cards: " + id);
+        var list = java.util.List.copyOf(values);
+        if (list.isEmpty() || list.size() > dev.calamidade_awakening.api.v1.TitleCard.MAX_PER_EFFECT)
+            throw new IllegalArgumentException("Expected 1..4 title cards");
+        for (var card : list) card.validate(kind.clock());
+        kind.titleCards = list;
+    }
     /** Hit-stop of an external effect, or null (0.22.x). */
     public dev.calamidade_awakening.api.v1.HitStop hitStop() { return hitStop; }
 
