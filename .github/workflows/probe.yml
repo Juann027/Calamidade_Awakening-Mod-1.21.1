@@ -29,8 +29,11 @@ jobs:
           wc -l out/classes.txt
           grep -i 'api\|carv\|light\|section\|sink\|relight\|terrain' out/classes.txt > out/picked.txt || true
           cat out/picked.txt
-          javap -public -cp "$jar" $(cat out/picked.txt) > out/javap.txt 2>&1 || true
-          wc -l out/javap.txt
+          p=cyou.rimuru.rimulib.mc1211
+          javap -public -cp "$jar" $p.api.CarveApi $p.terrain.Carving $p.terrain.SectionSink $p.terrain.SectionWriter \
+            $p.terrain.SectionCut $p.terrain.BlockSink $p.terrain.SectionCopy $p.terrain.ChunkEdits $p.terrain.Fresh \
+            $p.api.EraseApi $p.api.WardApi 2>&1 || true
+          javap -public -cp "$jar" $(unzip -l "$jar" | awk '{print $4}' | grep "mc1211/api/CarveApi\\$\|mc1211/terrain/Carving\\$" | sed 's/\.class$//; s#/#.#g') 2>&1 || true
       - uses: actions/upload-artifact@v4
         with:
           name: rimulib-api
