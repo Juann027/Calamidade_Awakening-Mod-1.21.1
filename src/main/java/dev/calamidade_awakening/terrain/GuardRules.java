@@ -40,6 +40,12 @@ public final class GuardRules {
         public boolean covers(int x, int z) {
             return active && Math.max(Math.abs(x - spawnX), Math.abs(z - spawnZ)) <= radius;
         }
+
+        /** (0.22.x) Whether the square covers any column of the box {@code minX..maxX} by {@code minZ..maxZ}. */
+        public boolean coversAny(int minX, int minZ, int maxX, int maxZ) {
+            return active && maxX >= spawnX - radius && minX <= spawnX + radius
+                && maxZ >= spawnZ - radius && minZ <= spawnZ + radius;
+        }
     }
 
     /**

@@ -235,6 +235,22 @@ final class TerrainGuard {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (TerrainPlan.Section s : plan.sections()) {
             LevelChunkSection section = events ? sectionNow(level, s) : null;
+            // 0.22.x: a section wholly inside the world border and clear of the spawn square passes the rules as a
+            // block; without explosion events every entry is allowed at once, and with them an all-air section that
+            // builds nothing offers nothing (the per-block loop would skip each of its entries as air).
+            int bx = s.x() << 4, bz = s.z() << 4;
+            if (!spawnPerPosition && !spawnSquare.coversAny(bx, bz, bx + 15, bz + 15)
+                && border.isWithinBounds(bx, bz) && border.isWithinBounds(bx + 15, bz + 15)) {
+                if (!events) {
+                    allowed.set(global, global + s.size());
+                    global += s.size();
+                    continue;
+                }
+                if (section != null && section.hasOnlyAir() && !buildsAny(s)) {
+                    global += s.size();
+                    continue;
+                }
+            }
             for (int i = 0; i < s.size(); i++, global++) {
                 int x = s.blockX(i), z = s.blockZ(i);
                 pos.set(x, s.blockY(i), z);
@@ -278,6 +294,14 @@ final class TerrainGuard {
         if (byRules == 0) return new Result(null, null, 0, 0, 0, rulesNanos, 0, 0);
         if (byRules == plan.total()) return Result.refused(TerrainWorks.Reason.PROTECTED, rulesNanos, 0, 0);
         return new Result(null, allowed, byRules, 0, 0, rulesNanos, 0, 0);
+    }
+
+    /** Whether a plan section places blocks (fill or structure), which the guard offers even where the world is air. */
+    private static boolean buildsAny(TerrainPlan.Section s) {
+        byte[] actions = s.action();
+        for (int i = 0; i < s.size(); i++)
+            if (actions[i] == TerrainPlan.FILL || actions[i] == TerrainPlan.STRUCTURE) return true;
+        return false;
     }
 
     /** Section of a plan section if its chunk is loaded and FULL, else null (never loads chunks). */
