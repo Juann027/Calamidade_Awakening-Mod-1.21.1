@@ -886,8 +886,8 @@ public final class TerrainWorks {
             run.guardNanos / 1e6, run.guardRulesNanos / 1e6, run.guardListenersNanos / 1e6, run.guardMatchNanos / 1e6,
             job.nanos / 1e6, job.ticks, job.maxNanos / 1e6,
             job.level.getServer().getAverageTickTimeNanos() / 1e6));
-        lines.add(String.format(java.util.Locale.ROOT, "world: %d light checks queued · %d blocks lit by %d chunk light jobs · %d section packets (%d entries, ~%d KiB) · %d border updates · %d chunks kept loaded · ~%.1f MiB prepared+undo",
-            job.writer.lightChecks(), job.writer.lightBatched(), job.writer.chunksRelit(), job.writer.sectionsSent(), job.writer.packetEntries(),
+        lines.add(String.format(java.util.Locale.ROOT, "world: %d light checks queued · %d blocks lit by %d chunk light jobs · %d sections carved whole · %d section packets (%d entries, ~%d KiB) · %d border updates · %d chunks kept loaded · ~%.1f MiB prepared+undo",
+            job.writer.lightChecks(), job.writer.lightBatched(), job.writer.chunksRelit(), job.writer.wholeSections(), job.writer.sectionsSent(), job.writer.packetEntries(),
             (job.writer.sectionsSent() * 12L + job.writer.packetEntries() * 4L) / 1024, job.borderUpdates,
             job.tickets == null ? 0 : job.ticketCount, mib));
         lines.add(String.format(java.util.Locale.ROOT, "skipped: %d protected · %d guarded · %d unloaded sections%s",

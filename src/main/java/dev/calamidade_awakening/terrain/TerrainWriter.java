@@ -57,12 +57,13 @@ final class TerrainWriter {
     /** (0.22.x) Chunks to light once at the end of the batch from their sources, and blocks lit that way. */
     private final it.unimi.dsi.fastutil.longs.LongOpenHashSet relight = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
     private long lightBatched;
-    private int chunksRelit;
+    private int chunksRelit, wholeSections;
 
     /** A section changed in this batch. */
     private static final class Touched {
         final LevelChunk chunk;
-        final LevelChunkSection section;
+        /** Not final: a whole-section carve swaps in a new empty section (0.22.x). */
+        LevelChunkSection section;
         final SectionPos sectionPos;
         final Heightmap[] heightmaps = new Heightmap[HEIGHTMAPS.length];
         final ShortSet changed = new ShortOpenHashSet();
@@ -182,6 +183,87 @@ final class TerrainWriter {
         positions.add(fixed.asLong());
         written++;
     }
+
+    /**
+     * (0.22.x) Whether the current section may be carved whole by {@link #carveWhole}: only with whole-chunk sends and
+     * batched light, and only when nothing in it needs more than a state change (no block entity, point of interest,
+     * protected or unbreakable state may be in its palette; the palette may list states that are gone, which only
+     * sends the section down the ordinary path).
+     */
+    boolean canCarveWhole(java.util.function.Predicate<BlockState> keep) {
+        if (!chunkPackets) return false;
+        LevelChunkSection s = current.section;
+        return !s.maybeHas(state -> state.hasBlockEntity() || keep.test(state)
+            || net.minecraft.world.entity.ai.village.poi.PoiTypes.hasPoi(state));
+    }
+
+    /**
+     * (0.22.x) Carves the current section to air in one swap, the way The Shooting Star's carving engine does: a new
+     * empty section (same biomes) replaces it, and the section status, sky light sources and heightmaps are updated per
+     * column instead of per block; the chunk is lit once per batch and sent whole. The caller recorded the old states.
+     * Only the six faces go to {@link #writtenPositions()}: the outer shell only looks outward from written blocks, and
+     * an inner block has no unwritten neighbour. Returns the blocks that were not air.
+     */
+    int carveWhole() {
+        Touched t = current;
+        LevelChunkSection old = t.section;
+        int solid = 4096 - countAir(old);
+        if (solid == 0) return 0;
+        var states = new net.minecraft.world.level.chunk.PalettedContainer<>(net.minecraft.world.level.block.Block.BLOCK_STATE_REGISTRY,
+            net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(),
+            net.minecraft.world.level.chunk.PalettedContainer.Strategy.SECTION_STATES);
+        LevelChunkSection fresh = new LevelChunkSection(states, old.getBiomes());
+        int index = level.getSectionIndexFromSectionY(t.sectionPos.y());
+        t.chunk.getSections()[index] = fresh;
+        t.section = fresh;
+        if (!t.empty) {
+            light.updateSectionStatus(t.sectionPos, true);
+            t.empty = true;
+        }
+        int bottom = t.sectionPos.minBlockY(), top = bottom + 15;
+        ChunkSkyLightSources sources = t.chunk.getSkyLightSources();
+        var air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        for (int lz = 0; lz < 16; lz++) {
+            for (int lx = 0; lx < 16; lx++) {
+                // A column whose highest block was in this section scans down to its next one; deeper ones are unchanged.
+                for (Heightmap heightmap : t.heightmaps) {
+                    int surface = heightmap.getFirstAvailable(lx, lz) - 1;
+                    if (surface >= bottom && surface <= top) heightmap.update(lx, surface, lz, air);
+                }
+                if (sources != null) {
+                    int lowest = sources.getLowestSourceY(lx, lz) - 1;
+                    if (lowest >= bottom && lowest <= top) sources.update(t.chunk, lx, lowest, lz);
+                }
+            }
+        }
+        relight.add(t.chunk.getPos().toLong());
+        lightBatched += solid;
+        int sx = t.sectionPos.minBlockX(), sz = t.sectionPos.minBlockZ();
+        for (int y = 0; y < 16; y++)
+            for (int z = 0; z < 16; z++)
+                for (int x = 0; x < 16; x++)
+                    if (x == 0 || x == 15 || y == 0 || y == 15 || z == 0 || z == 15)
+                        positions.add(BlockPos.asLong(sx + x, bottom + y, sz + z));
+        t.changed.add((short) 0);
+        written += solid;
+        wholeSections++;
+        return solid;
+    }
+
+    private static int countAir(LevelChunkSection section) {
+        int air = 0;
+        for (int y = 0; y < 16; y++)
+            for (int z = 0; z < 16; z++)
+                for (int x = 0; x < 16; x++)
+                    if (section.getBlockState(x, y, z).isAir()) air++;
+        return air;
+    }
+
+    /** (0.22.x) Sections carved whole by a swap. */
+    int wholeSections() { return wholeSections; }
+
+    /** The current section (read only). */
+    LevelChunkSection section() { return current.section; }
 
     /** Saved data of the block entity at a packed local index of the current section, or null. */
     CompoundTag blockEntity(int index) {

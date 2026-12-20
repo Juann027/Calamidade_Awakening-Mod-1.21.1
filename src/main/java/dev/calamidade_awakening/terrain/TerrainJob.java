@@ -14,6 +14,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -178,6 +179,20 @@ abstract class TerrainJob {
                 if (entry > 0 && !writer.enter(s.x(), s.y(), s.z())) { section++; entry = 0; continue; }
                 TerrainSnapshot.Growing changes = snapshot.section(s.x(), s.y(), s.z());
                 java.util.BitSet allowed = run.allowed;
+                // 0.22.x: a section carved to air in full goes in one swap (budget WHOLE_SECTION_UNITS instead of 4096).
+                if (entry == 0 && wholeCarve(s, allowed, offsets[section], worldBorder)) {
+                    if (done > 0 && done + WHOLE_SECTION_UNITS > budget) break;
+                    LevelChunkSection old = writer.section();
+                    int airId = Block.getId(AIR);
+                    for (int index = 0; index < 4096; index++) {
+                        BlockState was = old.getBlockState(index & 15, (index >> 8) & 15, (index >> 4) & 15);
+                        if (!was.isAir()) changes.add(index, Block.getId(was), airId);
+                    }
+                    writer.carveWhole();
+                    done += WHOLE_SECTION_UNITS;
+                    section++;
+                    continue;
+                }
                 for (; entry < s.size() && done < budget; entry++, done++) {
                     int index = s.index()[entry] & 0xFFFF;
                     BlockState old = writer.get(index);
@@ -212,6 +227,26 @@ abstract class TerrainJob {
             visited += done;
             caughtUp = section >= limit;
             return section >= sections.size();
+        }
+
+        /** (0.22.x) Budget units a whole-section carve costs (its per-block work is mostly gone). */
+        static final int WHOLE_SECTION_UNITS = 512;
+
+        /**
+         * (0.22.x) Whether plan section {@code s} can be carved whole: every one of its 4096 cells is CARVE, all of them
+         * passed the protection checks, it lies inside the world border and its states need nothing but removal.
+         */
+        boolean wholeCarve(TerrainPlan.Section s, java.util.BitSet allowed, int offset, net.minecraft.world.level.border.WorldBorder border) {
+            if (s.size() != 4096) return false;
+            byte[] actions = s.action();
+            for (int i = 0; i < 4096; i++) if (actions[i] != TerrainPlan.CARVE) return false;
+            if (allowed != null && allowed.nextClearBit(offset) < offset + 4096) return false;
+            if (border != null) {
+                int x0 = s.x() << 4, z0 = s.z() << 4;
+                if (!border.isWithinBounds(x0, z0) || !border.isWithinBounds(x0 + 15, z0 + 15)) return false;
+            }
+            return writer.canCarveWhole(state -> state.is(Blocks.BEDROCK) || state.is(PROTECTED)
+                || state.getBlock().defaultDestroyTime() < 0);
         }
 
         /** The instance ended before the front finished: HALT stops here, FINISH writes the rest at full budget. */
