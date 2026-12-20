@@ -1808,7 +1808,10 @@ def prepararAutobenchWorld = tasks.register('prepararAutobenchWorld') {
     description = 'Writes run/autobench-world: eula and server.properties for a normal world with a fixed seed.'
     doLast {
         autobenchWorldDir.mkdirs()
-        ['world', 'logs'].each { project.delete(new File(autobenchWorldDir, it)) }
+        ['world', 'logs', 'mods'].each { project.delete(new File(autobenchWorldDir, it)) }
+        // With the vfx-sample, the server loads it too: a registration error fails here, in seconds, not in the client.
+        if (providers.gradleProperty('autobench.sample').getOrElse('false').toBoolean() && !labSample.isEmpty())
+            project.copy { from labSample; into new File(autobenchWorldDir, 'mods') }
         new File(autobenchWorldDir, 'eula.txt').text = 'eula=true\n'
         new File(autobenchWorldDir, 'server.properties').text = [
             'level-type=minecraft\\:normal', 'level-seed=' + providers.gradleProperty('autobench.seed').getOrElse('20261220'),

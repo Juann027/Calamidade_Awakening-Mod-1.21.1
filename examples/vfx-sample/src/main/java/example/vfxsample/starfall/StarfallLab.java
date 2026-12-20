@@ -180,7 +180,8 @@ public final class StarfallLab {
      */
     static TerrainShape craterShape(float radius, float depth) {
         TerrainShape core = TerrainShape.sphere(Math.min(14, radius * .2f)).offset(0, -depth * .35f, 0);
-        if (radius <= 64) return TerrainShape.crater(radius, depth).profile(2).rough(2.2f, 5).union(core);
+        // rough() goes on the union, not on its parts (TerrainShape refuses a union of roughened shapes).
+        if (radius <= 64) return TerrainShape.crater(radius, depth).profile(2).union(core).rough(2.2f, 5);
         float ring = radius - 44;
         TerrainShape shape = TerrainShape.crater(64, depth).profile(2).union(core);
         for (int i = 0; i < 6; i++) {
