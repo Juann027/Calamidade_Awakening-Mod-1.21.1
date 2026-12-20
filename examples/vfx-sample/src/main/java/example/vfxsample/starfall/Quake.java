@@ -28,7 +28,7 @@ public final class Quake {
     private Quake() {}
 
     static final int HIT = 40, LENGTH = 260, SPEED = 6, REACH = 120;
-    static final int[] RINGS = {14, 32, 52, 76, 100};
+    static final int[] RINGS = {16, 46, 86};
     static final ResourceLocation QUAKE = id("quake");
     static final String DIRT = "minecraft:textures/block/coarse_dirt.png", STONE = "minecraft:textures/block/cobblestone.png";
 
@@ -61,6 +61,19 @@ public final class Quake {
         Effects.lights(QUAKE,
             Light.point(Point.center(0, 6, 0)).color(0xffffe4b0).intensity(8).radius(96).track(Light.Param.WEIGHT, "flash").build(),
             Light.along(fist).color(GOLD).intensity(5).radius(40).build());
+        // The front itself: a hot ring running out along the ground, with a fainter echo raised above it so it still
+        // reads over a forest canopy.
+        Effects.trails(QUAKE,
+            Trail.path(ground, (s, t, out) -> {
+                double a = s * Math.TAU, radius = t.value("front");
+                out[0] = Math.cos(a) * radius; out[1] = .4; out[2] = Math.sin(a) * radius;
+            }).width(2.5f).segments(128).gradient(WHITE, GOLD, EMBER).blend(Trail.Blend.ADDITIVE).intensity(5)
+                .softness(.6f).weightPhase("front").build(),
+            Trail.path(ground, (s, t, out) -> {
+                double a = s * Math.TAU, radius = t.value("front") * .97;
+                out[0] = Math.cos(a) * radius; out[1] = 14; out[2] = Math.sin(a) * radius;
+            }).width(6f).segments(128).color(0xffffd9a0).blend(Trail.Blend.ADDITIVE).intensity(1.2f)
+                .softness(1).weightPhase("front").build());
         Effects.distortions(QUAKE,
             Distortion.builder(Distortion.Mode.SHOCKWAVE, ScreenRegion.shell(ground, 1, .08f)).strength(1)
                 .track(Distortion.Param.RADIUS, "front").weightPhase("front").frequency(1.5f).speed(.8f).chromatic(.6f).build());
@@ -75,24 +88,31 @@ public final class Quake {
             Decal.ground(Point.center(), 20).pattern(Decal.Pattern.SCORCH).blend(Decal.Blend.MULTIPLY).color(SOOT).alpha(.8f)
                 .glow(EMBER, 2).cooling(120, 0xff3a0a02).startAt("hit").fade(1, 100).persist(600).build());
 
-        // The ground's own chips thrown up as the front passes each ring: dirt close in, stone farther out.
+        // The ground's own chips thrown up as the front passes each ring (dirt close in, stone farther out), high enough
+        // to clear a forest canopy, and a column of dust rising from the same ring: the dust wall that rides the front.
         List<ParticleEmitter> emitters = new ArrayList<>();
         for (int i = 0; i < RINGS.length; i++) {
             float r = RINGS[i];
-            emitters.add(ParticleEmitter.at(ground).ring(r, 3).burstAt("ring" + i, Math.round(120 + r * 6)).radial(4)
-                .speed(7, 15).spread(25).gravity(30).drag(.15f).lifetime(30, 60).size(.3f, .55f)
-                .colors(0xffffffff, 0xffd8d0c8, 0xffb8b0a8).texture(i < 2 ? DIRT : STONE).rotation(0, 360).spin(-360, 360)
-                .lit().collide(Collision.SETTLE, 0, 1).maxParticles(Math.round(120 + r * 6)).build());
+            emitters.add(ParticleEmitter.at(ground).ring(r, 4).burstAt("ring" + i, Math.round(160 + r * 6)).radial(4)
+                .speed(12, 24).spread(25).gravity(22).drag(.12f).lifetime(40, 80).size(.35f, .7f)
+                .colors(0xffffffff, 0xffd8d0c8, 0xffb8b0a8).texture(i == 0 ? DIRT : STONE).rotation(0, 360).spin(-360, 360)
+                .lit().collide(Collision.SETTLE, 0, 1).maxParticles(Math.round(160 + r * 6)).build());
+            emitters.add(ParticleEmitter.at(ground).ring(r, 5).burstAt("ring" + i, Math.round(180 + r * 3)).radial(1.5f)
+                .speed(2, 6).spread(20).acceleration(0, 2.2f, 0).drag(.5f).turbulence(1.5f, .2f).lifetime(80, 160)
+                .size(4, 9).sizeOverLife(Trail.Curve.smooth(.5f, 2.5f)).alphaOverLife(Trail.Curve.smoothPoints(0, .65f, .5f, 0))
+                .colors(0xffcfc2b0, 0xffa89a88, 0xffe8dccb).texture(SMOKE).sheet(4, 2, 8, ParticleEmitter.Animation.LIFETIME, 0)
+                .rotation(0, 360).spin(-6, 6).lit().maxParticles(Math.round(180 + r * 3)).build());
         }
-        // A dust wall rising behind the whole front, and sparks from the blow itself.
-        emitters.add(ParticleEmitter.at(ground).disc(REACH * .85f).startAt("hit").rate(140).speed(.4f, 1.8f).spread(30)
-            .acceleration(0, 1.4f, 0).drag(.6f).turbulence(1.3f, .2f).lifetime(100, 200).size(3, 7)
-            .sizeOverLife(Trail.Curve.smooth(.6f, 2.2f)).alphaOverLife(Trail.Curve.smoothPoints(0, .55f, .4f, 0))
-            .colors(0xffcfc2b0, 0xffa89a88, 0xffe8dccb).texture(SMOKE).sheet(4, 2, 8, ParticleEmitter.Animation.LIFETIME, 0)
-            .rotation(0, 360).spin(-6, 6).lit().emitPhase("front").maxParticles(1400).build());
+        // Sparks from the blow itself.
         emitters.add(ParticleEmitter.at(ground).hemisphere(3).burstAt("hit", 800).speed(12, 34).gravity(24).drag(.3f)
             .lifetime(20, 50).size(.08f, .15f).colors(WHITE, GOLD, EMBER).blend(Trail.Blend.ADDITIVE).intensity(4)
             .texture(SPARK).facing(Facing.VELOCITY).stretch(.05f).collide(Collision.BOUNCE, .3f, 2).maxParticles(800).build());
+        // A low dust skin left behind the front.
+        emitters.add(ParticleEmitter.at(ground).disc(REACH * .85f).startAt("hit").rate(90).speed(.4f, 1.8f).spread(30)
+            .acceleration(0, 1.4f, 0).drag(.6f).turbulence(1.3f, .2f).lifetime(100, 200).size(3, 7)
+            .sizeOverLife(Trail.Curve.smooth(.6f, 2.2f)).alphaOverLife(Trail.Curve.smoothPoints(0, .45f, .4f, 0))
+            .colors(0xffcfc2b0, 0xffa89a88, 0xffe8dccb).texture(SMOKE).sheet(4, 2, 8, ParticleEmitter.Animation.LIFETIME, 0)
+            .rotation(0, 360).spin(-6, 6).lit().emitPhase("front").maxParticles(900).build());
         Effects.particles(QUAKE, emitters.toArray(ParticleEmitter[]::new));
     }
 

@@ -44,7 +44,7 @@ public final class Convergence {
             .track("r3", keyframe(S3 - 6, 0), keyframe(S3, 1, Timeline.Easing.EASE_IN))
             .track("front", keyframe(S3, 1), keyframe(S3 + 30, 180, Timeline.Easing.EASE_OUT))
             .track("flash", keyframe(S1 - 1, 0), keyframe(S1, .6f), keyframe(S1 + 8, .1f), keyframe(S2, .7f),
-                keyframe(S2 + 8, .1f), keyframe(S3, 1), keyframe(S3 + 30, 0, Timeline.Easing.EASE_OUT))
+                keyframe(S2 + 8, .1f), keyframe(S3, .6f), keyframe(S3 + 12, 0, Timeline.Easing.EASE_OUT))
             .track("heat", keyframe(S3, 1), keyframe(LENGTH, .1f, Timeline.Easing.EASE_OUT))
             .marker("s1", S1).marker("s2", S2).marker("s3", S3);
         Effects.timeline(CONVERGENCE, tl.build());
@@ -63,7 +63,7 @@ public final class Convergence {
         Effects.beams(CONVERGENCE, b1, b2, b3);
         Effects.lights(CONVERGENCE,
             Light.point(Point.center(0, 10, 0)).color(WHITE).intensity(5).radius(96).track(Light.Param.WEIGHT, "flash").build(),
-            Light.along(b3).color(VIOLET2).intensity(6).radius(64).build(),
+            Light.along(b3).color(VIOLET2).intensity(3).radius(64).build(),
             Light.point(Point.center(0, 2, 0)).color(ROSE).intensity(5).radius(48).flicker(.2f, 5)
                 .track(Light.Param.WEIGHT, "heat").build());
         Effects.distortions(CONVERGENCE,
@@ -165,11 +165,11 @@ public final class Convergence {
                 }
                 double t = (age - S3) / 20.0;
                 if (t < 0) return;
-                post.flash(WHITE, (t < .05 ? 1 : (float) Math.exp(-(t - .05) * 8)) * .85f * near);
+                post.flash(WHITE, (t < .05 ? 1 : (float) Math.exp(-(t - .05) * 14)) * .5f * near);
                 post.zoomBlur(StarfallLab.Client.window(t, 0, .03, .35, 1.2) * .6f * near);
                 post.shake(StarfallLab.Client.window(t, 0, .05, .6, 2.5) * .9f * near);
                 post.aberration(StarfallLab.Client.window(t, 0, .05, .5, 2.5) * near);
-                post.bloom(StarfallLab.Client.window(t, 0, .3, 4, 6) * near);
+                post.bloom(StarfallLab.Client.window(t, 0, .2, 1, 2.5) * .35f * near);
             });
         }
     }
