@@ -66,3 +66,8 @@ the next section. [bench] [hypothesis]
 
 Domain (Closed Sky) at HIGH: dome lines, dark crimson sky and title read well; the first run (LOW, flat bright
 red sky, faint lines) led to a darker sky and wider lines. [bench]
+
+Second sample (run 50622374885, HIGH): Lance guard 56 ms over 6 ticks (largest 25 ms), worst commit tick 69 ms;
+Starfall guard 67 ms over 5 ticks (largest 8 ms, was 215 ms in one tick), worst commit tick 18 ms. Lance commit
+time is 1.2 s at HIGH against 0.8 s in the LOW runs: the client at HIGH takes more of the 4 shared threads (server
+MSPT about 20 ms against 13 ms), so commit times are only comparable within one profile. [bench]
