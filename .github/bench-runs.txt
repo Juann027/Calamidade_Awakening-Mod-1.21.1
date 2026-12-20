@@ -1,4 +1,5 @@
-# Hero effects seen from above, with terrain stats.
+# Scale (fixed, adaptive) and the hero effects with terrain stats.
+cichunks 1 scale chunks
+ciadapt 1 scale chunks adaptive
 /vfxsample starfall|16|1000
 /vfxsample lance|16|1000
-/vfxsample starfall huge|18|1000
