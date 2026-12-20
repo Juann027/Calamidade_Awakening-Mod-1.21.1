@@ -1,4 +1,5 @@
-# Quake and Convergence after a warm-up effect.
+# Fixes: holes show their floor with a still camera; Quake's front; Convergence's last blow.
 /vfxsample lance|6|3000
-/vfxsample quake|12|400
-/vfxsample convergence|18|400
+/vfxsample terrain hero|10|1000
+/vfxsample quake|12|500
+/vfxsample convergence|14|500
