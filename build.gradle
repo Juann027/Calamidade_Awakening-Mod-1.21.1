@@ -44,6 +44,7 @@ neoForge {
             server(); programArgument '--nogui'
             sourceSet = sourceSets.testeJogo
             gameDirectory = testeJogoDir
+            systemProperty 'calamidade.terrainChunkPackets', providers.gradleProperty('chunkPackets').getOrElse('false')
             systemProperty 'calamidade.teste', 'cenarios'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
         }
@@ -51,6 +52,7 @@ neoForge {
             server(); programArgument '--nogui'
             sourceSet = sourceSets.testeJogo
             gameDirectory = testeJogoDir
+            systemProperty 'calamidade.terrainChunkPackets', providers.gradleProperty('chunkPackets').getOrElse('false')
             systemProperty 'calamidade.teste', 'reinicio'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
         }

@@ -960,9 +960,14 @@ public final class TerrainWorks {
     public static void benchChunkPackets(Boolean chunks) { benchChunkPackets = chunks; }
 
     /** Whether edits reach clients as whole lit chunks: the benchmark's choice, else the config's. */
+    private static final boolean FORCED_CHUNK_PACKETS = Boolean.getBoolean("calamidade.terrainChunkPackets");
+
     public static boolean chunkPackets() {
         Boolean bench = benchChunkPackets;
-        return bench != null ? bench : ServerConfig.terrainChunkPackets();
+        if (bench != null) return bench;
+        // The game tests can force it (-Dcalamidade.terrainChunkPackets=true) without a config file.
+        if (FORCED_CHUNK_PACKETS) return true;
+        return ServerConfig.terrainChunkPackets();
     }
 
     /** 0.21.x: the spawn shortcut line of the stats, for the benchmark header. */
