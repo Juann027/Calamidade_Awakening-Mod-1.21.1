@@ -1,0 +1,103 @@
+# Calamidade_Awakening: unattended autobenchmark, 2026-12-20T08:49:52.034670538
+# renderer llvmpipe (LLVM 22.1.2, 256 bits)
+# ground 352 blocks ahead loaded after 140 s
+# chunks around the player rendered after 172 s
+# /vfxsample starfall (pictures every 400 ms for 24 s)
+# > Starfall: the star falls 90 blocks ahead; the crater needs terrainMaxVolume of 500000 or more (and looks best with terrainChunkPackets on)
+#   t   0.0 s · picture waited 53 ms · fps 4 · server tick 19.8 ms
+#   t   0.4 s · picture waited 1696 ms · fps 0 · server tick 19.8 ms
+#   t   2.1 s · picture waited 7266 ms · fps 0 · server tick 13.2 ms
+#   t   9.4 s · picture waited 140 ms · fps 0 · server tick 13.5 ms
+#   t   9.5 s · picture waited 13871 ms · fps 0 · server tick 12.6 ms
+#   t  23.4 s · picture waited 12 ms · fps 0 · server tick 12.6 ms
+#   t  23.4 s · picture waited 454 ms · fps 1 · server tick 14.1 ms
+#   t  23.8 s · picture waited 423 ms · fps 1 · server tick 15.3 ms
+# 8 pictures of /vfxsample starfall; fps now 1
+# /vfxsample lance (pictures every 400 ms for 22 s)
+# > Orbital Lance: locking on 110 blocks ahead; the shaft needs terrainMaxVolume of 1000000 or more
+#   t   0.0 s · picture waited 484 ms · fps 2 · server tick 18.5 ms
+#   t   0.5 s · picture waited 749 ms · fps 2 · server tick 20.8 ms
+#   t   1.2 s · picture waited 622 ms · fps 2 · server tick 22.6 ms
+#   t   1.9 s · picture waited 514 ms · fps 2 · server tick 22.9 ms
+#   t   2.4 s · picture waited 495 ms · fps 2 · server tick 24.1 ms
+#   t   2.9 s · picture waited 7 ms · fps 2 · server tick 24.1 ms
+#   t   2.9 s · picture waited 418 ms · fps 2 · server tick 24.4 ms
+#   t   3.3 s · picture waited 394 ms · fps 2 · server tick 24.8 ms
+#   t   3.7 s · picture waited 389 ms · fps 2 · server tick 25.0 ms
+#   t   4.1 s · picture waited 377 ms · fps 2 · server tick 25.7 ms
+#   t   4.5 s · picture waited 387 ms · fps 2 · server tick 25.8 ms
+#   t   4.8 s · picture waited 507 ms · fps 2 · server tick 25.0 ms
+#   t   5.4 s · picture waited 2 ms · fps 2 · server tick 25.0 ms
+#   t   5.4 s · picture waited 2 ms · fps 2 · server tick 25.0 ms
+#   t   5.6 s · picture waited 502 ms · fps 3 · server tick 24.3 ms
+#   t   6.1 s · picture waited 24 ms · fps 3 · server tick 24.3 ms
+#   t   6.4 s · picture waited 421 ms · fps 1 · server tick 23.9 ms
+#   t   6.8 s · picture waited 19 ms · fps 1 · server tick 23.8 ms
+#   t   7.2 s · picture waited 395 ms · fps 1 · server tick 23.5 ms
+#   t   7.6 s · picture waited 43 ms · fps 1 · server tick 23.4 ms
+#   t   8.0 s · picture waited 384 ms · fps 1 · server tick 23.5 ms
+#   t   8.4 s · picture waited 14 ms · fps 1 · server tick 23.4 ms
+#   t   8.8 s · picture waited 203 ms · fps 2 · server tick 23.9 ms
+#   t   9.2 s · picture waited 246 ms · fps 1 · server tick 23.5 ms
+#   t   9.6 s · picture waited 284 ms · fps 1 · server tick 23.6 ms
+#   t  10.0 s · picture waited 296 ms · fps 1 · server tick 23.3 ms
+#   t  10.4 s · picture waited 345 ms · fps 3 · server tick 21.8 ms
+#   t  10.8 s · picture waited 328 ms · fps 3 · server tick 21.0 ms
+#   t  11.2 s · picture waited 333 ms · fps 2 · server tick 20.1 ms
+#   t  11.6 s · picture waited 329 ms · fps 2 · server tick 20.6 ms
+#   t  12.0 s · picture waited 356 ms · fps 2 · server tick 20.8 ms
+#   t  12.4 s · picture waited 336 ms · fps 3 · server tick 20.3 ms
+#   t  12.8 s · picture waited 430 ms · fps 3 · server tick 20.7 ms
+#   t  13.2 s · picture waited 4 ms · fps 3 · server tick 20.8 ms
+#   t  13.6 s · picture waited 99 ms · fps 2 · server tick 20.4 ms
+#   t  14.0 s · picture waited 104 ms · fps 2 · server tick 20.5 ms
+#   t  14.4 s · picture waited 119 ms · fps 2 · server tick 20.5 ms
+#   t  14.8 s · picture waited 108 ms · fps 2 · server tick 20.8 ms
+#   t  15.2 s · picture waited 129 ms · fps 2 · server tick 21.4 ms
+#   t  15.6 s · picture waited 174 ms · fps 3 · server tick 22.1 ms
+#   t  16.0 s · picture waited 225 ms · fps 3 · server tick 23.1 ms
+#   t  16.4 s · picture waited 233 ms · fps 2 · server tick 22.7 ms
+#   t  16.8 s · picture waited 235 ms · fps 2 · server tick 22.5 ms
+#   t  17.2 s · picture waited 235 ms · fps 2 · server tick 22.2 ms
+#   t  17.6 s · picture waited 252 ms · fps 3 · server tick 22.1 ms
+#   t  18.0 s · picture waited 244 ms · fps 3 · server tick 21.4 ms
+#   t  18.4 s · picture waited 250 ms · fps 2 · server tick 21.2 ms
+#   t  18.8 s · picture waited 245 ms · fps 2 · server tick 20.9 ms
+#   t  19.2 s · picture waited 182 ms · fps 2 · server tick 21.1 ms
+#   t  19.6 s · picture waited 174 ms · fps 3 · server tick 21.1 ms
+#   t  20.0 s · picture waited 207 ms · fps 3 · server tick 21.0 ms
+#   t  20.4 s · picture waited 241 ms · fps 2 · server tick 21.5 ms
+#   t  20.8 s · picture waited 314 ms · fps 2 · server tick 21.0 ms
+#   t  21.2 s · picture waited 324 ms · fps 2 · server tick 21.2 ms
+#   t  21.6 s · picture waited 275 ms · fps 2 · server tick 21.0 ms
+#   t  22.0 s · picture waited 274 ms · fps 2 · server tick 21.0 ms
+# 56 pictures of /vfxsample lance; fps now 2
+# /vfxsample impact hero (pictures every 500 ms for 12 s)
+# > Impact Laboratory: hero (1)
+#   t   0.0 s · picture waited 159 ms · fps 3 · server tick 16.7 ms
+#   t   0.5 s · picture waited 1258 ms · fps 1 · server tick 15.8 ms
+#   t   1.8 s · picture waited 334 ms · fps 1 · server tick 16.3 ms
+#   t   2.1 s · picture waited 349 ms · fps 2 · server tick 16.5 ms
+#   t   2.4 s · picture waited 362 ms · fps 2 · server tick 16.6 ms
+#   t   2.8 s · picture waited 338 ms · fps 2 · server tick 16.6 ms
+#   t   3.1 s · picture waited 439 ms · fps 2 · server tick 16.6 ms
+#   t   3.6 s · picture waited 465 ms · fps 2 · server tick 16.8 ms
+#   t   4.0 s · picture waited 385 ms · fps 3 · server tick 16.7 ms
+#   t   4.5 s · picture waited 303 ms · fps 3 · server tick 16.7 ms
+#   t   5.0 s · picture waited 197 ms · fps 2 · server tick 17.0 ms
+#   t   5.5 s · picture waited 64 ms · fps 2 · server tick 17.2 ms
+#   t   6.0 s · picture waited 306 ms · fps 3 · server tick 18.2 ms
+#   t   6.5 s · picture waited 253 ms · fps 3 · server tick 18.6 ms
+#   t   7.0 s · picture waited 256 ms · fps 2 · server tick 19.4 ms
+#   t   7.5 s · picture waited 140 ms · fps 2 · server tick 19.4 ms
+#   t   8.0 s · picture waited 251 ms · fps 3 · server tick 19.2 ms
+#   t   8.5 s · picture waited 107 ms · fps 3 · server tick 19.6 ms
+#   t   9.0 s · picture waited 211 ms · fps 3 · server tick 19.4 ms
+#   t   9.5 s · picture waited 145 ms · fps 3 · server tick 19.8 ms
+#   t  10.0 s · picture waited 4 ms · fps 3 · server tick 20.0 ms
+#   t  10.5 s · picture waited 147 ms · fps 3 · server tick 19.3 ms
+#   t  11.0 s · picture waited 310 ms · fps 3 · server tick 19.2 ms
+#   t  11.5 s · picture waited 137 ms · fps 3 · server tick 19.4 ms
+#   t  12.0 s · picture waited 19 ms · fps 3 · server tick 18.5 ms
+# 25 pictures of /vfxsample impact hero; fps now 3
+END autobench
