@@ -40,5 +40,10 @@
   "command.vfxsample.luz.failed": "Não foi possível iniciar %s (limite de instâncias?)",
   "command.vfxsample.luz.stopped": "Laboratório de luz: %s parado (%s)",
   "command.vfxsample.luz.released": "Laboratório de luz: %s solto (%s), saindo",
-  "command.vfxsample.luz.unknown": "Demo desconhecida: %s"
+  "command.vfxsample.luz.unknown": "Demo desconhecida: %s",
+  "vfxsample.starfall.title": "QUEDA ESTELAR",
+  "vfxsample.starfall.subtitle": "uma estrela cai sobre o mundo",
+  "vfxsample.starfall.subtitle.huge": "o céu se parte",
+  "vfxsample.starfall.started": "Queda Estelar: a estrela cai 90 blocos à frente",
+  "vfxsample.starfall.started.huge": "Queda Estelar (enorme): a estrela cai 150 blocos à frente; se a cratera for recusada, suba terrainMaxVolume para 2000000"
 }

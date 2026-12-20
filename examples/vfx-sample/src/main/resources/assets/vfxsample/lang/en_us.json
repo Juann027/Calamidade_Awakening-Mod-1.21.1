@@ -175,5 +175,10 @@
   "vfxsample.particle.about.collision": "Collision: stone chips BOUNCE off the terrain and gravel SETTLEs (bounded block checks, off by default).",
   "vfxsample.particle.about.terrain": "Terrain: dust and hot debris born on the front of a progressive trench (undo with /calamidade terrain undo).",
   "vfxsample.particle.about.hero": "HERO: charge particles converge, particles stream along a helix lance, then a shock ring, bouncing sparks, embers, light, scorch and impact frame.",
-  "vfxsample.particle.about.stress": "Stress: n cells of about 2 000 live particles 6 blocks apart; watch F7 (Particles: budget, thinned, refused) against the profile caps."
+  "vfxsample.particle.about.stress": "Stress: n cells of about 2 000 live particles 6 blocks apart; watch F7 (Particles: budget, thinned, refused) against the profile caps.",
+  "vfxsample.starfall.title": "STARFALL",
+  "vfxsample.starfall.subtitle": "a star falls on the world",
+  "vfxsample.starfall.subtitle.huge": "the sky breaks open",
+  "vfxsample.starfall.started": "Starfall: the star falls 90 blocks ahead",
+  "vfxsample.starfall.started.huge": "Starfall (huge): the star falls 150 blocks ahead; if the crater is refused, raise terrainMaxVolume to 2000000"
 }
