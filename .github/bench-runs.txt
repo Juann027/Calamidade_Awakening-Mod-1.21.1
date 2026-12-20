@@ -1,2 +1,9 @@
-# Visual check of the vfx-sample effects (pictures only).
-/vfxsample starfall|24|400
+/vfxsample starfall|12|500
+/vfxsample starfall without atmosphere|12|500
+/vfxsample starfall without standin|12|500
+/vfxsample starfall without terrain|12|500
+/vfxsample starfall without lights|12|500
+/vfxsample starfall without beams|12|500
+/vfxsample starfall without post|12|500
+/vfxsample starfall without distortions|12|500
+/vfxsample starfall without particles|12|500
