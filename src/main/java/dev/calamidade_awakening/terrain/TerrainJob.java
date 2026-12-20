@@ -240,7 +240,15 @@ abstract class TerrainJob {
             if (s.size() != 4096) return false;
             byte[] actions = s.action();
             for (int i = 0; i < 4096; i++) if (actions[i] != TerrainPlan.CARVE) return false;
-            if (allowed != null && allowed.nextClearBit(offset) < offset + 4096) return false;
+            // The protection checks leave air out of the allowed set (it was never offered to them): only a block
+            // that is not air and was not allowed rules the swap out.
+            if (allowed != null && allowed.nextClearBit(offset) < offset + 4096) {
+                LevelChunkSection section = writer.section();
+                for (int i = allowed.nextClearBit(offset); i < offset + 4096; i = allowed.nextClearBit(i + 1)) {
+                    int index = s.index()[i - offset] & 0xFFFF;
+                    if (!section.getBlockState(index & 15, (index >> 8) & 15, (index >> 4) & 15).isAir()) return false;
+                }
+            }
             if (border != null) {
                 int x0 = s.x() << 4, z0 = s.z() << 4;
                 if (!border.isWithinBounds(x0, z0) || !border.isWithinBounds(x0 + 15, z0 + 15)) return false;
