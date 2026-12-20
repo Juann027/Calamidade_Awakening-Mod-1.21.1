@@ -149,12 +149,12 @@ public final class OrbitalLance {
                     post.aberration(.15f * lock * lock);
                     return;
                 }
-                float flash = t < .05 ? 1 : (float) Math.exp(-(t - .05) * 5);
-                post.flash(0xffeaf6ff, 1.4f * flash * near);
+                float flash = t < .05 ? 1 : (float) Math.exp(-(t - .05) * 10);
+                post.flash(0xffeaf6ff, .9f * flash * near);
                 post.zoomBlur(StarfallLab.Client.window(t, 0, .03, .5, 1.8) * .7f * near);
                 post.shake(StarfallLab.Client.window(t, 0, .05, 1.5, 4) * near);
                 post.aberration(StarfallLab.Client.window(t, 0, .05, 1, 3.5) * near);
-                post.bloom(StarfallLab.Client.window(t, 0, .2, 3.5, 6) * near);
+                post.bloom(StarfallLab.Client.window(t, 0, .2, 1.5, 3.5) * .5f * near);
                 post.vignette(0xff04103a, StarfallLab.Client.window(t, 0, .2, 3, 6) * .5f * near);
                 post.grain(StarfallLab.Client.window(t, 0, .1, 2, 4) * .3f * near);
             });

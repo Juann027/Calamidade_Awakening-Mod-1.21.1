@@ -71,3 +71,14 @@ Second sample (run 50622374885, HIGH): Lance guard 56 ms over 6 ticks (largest 2
 Starfall guard 67 ms over 5 ticks (largest 8 ms, was 215 ms in one tick), worst commit tick 18 ms. Lance commit
 time is 1.2 s at HIGH against 0.8 s in the LOW runs: the client at HIGH takes more of the 4 shared threads (server
 MSPT about 20 ms against 13 ms), so commit times are only comparable within one profile. [bench]
+
+## Showcase (runs 50624274009 and 50625197164, HIGH) [bench]
+
+`/vfxsample showcase` played Convergence, Quake, Domain, Starfall and the Orbital Lance in a row (39 pictures in
+95 s); all five terrain edits were accepted and finished. The Lance in the sequence: guard 74 to 84 ms over 7 to 8
+ticks (largest slice 11 to 14 ms), commit 569 to 719 ms over 153 to 155 ticks, worst commit tick 17 to 22 ms.
+
+White patches still showed in parts of the later craters (Quake inside the Convergence crater, the Lance's shaft)
+with one graph rebuild after the packets, and again after rebuilding every 20 ticks for 10 s. At 3 to 4 frames a
+second the client applies light and compiles sections seconds behind the server, so this may be software rendering
+alone; it needs a look on a graphics card. [bench] [hypothesis]

@@ -1,5 +1,6 @@
 # Game tests on CI (0.22.x): runs the Terrain API's in-game scenarios on a dedicated server (testeJogo), and with
-# -PchunkPackets=true the same scenarios with whole-chunk sends, batched light and whole-section carving. Runs on
+# -PchunkPackets=true the same scenarios with whole-chunk sends, batched light and whole-section carving, and once more
+# with -PcommitWhenReady=true (commits start when their plan and check are done). Runs on
 # pushes to test/** branches and by hand. It never creates tags or releases.
 name: Game tests
 
@@ -19,6 +20,10 @@ jobs:
       fail-fast: false
       matrix:
         chunkPackets: ["false", "true"]
+        commitWhenReady: ["false"]
+        include:
+          - chunkPackets: "true"
+            commitWhenReady: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -27,7 +32,7 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
       - name: Terrain scenarios on a dedicated server
-        run: ./gradlew testeJogo -PchunkPackets=${{ matrix.chunkPackets }} --console=plain
+        run: ./gradlew testeJogo -PchunkPackets=${{ matrix.chunkPackets }} -PcommitWhenReady=${{ matrix.commitWhenReady }} --console=plain
       - name: Report
         if: always()
         run: cat run/teste-jogo/calamidade-teste.txt || true
