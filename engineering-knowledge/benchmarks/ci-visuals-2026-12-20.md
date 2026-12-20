@@ -14,7 +14,7 @@ card; the pictures show what is drawn and the terrain stats show what the server
 | Hotbar and held item over the title card's bars | The interface draws over the card | Under a letterboxed card the hand and the interface (but chat, subtitles, title, tab list, debug) step aside [code] |
 | "ORBITAL LANCE" ran off both edges | No fitting | A title wider than 90% of the screen shrinks; the lower third stays above the bar [code] |
 | 6 to 13 s frames during Starfall | Only the first heavy effect of a client session; nine runs of Starfall each without one layer, right after, never stalled | None needed for a graphics card as far as CI can tell; worth watching the first effect of a session on the owner's PC [bench] [hypothesis] |
-| White patches inside fresh holes | Sections the client has not rebuilt yet show the sky; software rendering rebuilds slowly | None [hypothesis] |
+| White patches inside fresh holes | They stayed for 10 s and more with the camera still, and showed the sky colour (purple under Convergence's sky): sections hidden behind rock before the edit never joined vanilla's occlusion graph, which is rebuilt in full only when the camera crosses a section | After section or chunk packets the client asks for a full graph rebuild (at most every 10 ticks, once more when the changes settle); in the next run no crater showed the sky [code] [bench] |
 
 ## Terrain stats of the last run [bench]
 
@@ -40,3 +40,13 @@ card; the pictures show what is drawn and the terrain stats show what the server
 The scale suite's S4 block (solid ground, few all-air sections) is unchanged within CI noise (guard 200 to 330 ms):
 with explosion events on (the default) every solid block is still read and offered to the event, which is the
 event's contract. One run each; CI times move by tens of percent between runs.
+
+## Afternoon runs (50618835423, 50619758522) [bench]
+
+| Seen in the pictures | Cause | Change |
+|---|---|---|
+| Convergence's third strike left the screen white for over a second, and the second film panel caught it | Bloom held for 4 s at full, a 0.85 flash and two bright lights | Flash 0.5 with a faster fall, bloom 0.35 for about 1 s, the white light on a 12-tick track, the lance light halved; the next run has no white frame [code] [bench] |
+| Quake's front hardly showed from 70 blocks up | Its chips and dust stayed under the jungle canopy | A hot ring of light on the front and a raised echo of it, dust columns from each ring, chips thrown up to about 15 blocks; the ring shows in the next run [code] [bench] |
+| Pictures drawn in the LOW profile | AUTO falls to LOW within seconds at the 2 to 5 frames a second of software rendering | Picture runs pin the profile to HIGH [code] |
+
+Film panels worked in both runs: in the second, three slanted panels of the strikes at 6 s with no white frame, then the title. [bench]
