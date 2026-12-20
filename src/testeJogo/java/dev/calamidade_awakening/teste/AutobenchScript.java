@@ -42,6 +42,8 @@ final class AutobenchScript implements Runnable {
     private final Minecraft mc = Minecraft.getInstance();
 
     static void register() {
+        // With the vfx-sample in mods/, the world prompts once for its laboratory dimension: skip the prompt.
+        RoteiroAtlas.acceptLabDimension();
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> {
             Minecraft mc = Minecraft.getInstance();
             if (started || mc.player == null || mc.level == null || mc.getSingleplayerServer() == null) return;
