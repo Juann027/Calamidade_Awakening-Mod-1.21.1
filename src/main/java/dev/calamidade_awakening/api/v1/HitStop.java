@@ -42,6 +42,7 @@ public final class HitStop {
             throw new IllegalArgumentException("Hit-stop exceeds the Timeline duration");
     }
 
+/** Builder of a {@link HitStop}. */
     public static final class Builder {
         private final int tick, duration;
         private float fps = 12, desaturate = .75f;
@@ -74,6 +75,7 @@ public final class HitStop {
             return this;
         }
 
+/** The hit-stop. */
         public HitStop build() { return new HitStop(this); }
     }
 }
