@@ -82,3 +82,7 @@ White patches still showed in parts of the later craters (Quake inside the Conve
 with one graph rebuild after the packets, and again after rebuilding every 20 ticks for 10 s. At 3 to 4 frames a
 second the client applies light and compiles sections seconds behind the server, so this may be software rendering
 alone; it needs a look on a graphics card. [bench] [hypothesis]
+
+Starfall and the Lance (run 50628939756): the impact flash now peaks at 0.9 and fades in about 0.2 s, with half the
+bloom for about 2 s; the Lance's impact frame still shows a white core around the strike, with the ground visible
+around it. The Lance in this showcase: guard 78 ms over 6 ticks (largest 8.6 ms), worst commit tick 22 ms. [bench]
