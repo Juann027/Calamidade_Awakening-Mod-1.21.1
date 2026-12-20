@@ -29,6 +29,8 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y -q xvfb xauth libgl1-mesa-dri mesa-utils
       - name: Host
         run: nproc; free -g; lscpu | grep 'Model name'
+      - name: Regenerate the API reference (uploaded with the reports)
+        run: ./gradlew apiDocs --console=plain || true
       - name: Run the benchmark
         env:
           LIBGL_ALWAYS_SOFTWARE: "true"
@@ -50,5 +52,6 @@ jobs:
             run/autobench-game/screenshots/
             run/autobench-game/logs/latest.log
             run/autobench-world/logs/latest.log
+            docs/ai/API-REFERENCIA.md
           if-no-files-found: warn
           retention-days: 30

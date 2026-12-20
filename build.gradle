@@ -1800,7 +1800,7 @@ tasks.register('checkWorldForge', JavaCompile) {
 // seed on a dedicated server, autobenchGame opens it in a client and runs each command of -Pautobench.runs. Report in
 // run/autobench-game/calamidade-autobench.txt. On CI the client renders in software: compare rows of one run, and take
 // frame rates as not those of a real graphics card.
-def autobenchRender = providers.gradleProperty('autobench.view').getOrElse('16')
+def autobenchRender = providers.gradleProperty('autobench.view').getOrElse('22')
 def prepararAutobenchWorld = tasks.register('prepararAutobenchWorld') {
     group = 'verification'
     description = 'Writes run/autobench-world: eula and server.properties for a normal world with a fixed seed.'

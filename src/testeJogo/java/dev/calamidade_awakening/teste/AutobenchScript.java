@@ -91,7 +91,10 @@ final class AutobenchScript implements Runnable {
         onClient(() -> { mc.options.hideGui = false; mc.options.pauseOnLostFocus = false; return null; });
         ticks(100);
         long t0 = System.currentTimeMillis();
-        boolean all = waitMs(() -> onClientQuiet(() -> mc.levelRenderer.hasRenderedAllSections()), TimeUnit.MINUTES.toMillis(15));
+        // The scale suite reaches about 330 blocks ahead (south): wait until the server holds that ground.
+        boolean loaded = waitMs(this::groundAheadLoaded, TimeUnit.MINUTES.toMillis(25));
+        line("# ground 352 blocks ahead " + (loaded ? "loaded" : "NOT loaded") + " after " + (System.currentTimeMillis() - t0) / 1000 + " s");
+        boolean all = waitMs(() -> onClientQuiet(() -> mc.levelRenderer.hasRenderedAllSections()), TimeUnit.MINUTES.toMillis(10));
         line("# chunks around the player " + (all ? "rendered" : "not all rendered") + " after "
             + (System.currentTimeMillis() - t0) / 1000 + " s");
         ticks(200);
@@ -101,7 +104,7 @@ final class AutobenchScript implements Runnable {
         Set<Path> before = reports();
         line("# /autobenchmark " + args);
         int result = command(() -> server().getCommands().getDispatcher()
-            .execute("autobenchmark " + args, player().createCommandSourceStack()));
+            .execute("autobenchmark " + args, source()));
         if (result <= 0) {
             line("FAIL /autobenchmark " + args + " did not start (" + result + "); see the log for its message");
             return;
@@ -123,13 +126,38 @@ final class AutobenchScript implements Runnable {
         }
         if (report == null) {
             line("FAIL /autobenchmark " + args + " wrote no report in time");
-            command(() -> server().getCommands().getDispatcher().execute("autobenchmark stop", player().createCommandSourceStack()));
+            command(() -> server().getCommands().getDispatcher().execute("autobenchmark stop", source()));
             return;
         }
         Thread.sleep(1000);
         line("# report " + report.getFileName() + " after " + (System.currentTimeMillis() - t0) / 1000 + " s");
         for (String l : Files.readAllLines(report, StandardCharsets.UTF_8)) line(l);
         ticks(100);
+    }
+
+    private boolean groundAheadLoaded() {
+        try {
+            return onServer(() -> {
+                var p = player().blockPosition();
+                for (int dz = 0; dz <= 352; dz += 16)
+                    for (int dx = -160; dx <= 160; dx += 32)
+                        if (!level().getChunkSource().hasChunk((p.getX() + dx) >> 4, (p.getZ() + dz) >> 4)) return false;
+                return true;
+            });
+        } catch (Exception failure) {
+            return false;
+        }
+    }
+
+    /** A command source that copies the command's feedback into the report. */
+    private net.minecraft.commands.CommandSourceStack source() {
+        var output = new net.minecraft.commands.CommandSource() {
+            @Override public void sendSystemMessage(net.minecraft.network.chat.Component message) { line("# > " + message.getString()); }
+            @Override public boolean acceptsSuccess() { return true; }
+            @Override public boolean acceptsFailure() { return true; }
+            @Override public boolean shouldInformAdmins() { return false; }
+        };
+        return player().createCommandSourceStack().withSource(output);
     }
 
     private Set<Path> reports() throws IOException {
