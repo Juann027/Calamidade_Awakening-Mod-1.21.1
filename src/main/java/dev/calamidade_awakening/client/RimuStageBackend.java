@@ -312,5 +312,6 @@ public final class RimuStageBackend implements PostBackend {
         nativeScreen.release();
         historyActive=false; historyLevel=null; historyCamera=null;
         HitStopFrame.release();
+        FilmPanelsFrame.clear();
     }
 }

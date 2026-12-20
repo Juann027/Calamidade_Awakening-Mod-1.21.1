@@ -1,6 +1,6 @@
 # Session handoff
 
-Last update: 2026-12-16, phase B pool step (draft PR #10). Branches: `dev/compute-0.21.x` (phase A, PR #8) from
+Last update: 2026-12-20 (see Latest). Earlier: 2026-12-16, phase B pool step (draft PR #10). Branches: `dev/compute-0.21.x` (phase A, PR #8) from
 `dev/camera-0.21.x` 5757da4; `dev/compute-b-guard` (PR #9) on top; `dev/compute-b-pool` (PR #10) on top of that.
 Nothing merged. Default config keeps the old behaviour.
 
@@ -8,6 +8,23 @@ Nothing merged. Default config keeps the old behaviour.
 spheres, r48 craters) are under a tenth of it ([target scale](project-applications/target-scale.md), 2026-12-18).
 Desktop runs 1 to 3 are in the [run catalog](benchmarks/runs.md); run 3 found the fps drop during edits is the
 client's light and block-packet work, not mesh rebuilds ([desktop run 3](benchmarks/desktop-run-3-2026-12-18.md)). The owner (2026-12-18): Shooting Star scale or more, Railgun class and beyond, using GPU, RAM and several cores; small-scale speed alone does not meet the goal. Gap list: [research/shooting-star-study.md](research/shooting-star-study.md).
+
+## Latest (2026-12-20, branch `dev/compute-c-chunksend`, draft PR #14)
+
+- Terrain at scale, all behind options that keep the old behaviour by default: whole lit chunks to clients
+  (`terrainChunkPackets`), light once per chunk, sections carved to air swapped whole, written positions as section
+  masks, an adaptive budget (`terrainMillisPerTick`), and a guard that passes whole clear sections at once. CI numbers:
+  [ci-scale](benchmarks/ci-scale-2026-12-20.md); S4 (3.1M blocks) commit 3.6 s to 0.8 s of server time, 16.7 s to
+  3.1 s wall time with the adaptive budget. Game tests 98/98 on both paths.
+- Effects: `Effects.hitStop`, `Effects.titleCards`; samples `/vfxsample starfall [huge]` and `/vfxsample lance`
+  (need `terrainMaxVolume` 1,000,000 and 1,200,000). CI pictures and what they found:
+  [ci-visuals](benchmarks/ci-visuals-2026-12-20.md).
+- CI: `bench.yml` (push to `bench/**`) runs `.github/bench-runs.txt` lines in a client under Xvfb, with pictures,
+  terrain stats and a CPU profile, published to `bench-results/<run>` branches (artifacts cannot be downloaded from
+  the cloud box). `gametest.yml` runs on `test/**` with and without whole-chunk sends.
+- Open: the owner's real-GPU runs (`/autobenchmark <n> 1 scale`, `scale chunks`, `scale chunks adaptive`); whole
+  sections under progressive fronts (none carved whole today); the one-tick guard cost on solid ground with explosion
+  events; edits in unloaded chunks (plan step 5); 64,958 blocks skipped as protected by the huge Starfall.
 
 ## Where things stand
 

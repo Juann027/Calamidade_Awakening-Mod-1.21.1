@@ -35,6 +35,7 @@ final class NativeScreenFrame {
     void begin(Quality quality, Vec3 camera, Vec3 look, float partial, boolean flashAllowed) {
         distortions.clear(); impacts.clear(); drawnDistortions=drawnImpacts=0;
         TitleCardFrame.begin();
+        FilmPanelsFrame.begin();
         this.camera=camera; this.look=look; this.partial=partial; this.quality=quality;
         this.flashAllowed=flashAllowed; access=ClientConfig.screenEffects(); motion=ClientConfig.motionEffects();
     }
@@ -47,6 +48,9 @@ final class NativeScreenFrame {
             if (w>.001f && sample.relative().lengthSqr()<=card.range()*card.range())
                 TitleCardFrame.request(card,w,(float)(sample.localAge()-card.tick())/20f);
         }
+        var panels=sample.kind().filmPanels();
+        if (panels != null && access > .001f && sample.relative().lengthSqr() <= panels.range()*panels.range())
+            FilmPanelsFrame.request(sample.event().order(), panels, sample.localAge(), motion);
         var stop=sample.kind().hitStop();
         if (stop != null && motion && access > .001f && stop.covers(sample.localAge())
             && sample.relative().lengthSqr() <= stop.range()*stop.range())

@@ -29,3 +29,14 @@ card; the pictures show what is drawn and the terrain stats show what the server
 - The protection check (guard) runs in one server tick and costs 100 to 390 ms for these sizes; it is the largest
   single-tick cost left for a hero effect. [bench]
 - The huge Starfall skipped 64,958 blocks as protected (block entities, unbreakable or tagged); not explained yet.
+
+## After the guard's whole-section fast path (run 50615913348) [bench]
+
+| Effect | Guard before | Guard after | Worst commit tick before | after |
+|---|---|---|---|---|
+| Starfall | 393 ms (119 in an earlier run) | 111 ms | 24 ms | 22 ms |
+| Orbital Lance | 109 to 143 ms | 64 ms | 78 to 98 ms | 22 ms |
+
+The scale suite's S4 block (solid ground, few all-air sections) is unchanged within CI noise (guard 200 to 330 ms):
+with explosion events on (the default) every solid block is still read and offered to the event, which is the
+event's contract. One run each; CI times move by tens of percent between runs.
