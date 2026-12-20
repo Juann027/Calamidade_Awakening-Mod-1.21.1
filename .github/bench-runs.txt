@@ -1,5 +1,9 @@
-# One /autobenchmark run per line (the arguments after /autobenchmark), run in order in one client by bench.yml.
-# A line that starts with / runs a command and takes pictures: "/command|seconds|milliseconds between pictures".
-ci 1 scale
-cichunks 1 scale chunks
-/vfxsample starfall|24|400
+# Survey of the older labs' hero demos at HIGH, to find what looks bad.
+/vfxsample quake|4|2000
+/vfxsample impact hero|9|1500
+/vfxsample beam hero|9|1500
+/vfxsample material hero|9|1500
+/vfxsample particle hero|9|1500
+/vfxsample surface hero|9|1500
+/vfxsample space station|9|1500
+/vfxsample camera ultimate|10|1500
