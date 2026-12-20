@@ -21,7 +21,7 @@ import static example.vfxsample.starfall.StarfallLab.*;
  * as wide as a house hits, the ground is bored out in a radius-48 shaft 100 blocks deep (a shape reaches at most 128 blocks from its centre),
  * descending behind a molten
  * front, a cold shock ring runs out, debris rises along the shaft walls and a title card names it. The shaft is about
- * 720,000 planned blocks: raise {@code terrainMaxVolume} to 1,000,000 or more to see it carved (the rest plays anyway).
+ * 940,000 planned blocks with the 30 blocks cleared above it: raise {@code terrainMaxVolume} to 1,200,000 or more to see it carved (the rest plays anyway).
  */
 public final class OrbitalLance {
     private OrbitalLance() {}

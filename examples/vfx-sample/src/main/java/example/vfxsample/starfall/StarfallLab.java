@@ -27,7 +27,7 @@ import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
  * shock front runs out about 300 blocks with a distortion shell and walls of dust riding it, ejecta and sparks fly, a
  * column of light rises, cracks race across the ground, a title card names the moment and the ash settles.
  *
- * <p>Two sizes: {@code /vfxsample starfall} carves a radius-56 crater (Hyperion's size), about 450,000 planned blocks, so the server needs terrainMaxVolume of 500000 or more; {@code /vfxsample starfall
+ * <p>Two sizes: {@code /vfxsample starfall} carves a radius-56 crater (Hyperion's size) and clears 36 blocks over it, about 800,000 planned blocks, so the server needs terrainMaxVolume of 1000000 or more; {@code /vfxsample starfall
  * huge} carves radius 88 and depth 34, past Halley's radius-84 crater. The huge crater plans more blocks than the
  * engine's default terrainMaxVolume (150000) allows: raise it in the server config to see the crater (the rest of the
  * effect plays either way).</p>
