@@ -55,5 +55,6 @@
   "vfxsample.domain.title": "CÉU FECHADO",
   "vfxsample.domain.subtitle": "um domínio de um só",
   "vfxsample.domain.started": "Domínio: o céu se fecha sobre você, 80 blocos ao redor",
+  "vfxsample.showcase.started": "Vitrine: Convergência, Terremoto, Domínio, Queda Estelar e Lança Orbital, um depois do outro para onde você olhar (Queda Estelar e Lança pedem terrainMaxVolume 1.200.000; /vfxsample showcase stop encerra)",
   "vfxsample.quake.started": "Terremoto: o golpe cai 50 blocos à frente; a frente corre 120 blocos"
 }

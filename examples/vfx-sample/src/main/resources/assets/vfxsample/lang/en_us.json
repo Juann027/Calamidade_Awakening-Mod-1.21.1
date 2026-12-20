@@ -190,5 +190,6 @@
   "vfxsample.domain.title": "CLOSED SKY",
   "vfxsample.domain.subtitle": "a domain of one",
   "vfxsample.domain.started": "Domain: the sky closes over you, 80 blocks around",
+  "vfxsample.showcase.started": "Showcase: Convergence, Quake, Domain, Starfall and the Orbital Lance, one after another where you look (Starfall and the Lance need terrainMaxVolume 1,200,000; /vfxsample showcase stop ends it)",
   "vfxsample.quake.started": "Quake: the blow lands 50 blocks ahead; its front runs 120 blocks out"
 }
