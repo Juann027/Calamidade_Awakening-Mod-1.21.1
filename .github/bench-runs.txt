@@ -1,5 +1,3 @@
-# Scale (fixed, adaptive) and the hero effects with terrain stats.
-cichunks 1 scale chunks
-ciadapt 1 scale chunks adaptive
-/vfxsample starfall|16|1000
-/vfxsample lance|16|1000
+# Convergence (film panels) after a warm-up effect.
+/vfxsample lance|6|3000
+/vfxsample convergence|20|500
