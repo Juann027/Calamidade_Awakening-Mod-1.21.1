@@ -62,7 +62,7 @@ public final class Convergence {
         Beam b3 = strike(Point.center(10, 260, -160), ground, WHITE, "r3", "s3");
         Effects.beams(CONVERGENCE, b1, b2, b3);
         Effects.lights(CONVERGENCE,
-            Light.point(Point.center(0, 10, 0)).color(WHITE).intensity(8).radius(128).track(Light.Param.WEIGHT, "flash").build(),
+            Light.point(Point.center(0, 10, 0)).color(WHITE).intensity(5).radius(96).track(Light.Param.WEIGHT, "flash").build(),
             Light.along(b3).color(VIOLET2).intensity(6).radius(64).build(),
             Light.point(Point.center(0, 2, 0)).color(ROSE).intensity(5).radius(48).flicker(.2f, 5)
                 .track(Light.Param.WEIGHT, "heat").build());
@@ -80,9 +80,9 @@ public final class Convergence {
             ImpactFrame.builder().palette(INK, WHITE).threshold(.45f, .01f).contour(.6f).invert(1).timing(S3 + 1, 1).build(),
             ImpactFrame.builder().palette(INK, VIOLET2, ROSE, WHITE).threshold(.45f, .04f).halftone(.7f).streaks(.9f)
                 .timing(S3 + 2, 2).build());
-        Effects.hitStop(CONVERGENCE, HitStop.at(S3 + 4, 8).fps(10).desaturate(.85f).range(600).build());
-        // The three moments, kept one tick after each hit, come back as comic panels and shatter into the title.
-        Effects.filmPanels(CONVERGENCE, FilmPanels.capture(S1 + 1, S2 + 1, S3 + 1).show(SHOW, PANELS).shatter(14)
+        Effects.hitStop(CONVERGENCE, HitStop.at(S3 + 5, 8).fps(10).desaturate(.85f).range(600).build());
+        // The three moments, kept three ticks after each hit (past the flash, lances still up), come back as comic panels and shatter into the title.
+        Effects.filmPanels(CONVERGENCE, FilmPanels.capture(S1 + 3, S2 + 3, S3 + 3).show(SHOW, PANELS).shatter(14)
             .slant(.09f).gap(.01f).border(0xff000000, 0xffffffff).range(600).build());
         Effects.titleCards(CONVERGENCE, TitleCard.at(TITLE - 4, 110).text("vfxsample.convergence.title")
             .subtitle("vfxsample.convergence.subtitle").color(WHITE).accent(VIOLET2).scale(5).tracking(.5f).veil(.6f)
@@ -159,13 +159,13 @@ public final class Convergence {
                 for (int s : new int[]{S1, S2}) {
                     double t = (age - s) / 20.0;
                     if (t < 0 || t > 1.5) continue;
-                    post.flash(WHITE, (float) Math.exp(-t * 9) * .8f * near);
+                    post.flash(WHITE, (float) Math.exp(-t * 12) * .35f * near);
                     post.shake(StarfallLab.Client.window(t, 0, .03, .2, .8) * .5f * near);
                     post.aberration(StarfallLab.Client.window(t, 0, .03, .2, .9) * .6f * near);
                 }
                 double t = (age - S3) / 20.0;
                 if (t < 0) return;
-                post.flash(WHITE, (t < .05 ? 1 : (float) Math.exp(-(t - .05) * 6)) * 1.3f * near);
+                post.flash(WHITE, (t < .05 ? 1 : (float) Math.exp(-(t - .05) * 8)) * .85f * near);
                 post.zoomBlur(StarfallLab.Client.window(t, 0, .03, .35, 1.2) * .6f * near);
                 post.shake(StarfallLab.Client.window(t, 0, .05, .6, 2.5) * .9f * near);
                 post.aberration(StarfallLab.Client.window(t, 0, .05, .5, 2.5) * near);

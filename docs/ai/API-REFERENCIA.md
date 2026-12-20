@@ -141,6 +141,8 @@ Units: time in ticks (20 per second), distances in blocks, colors in ARGB (`0xAA
 - [`EnergyMaterial.Space`](#energymaterialspace)
 - [`EnergyMaterial.State`](#energymaterialstate)
 - [`EnergyMaterial.Target`](#energymaterialtarget)
+- [`FilmPanels`](#filmpanels)
+- [`FilmPanels.Builder`](#filmpanelsbuilder)
 - [`HitStop`](#hitstop)
 - [`HitStop.Builder`](#hitstopbuilder)
 - [`ImpactFrame`](#impactframe)
@@ -2584,6 +2586,7 @@ Public common-side API: register effects, schedule server cues and start or stop
 | `static void beams(ResourceLocation id, Beam... beams)` | Attaches 1..`Beam.MAX_PER_EFFECT` beams to a registered external effect (0.9.0). |
 | `static void impactFrames(ResourceLocation id, ImpactFrame... styles)` | Registers 1..8 native impact styles for an external effect (0.16.3). |
 | `static void hitStop(ResourceLocation id, HitStop hitStop)` | Registers a `HitStop` (0.22.x): a short window where viewers in range see the world held still and stepping at a low frame rate. |
+| `static void filmPanels(ResourceLocation id, FilmPanels panels)` | Registers `FilmPanels` (0.22.x): pictures of the screen taken at chosen ticks come back as comic panels that hold and shatter. |
 | `static void titleCards(ResourceLocation id, TitleCard... cards)` | Registers 1..`TitleCard.MAX_PER_EFFECT` title cards (0.22.x): on-screen text on the effect's Timeline. |
 | `static void distortions(ResourceLocation id, Distortion... distortions)` | Registers 1..8 spatial distortions (0.16.3). |
 | `static void lights(ResourceLocation id, Light... lights)` | Attaches 1..`Light.MAX_PER_EFFECT` visual lights to a registered external effect (0.9.0). |
@@ -3100,6 +3103,45 @@ Which emissive term a layer modulates.
 | `BODY` | The body (the host's own color) only. |
 | `RIM` | The rim only. |
 | `GLOW` | Core and halo (the glow), not the body. |
+
+## FilmPanels
+
+`dev.calamidade_awakening.api.v1.FilmPanels` · class
+
+Film panels (0.22.x): the screen freezes into comic panels.
+
+| Member | Description |
+|---|---|
+| `static int MAX_CAPTURES` | Most pictures one effect keeps. |
+| `static FilmPanels.Builder capture(int... ticks)` | Pictures taken at these ticks of the effect's Timeline (1..`MAX_CAPTURES`, increasing), one panel each. |
+| `int[] captures()` | Ticks at which the pictures are taken, in order. |
+| `int count()` | Number of panels. |
+| `int show()` | Tick at which the panels start to come in. |
+| `int duration()` | Ticks the panels stay, shattering included. |
+| `int shatter()` | Last ticks of the window during which the panels break apart. |
+| `int border()` | Colour of the frame around each panel (ARGB). |
+| `int accent()` | Colour of the thin line inside the frame (ARGB). |
+| `float slant()` | Horizontal lean of the panel edges, as a share of the screen width (0..0.3). |
+| `float gap()` | Gap between panels, as a share of the screen width (0..0.05). |
+| `double range()` | Viewers farther than this from the effect, in blocks, take no pictures and see no panels. |
+| `boolean covers(double age)` | Whether the panels are on screen at this local age (ticks since the effect started, partial ticks included). |
+| `void validate(Timeline timeline)` | Checks the ticks against the effect's Timeline. |
+
+## FilmPanels.Builder
+
+`dev.calamidade_awakening.api.v1.FilmPanels.Builder` · class
+
+Builder of `FilmPanels`.
+
+| Member | Description |
+|---|---|
+| `FilmPanels.Builder show(int tick, int duration)` | Panels come in at `tick` (after the last picture) and stay `duration` ticks (10..200). |
+| `FilmPanels.Builder shatter(int ticks)` | Last ticks of the window spent breaking apart, 0..40 (0 fades them out). |
+| `FilmPanels.Builder border(int frame, int line)` | Frame colour and the thin inner line's colour (ARGB). |
+| `FilmPanels.Builder slant(float value)` | Lean of the panel edges, 0..0.3 of the screen width. |
+| `FilmPanels.Builder gap(float value)` | Gap between panels, 0..0.05 of the screen width. |
+| `FilmPanels.Builder range(double value)` | Range in blocks, 1..4096. |
+| `FilmPanels build()` | The panels. |
 
 ## HitStop
 

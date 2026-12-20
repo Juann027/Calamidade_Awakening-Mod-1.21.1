@@ -186,5 +186,6 @@
   "vfxsample.lance.started": "Orbital Lance: locking on 110 blocks ahead; the shaft needs terrainMaxVolume of 1200000 or more",
   "vfxsample.convergence.title": "CONVERGENCE",
   "vfxsample.convergence.subtitle": "three skies, one point",
-  "vfxsample.convergence.started": "Convergence: three strikes land 70 blocks ahead"
+  "vfxsample.convergence.started": "Convergence: three strikes land 70 blocks ahead",
+  "vfxsample.quake.started": "Quake: the blow lands 50 blocks ahead; its front runs 120 blocks out"
 }
