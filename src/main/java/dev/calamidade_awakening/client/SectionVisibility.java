@@ -10,14 +10,17 @@ import net.minecraft.client.Minecraft;
  * camera, which is what a cinematic shot is too).
  *
  * <p>After the client handles block changes from the server (section updates or whole chunks), this asks the level
- * renderer for a full graph rebuild, which vanilla runs on a background thread: at most every 10 ticks while changes
- * keep arriving, and once more 5 ticks after the last one.
+ * renderer for a full graph rebuild, which vanilla runs on a background thread: every 10 ticks while changes keep
+ * arriving, then every 20 ticks for 10 seconds after the last one, because the sections themselves are rebuilt by the
+ * compile workers after the packets, and a graph rebuilt before they finish still misses them (seen on CI with slow
+ * software rendering: holes of later effects in a sequence still showed the sky with one rebuild after the packets).
  */
 public final class SectionVisibility {
     private static final int EVERY = 10;
-    private static final int SETTLE = 5;
+    private static final int AFTER_EVERY = 20;
+    private static final int AFTER = 200;
     private static boolean pending;
-    private static int quiet;
+    private static int quiet = AFTER;
     private static int sinceRefresh = EVERY;
     private static long refreshes;
 
@@ -31,18 +34,17 @@ public final class SectionVisibility {
 
     /** Client tick. */
     static void tick(Minecraft mc) {
-        if (sinceRefresh < EVERY) sinceRefresh++;
+        if (sinceRefresh < AFTER_EVERY) sinceRefresh++;
         if (!pending) return;
-        if (mc.level == null || mc.levelRenderer == null) {
+        if (mc.level == null || mc.levelRenderer == null || quiet >= AFTER) {
             pending = false;
             return;
         }
-        boolean settled = quiet >= SETTLE;
-        if (settled || sinceRefresh >= EVERY) {
+        int every = quiet < 5 ? EVERY : AFTER_EVERY;
+        if (sinceRefresh >= every) {
             mc.levelRenderer.needsUpdate();
             refreshes++;
             sinceRefresh = 0;
-            if (settled) pending = false;
         }
         quiet++;
     }
