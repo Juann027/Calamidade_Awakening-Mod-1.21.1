@@ -288,12 +288,14 @@ public final class StarfallLab {
                         post.shake((float) (.18 * fall * fall * fall) * near);
                         return;
                     }
-                    float flash = t < .05 ? 1 : (float) Math.exp(-(t - .05) * 6);
-                    post.flash(WHITE, 1.3f * flash * near);
+                    // A white frame that fades in about a fifth of a second, as the addons' blows do; a longer or
+                    // brighter flash washed the whole screen out in the CI pictures.
+                    float flash = t < .05 ? 1 : (float) Math.exp(-(t - .05) * 10);
+                    post.flash(WHITE, .9f * flash * near);
                     post.zoomBlur(window(t, 0, .03, .35, 1.4) * .6f * near);
                     post.shake(window(t, 0, .05, .8, 3.5) * .9f * near);
                     post.aberration(window(t, 0, .05, .6, 3) * near);
-                    post.bloom(window(t, 0, .3, 4.5, 7) * near);
+                    post.bloom(window(t, 0, .3, 1.5, 3.5) * .5f * near);
                     post.vignette(0xff0a2c55, window(t, 0, .2, 3, 6) * .55f * near);
                     post.desaturate(window(t, .5, 1.5, 5, 9) * .25f * near);
                     post.grain(window(t, 0, .1, 2, 4) * .35f * near);
