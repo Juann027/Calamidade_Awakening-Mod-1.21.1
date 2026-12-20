@@ -143,7 +143,7 @@ public final class TerrainWorks {
         CANCELLED
     }
 
-    enum State { WAITING, PLANNING, READY, QUEUED, COMMITTING, DONE, REFUSED }
+    enum State { WAITING, PLANNING, GUARDING, READY, QUEUED, COMMITTING, DONE, REFUSED }
 
     private TerrainWorks() {}
 
@@ -187,6 +187,11 @@ public final class TerrainWorks {
         long guardRulesNanos, guardListenersNanos, guardMatchNanos;
         /** (0.16.6) Server tick of the last protection check, the running commit, the last progress packet and lag sent. */
         long guardTick;
+        /** 0.22.x: the protection check under way over several ticks (state GUARDING), or null. */
+        TerrainGuard.Pass guardPass;
+        /** 0.22.x: ticks the check took when sliced (0 = done in one go), and the longest of its slices. */
+        int guardSlices;
+        long guardSliceMaxNanos;
         /** 0.21.x: server tick of the commit marker, time the server thread waited there for the plan, lane mode then. */
         long markerTick = -1;
         long markerWaitNanos;
@@ -349,6 +354,7 @@ public final class TerrainWorks {
 
     /** Drops a plan that will not be used: a queued one never runs, a running one finishes and is ignored. */
     private static void dropPlan(Run run) {
+        run.guardPass = null;
         if (run.ticket != null) run.ticket.cancel();
         else if (run.future != null) run.future.cancel(false);
     }
@@ -386,7 +392,14 @@ public final class TerrainWorks {
     }
 
     /** Plan ready: volume check and the protection event, once per edit. */
-    private static void planned(Run run, boolean broadcast) {
+    private static void planned(Run run, boolean broadcast) { planned(run, broadcast, false); }
+
+    /**
+     * {@code sliced} (0.22.x): the plan came in ahead of its marker, so the protection check walks it over the next
+     * ticks ({@link #GUARD_SLICE_NANOS} a tick, state GUARDING) instead of in this one; the marker finishes it at once if
+     * it arrives first.
+     */
+    private static void planned(Run run, boolean broadcast, boolean sliced) {
         try {
             run.plan = run.future.join();
         } catch (RuntimeException failure) {
@@ -407,8 +420,55 @@ public final class TerrainWorks {
             refuse(run, Reason.EVENT, broadcast);
             return;
         }
+        if (sliced) {
+            long start = System.nanoTime();
+            TerrainGuard.Pass pass = TerrainGuard.Pass.begin(instance.level, plan, run.origin, instance.source,
+                entityOf(instance), ServerConfig.terrain());
+            run.guardNanos += System.nanoTime() - start;
+            if (pass.early != null) {
+                applyGuard(run, pass.early, broadcast);
+                return;
+            }
+            run.guardPass = pass;
+            run.state = State.GUARDING;
+            return;
+        }
         if (!guard(run, broadcast)) return;
         run.state = State.READY;
+    }
+
+    /** 0.22.x: server-thread time a tick gives the protection checks under way (state GUARDING), all runs together. */
+    static final long GUARD_SLICE_NANOS = 6_000_000L;
+
+    /** Advances the checks under way by one tick's slice; a finished check makes its run READY (or refuses it). */
+    private static void advanceGuards() {
+        long left = GUARD_SLICE_NANOS;
+        for (Instance instance : INSTANCES.values()) {
+            for (Run run : instance.runs) {
+                if (run == null || run.state != State.GUARDING || run.guardPass == null || left <= 0) continue;
+                long start = System.nanoTime();
+                boolean walked = run.guardPass.step(left);
+                long spent = System.nanoTime() - start;
+                run.guardNanos += spent;
+                run.guardSlices++;
+                run.guardSliceMaxNanos = Math.max(run.guardSliceMaxNanos, spent);
+                left -= spent;
+                if (walked) finishGuard(run);
+            }
+        }
+    }
+
+    /** Ends the check of a GUARDING run now (events and matching), making it READY or refusing it. */
+    private static void finishGuard(Run run) {
+        TerrainGuard.Pass pass = run.guardPass;
+        run.guardPass = null;
+        if (pass == null) return;
+        long start = System.nanoTime();
+        TerrainGuard.Result result = pass.finish();
+        long spent = System.nanoTime() - start;
+        run.guardNanos += spent;
+        run.guardSliceMaxNanos = Math.max(run.guardSliceMaxNanos, spent);
+        if (applyGuard(run, result, true)) run.state = State.READY;
     }
 
     /**
@@ -422,6 +482,12 @@ public final class TerrainWorks {
         TerrainGuard.Result guard = TerrainGuard.check(instance.level, run.plan, run.origin, instance.source, entityOf(instance),
             ServerConfig.terrain());
         run.guardNanos += System.nanoTime() - guardStart;
+        return applyGuard(run, guard, broadcast);
+    }
+
+    /** Records a check's outcome on the run; false (and the run refused) when the whole edit is refused. */
+    private static boolean applyGuard(Run run, TerrainGuard.Result guard, boolean broadcast) {
+        Instance instance = run.instance;
         run.guardRulesNanos += guard.rulesNanos();
         run.guardListenersNanos += guard.listenersNanos();
         run.guardMatchNanos += guard.matchNanos();
@@ -475,6 +541,7 @@ public final class TerrainWorks {
             await(run);
             planned(run, true);
         }
+        if (run.state == State.GUARDING) finishGuard(run);
         if (run.state != State.READY) return;
         // 0.16.6: an overlapping commit still writing: wait for it (deterministic arrival order), then revalidate.
         if (overlapping(run) || queuedBefore(run)) {
@@ -602,7 +669,8 @@ public final class TerrainWorks {
     public static void tick(MinecraftServer server) {
         for (Instance instance : INSTANCES.values())
             for (Run run : instance.runs)
-                if (run != null && run.state == State.PLANNING && run.future != null && run.future.isDone()) planned(run, true);
+                if (run != null && run.state == State.PLANNING && run.future != null && run.future.isDone()) planned(run, true, true);
+        advanceGuards();
         if (!DEFERRED.isEmpty()) offerDeferred();
         // 0.16.6: runs waiting for an overlapping commit start once it is gone, after a fresh protection check.
         for (Iterator<Run> it = QUEUED.iterator(); it.hasNext(); ) {
@@ -825,7 +893,7 @@ public final class TerrainWorks {
         TerrainJob.Commit job = run.job;
         int state = switch (run.state) {
             case WAITING -> 1;
-            case PLANNING -> 2;
+            case PLANNING, GUARDING -> 2;
             case READY -> 3;
             case QUEUED -> 4;
             case COMMITTING -> job == null ? 5 : job.paused ? 6 : job.border != null ? 7 : 5;
@@ -897,8 +965,10 @@ public final class TerrainWorks {
         lines.add(String.format(java.util.Locale.ROOT, "plan: %.2f ms on a worker · %d cells scanned · sections %d (%d full, %d empty, %d partial)%s",
             st.nanos() / 1e6, st.scanned(), st.sections(), st.full(), st.empty(), st.partial(),
             plan.progressive() ? " · " + plan.waves() + " waves in " + plan.sections().size() + " slices" : ""));
-        lines.add(String.format(java.util.Locale.ROOT, "server thread: guard %.2f ms (rules %.2f · listeners %.2f · matching %.2f) · commit %.2f ms over %d ticks (worst tick %.2f ms) · server MSPT %.2f",
+        lines.add(String.format(java.util.Locale.ROOT, "server thread: guard %.2f ms (rules %.2f · listeners %.2f · matching %.2f%s) · commit %.2f ms over %d ticks (worst tick %.2f ms) · server MSPT %.2f",
             run.guardNanos / 1e6, run.guardRulesNanos / 1e6, run.guardListenersNanos / 1e6, run.guardMatchNanos / 1e6,
+            run.guardSlices > 0 ? String.format(java.util.Locale.ROOT, " · over %d ticks, largest %.2f ms", run.guardSlices,
+                run.guardSliceMaxNanos / 1e6) : "",
             job.nanos / 1e6, job.ticks, job.maxNanos / 1e6,
             job.level.getServer().getAverageTickTimeNanos() / 1e6)
             + (millisPerTick() > 0 ? String.format(java.util.Locale.ROOT, " · adaptive budget %d (largest %d, %.0f ns a unit)",
@@ -929,7 +999,7 @@ public final class TerrainWorks {
         List<String> lines = new ArrayList<>();
         int planning = 0;
         for (Instance instance : INSTANCES.values())
-            for (Run run : instance.runs) if (run != null && run.state == State.PLANNING) planning++;
+            for (Run run : instance.runs) if (run != null && (run.state == State.PLANNING || run.state == State.GUARDING)) planning++;
         int fronts = 0;
         for (TerrainJob job : JOBS) if (job instanceof TerrainJob.Commit c && c.progression != null) fronts++;
         lines.add(String.format(java.util.Locale.ROOT,

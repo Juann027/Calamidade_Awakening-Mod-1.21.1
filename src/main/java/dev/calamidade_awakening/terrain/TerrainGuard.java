@@ -220,20 +220,83 @@ final class TerrainGuard {
     /** Runs the three layers for a plan (server thread). */
     static Result check(ServerLevel level, TerrainPlan plan, Vec3 origin, EffectSource source, Entity entity,
                         ServerConfig.Terrain rules) {
-        long start = System.nanoTime();
-        ServerPlayer player = player(level, source, entity);
-        if (!mayEdit(player)) return Result.refused(TerrainWorks.Reason.PERMISSION);
-        boolean events = rules.explosionEvent();
-        boolean spawn = rules.spawnProtection();
-        GuardRules.Spawn spawnSquare = spawn ? spawnRule(level, plan, player) : GuardRules.Spawn.NONE;
-        boolean spawnPerPosition = spawn && spawnSquare == null;
-        WorldBorder border = level.getWorldBorder();
-        BitSet allowed = new BitSet(plan.total());
-        List<BlockPos> offered = events ? new ArrayList<>() : null;
-        int[] offeredIndex = events ? new int[plan.total()] : null;
-        int byRules = 0, global = 0;
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        for (TerrainPlan.Section s : plan.sections()) {
+        Pass pass = Pass.begin(level, plan, origin, source, entity, rules);
+        if (pass.early != null) return pass.early;
+        pass.step(Long.MAX_VALUE);
+        return pass.finish();
+    }
+
+    /**
+     * 0.22.x: the same check, resumable. The rules and block reads walk the plan section by section and can stop when
+     * a tick's time is spent ({@link #step}); the explosion events then see every offered position at once
+     * ({@link #finish}), exactly as {@link #check} does. A hero effect planned well before its marker is checked over
+     * several ticks this way instead of stalling one tick for a few hundred milliseconds. What a section held is read
+     * when its turn comes, as a commit long after the check already accepted.
+     */
+    static final class Pass {
+        private final ServerLevel level;
+        private final TerrainPlan plan;
+        private final Vec3 origin;
+        private final Entity entity;
+        private final ServerPlayer player;
+        private final boolean events, spawnPerPosition;
+        private final GuardRules.Spawn spawnSquare;
+        private final WorldBorder border;
+        private final BitSet allowed;
+        private final List<BlockPos> offered;
+        private final int[] offeredIndex;
+        private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        private int byRules, global, next;
+        private long rulesNanos;
+        /** Set when the check ended before any block was read (no permission). */
+        final Result early;
+
+        private Pass(ServerLevel level, TerrainPlan plan, Vec3 origin, Entity entity, ServerPlayer player,
+                     ServerConfig.Terrain rules, Result early) {
+            this.level = level;
+            this.plan = plan;
+            this.origin = origin;
+            this.entity = entity;
+            this.player = player;
+            this.early = early;
+            this.events = rules.explosionEvent();
+            boolean spawn = rules.spawnProtection();
+            this.spawnSquare = spawn && early == null ? spawnRule(level, plan, player) : GuardRules.Spawn.NONE;
+            this.spawnPerPosition = spawn && spawnSquare == null;
+            this.border = level.getWorldBorder();
+            this.allowed = early == null ? new BitSet(plan.total()) : null;
+            this.offered = events && early == null ? new ArrayList<>() : null;
+            this.offeredIndex = events && early == null ? new int[plan.total()] : null;
+        }
+
+        static Pass begin(ServerLevel level, TerrainPlan plan, Vec3 origin, EffectSource source, Entity entity,
+                          ServerConfig.Terrain rules) {
+            long start = System.nanoTime();
+            ServerPlayer player = player(level, source, entity);
+            Result early = mayEdit(player) ? null : Result.refused(TerrainWorks.Reason.PERMISSION);
+            Pass pass = new Pass(level, plan, origin, entity, player, rules, early);
+            pass.rulesNanos += System.nanoTime() - start;
+            return pass;
+        }
+
+        /** Sections done so far, of {@link #sections}. */
+        int done() { return next; }
+
+        int sections() { return plan.sections().size(); }
+
+        /** Walks sections until {@code budgetNanos} is spent (at least one); true when every section was walked. */
+        boolean step(long budgetNanos) {
+            long start = System.nanoTime();
+            List<TerrainPlan.Section> sections = plan.sections();
+            while (next < sections.size()) {
+                section(sections.get(next++));
+                if (System.nanoTime() - start >= budgetNanos) break;
+            }
+            rulesNanos += System.nanoTime() - start;
+            return next >= sections.size();
+        }
+
+        private void section(TerrainPlan.Section s) {
             LevelChunkSection section = events ? sectionNow(level, s) : null;
             // 0.22.x: a section wholly inside the world border and clear of the spawn square passes the rules as a
             // block; without explosion events every entry is allowed at once, and with them an all-air section that
@@ -244,11 +307,11 @@ final class TerrainGuard {
                 if (!events) {
                     allowed.set(global, global + s.size());
                     global += s.size();
-                    continue;
+                    return;
                 }
                 if (section != null && section.hasOnlyAir() && !buildsAny(s)) {
                     global += s.size();
-                    continue;
+                    return;
                 }
             }
             for (int i = 0; i < s.size(); i++, global++) {
@@ -274,26 +337,31 @@ final class TerrainGuard {
                 offered.add(pos.immutable());
             }
         }
-        long rulesNanos = System.nanoTime() - start;
-        if (events) {
-            long listenersStart = System.nanoTime();
-            Explosion explosion = new Explosion(level, entity, origin.x, origin.y, origin.z, radius(plan, origin), false,
-                Explosion.BlockInteraction.DESTROY, offered);
-            if (NeoForge.EVENT_BUS.post(new ExplosionEvent.Start(level, explosion)).isCanceled())
-                return Result.refused(TerrainWorks.Reason.EXPLOSION, rulesNanos, System.nanoTime() - listenersStart, 0);
-            NeoForge.EVENT_BUS.post(new ExplosionEvent.Detonate(level, explosion, new ArrayList<>()));
-            long matchStart = System.nanoTime();
-            long listenersNanos = matchStart - listenersStart;
-            int byListeners = GuardRules.keptByListeners(offered, explosion.getToBlow(), p -> p.asLong(),
-                i -> allowed.set(offeredIndex[i]));
-            long matchNanos = System.nanoTime() - matchStart;
-            if (!offered.isEmpty() && byListeners == offered.size())
-                return Result.refused(TerrainWorks.Reason.PROTECTED, rulesNanos, listenersNanos, matchNanos);
-            return new Result(null, allowed, byRules, byListeners, offered.size(), rulesNanos, listenersNanos, matchNanos);
+
+        /** Once every section was walked: the explosion events over all offered positions, then the outcome. */
+        Result finish() {
+            if (early != null) return early;
+            if (next < plan.sections().size()) step(Long.MAX_VALUE);
+            if (events) {
+                long listenersStart = System.nanoTime();
+                Explosion explosion = new Explosion(level, entity, origin.x, origin.y, origin.z, radius(plan, origin), false,
+                    Explosion.BlockInteraction.DESTROY, offered);
+                if (NeoForge.EVENT_BUS.post(new ExplosionEvent.Start(level, explosion)).isCanceled())
+                    return Result.refused(TerrainWorks.Reason.EXPLOSION, rulesNanos, System.nanoTime() - listenersStart, 0);
+                NeoForge.EVENT_BUS.post(new ExplosionEvent.Detonate(level, explosion, new ArrayList<>()));
+                long matchStart = System.nanoTime();
+                long listenersNanos = matchStart - listenersStart;
+                int byListeners = GuardRules.keptByListeners(offered, explosion.getToBlow(), p -> p.asLong(),
+                    i -> allowed.set(offeredIndex[i]));
+                long matchNanos = System.nanoTime() - matchStart;
+                if (!offered.isEmpty() && byListeners == offered.size())
+                    return Result.refused(TerrainWorks.Reason.PROTECTED, rulesNanos, listenersNanos, matchNanos);
+                return new Result(null, allowed, byRules, byListeners, offered.size(), rulesNanos, listenersNanos, matchNanos);
+            }
+            if (byRules == 0) return new Result(null, null, 0, 0, 0, rulesNanos, 0, 0);
+            if (byRules == plan.total()) return Result.refused(TerrainWorks.Reason.PROTECTED, rulesNanos, 0, 0);
+            return new Result(null, allowed, byRules, 0, 0, rulesNanos, 0, 0);
         }
-        if (byRules == 0) return new Result(null, null, 0, 0, 0, rulesNanos, 0, 0);
-        if (byRules == plan.total()) return Result.refused(TerrainWorks.Reason.PROTECTED, rulesNanos, 0, 0);
-        return new Result(null, allowed, byRules, 0, 0, rulesNanos, 0, 0);
     }
 
     /** Whether a plan section places blocks (fill or structure), which the guard offers even where the world is air. */
