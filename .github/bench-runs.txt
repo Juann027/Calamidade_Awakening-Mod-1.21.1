@@ -1,3 +1,4 @@
-# Convergence (film panels) after a warm-up effect.
+# Quake and Convergence after a warm-up effect.
 /vfxsample lance|6|3000
-/vfxsample convergence|20|500
+/vfxsample quake|12|400
+/vfxsample convergence|18|400
