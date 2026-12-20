@@ -1,0 +1,37 @@
+# Reads the public API of the RimuLib JAR the build downloads (javap only, nothing copied), for planning. Runs on
+# pushes to probe/** branches.
+name: Probe
+
+on:
+  push:
+    branches: ["probe/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Download RimuLib
+        run: ./gradlew rimulib --console=plain
+      - name: List and read its public API
+        run: |
+          jar=$(ls libs/rimulib-*.jar)
+          mkdir -p out
+          unzip -l "$jar" | awk '{print $4}' | grep '\.class$' | grep -iv '\$' | sed 's/\.class$//; s#/#.#g' > out/classes.txt
+          wc -l out/classes.txt
+          grep -i 'api\|carv\|light\|section\|sink\|relight\|terrain' out/classes.txt > out/picked.txt || true
+          cat out/picked.txt
+          javap -public -cp "$jar" $(cat out/picked.txt) > out/javap.txt 2>&1 || true
+          wc -l out/javap.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rimulib-api
+          path: out/
