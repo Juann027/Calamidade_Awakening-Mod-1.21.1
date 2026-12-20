@@ -47,7 +47,9 @@ public final class OrbitalLance {
             .build());
 
         // The shaft: a radius-48 cylinder 100 deep, opened from the top down behind a molten front.
-        Effects.terrain(LANCE, TerrainEdit.carve(TerrainShape.cylinder(48, 100).offset(0, -49, 0).rough(1.5f, 6))
+        Effects.terrain(LANCE, TerrainEdit.carve(TerrainShape.cylinder(48, 100).offset(0, -49, 0)
+                // The column of air above the shaft too, so trees and hills over it go with the strike.
+                .union(TerrainShape.cylinder(48, 30).offset(0, 16, 0)).rough(1.5f, 6))
             .commitAt("strike").burn(TerrainPalette.burnt(), 2).glow(0xffffe0b0).cracks(1).smoke(.6f).cooling(LENGTH)
             .progressive(TerrainProgression.descent().over(40, Timeline.Easing.EASE_IN).front(4, COLD, 2).build())
             .build());

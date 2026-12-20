@@ -179,9 +179,9 @@
   "vfxsample.starfall.title": "STARFALL",
   "vfxsample.starfall.subtitle": "a star falls on the world",
   "vfxsample.starfall.subtitle.huge": "the sky breaks open",
-  "vfxsample.starfall.started": "Starfall: the star falls 90 blocks ahead; the crater needs terrainMaxVolume of 500000 or more (and looks best with terrainChunkPackets on)",
+  "vfxsample.starfall.started": "Starfall: the star falls 90 blocks ahead; the crater needs terrainMaxVolume of 1000000 or more (and looks best with terrainChunkPackets on)",
   "vfxsample.starfall.started.huge": "Starfall (huge): the star falls 150 blocks ahead; if the crater is refused, raise terrainMaxVolume to 2000000",
   "vfxsample.lance.title": "ORBITAL LANCE",
   "vfxsample.lance.subtitle": "a strike from above the sky",
-  "vfxsample.lance.started": "Orbital Lance: locking on 110 blocks ahead; the shaft needs terrainMaxVolume of 1000000 or more"
+  "vfxsample.lance.started": "Orbital Lance: locking on 110 blocks ahead; the shaft needs terrainMaxVolume of 1200000 or more"
 }

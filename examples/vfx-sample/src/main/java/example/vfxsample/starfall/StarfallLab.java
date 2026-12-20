@@ -188,17 +188,20 @@ public final class StarfallLab {
 
     /**
      * The crater. One crater primitive reaches radius 64 at most, so a wider one is a central bowl ringed by six
-     * shallower bowls 44 blocks out, which reads as one rough crater about {@code radius} wide.
+     * shallower bowls 44 blocks out, which reads as one rough crater about {@code radius} wide. Each bowl also clears
+     * the space above it (36 blocks, 28 for the huge one), so trees and hills over it go with the hit.
      */
     static TerrainShape craterShape(float radius, float depth) {
         TerrainShape core = TerrainShape.sphere(Math.min(14, radius * .2f)).offset(0, -depth * .35f, 0);
         // rough() goes on the union, not on its parts (TerrainShape refuses a union of roughened shapes).
-        if (radius <= 64) return TerrainShape.crater(radius, depth).profile(2).union(core).rough(2.2f, 5);
+        // The blast also clears what stands over the bowl (clearance): trees and hills over a crater that only cut
+        // the ground hid it in the first pictures, and a hit of this size flattens them.
+        if (radius <= 64) return TerrainShape.crater(radius, depth).profile(2).clearance(36).union(core).rough(2.2f, 5);
         float ring = radius - 44;
-        TerrainShape shape = TerrainShape.crater(64, depth).profile(2).union(core);
+        TerrainShape shape = TerrainShape.crater(64, depth).profile(2).clearance(28).union(core);
         for (int i = 0; i < 6; i++) {
             double a = Math.toRadians(i * 60 + 15);
-            shape = shape.union(TerrainShape.crater(ring, depth * .7f).profile(2)
+            shape = shape.union(TerrainShape.crater(ring, depth * .7f).profile(2).clearance(28)
                 .offset((float) (Math.cos(a) * 44), 0, (float) (Math.sin(a) * 44)));
         }
         return shape.rough(2.6f, 6);

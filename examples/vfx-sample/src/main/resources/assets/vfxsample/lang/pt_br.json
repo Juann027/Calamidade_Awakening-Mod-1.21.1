@@ -44,9 +44,9 @@
   "vfxsample.starfall.title": "QUEDA ESTELAR",
   "vfxsample.starfall.subtitle": "uma estrela cai sobre o mundo",
   "vfxsample.starfall.subtitle.huge": "o céu se parte",
-  "vfxsample.starfall.started": "Queda Estelar: a estrela cai 90 blocos à frente; a cratera precisa de terrainMaxVolume de 500000 ou mais (e fica melhor com terrainChunkPackets ligado)",
+  "vfxsample.starfall.started": "Queda Estelar: a estrela cai 90 blocos à frente; a cratera precisa de terrainMaxVolume de 1000000 ou mais (e fica melhor com terrainChunkPackets ligado)",
   "vfxsample.starfall.started.huge": "Queda Estelar (enorme): a estrela cai 150 blocos à frente; se a cratera for recusada, suba terrainMaxVolume para 2000000",
   "vfxsample.lance.title": "LANÇA ORBITAL",
   "vfxsample.lance.subtitle": "um golpe de cima do céu",
-  "vfxsample.lance.started": "Lança Orbital: mirando 110 blocos à frente; o poço precisa de terrainMaxVolume de 1000000 ou mais"
+  "vfxsample.lance.started": "Lança Orbital: mirando 110 blocos à frente; o poço precisa de terrainMaxVolume de 1200000 ou mais"
 }
