@@ -1,4 +1,2 @@
 # Visual check of the vfx-sample effects (pictures only).
 /vfxsample starfall|24|400
-/vfxsample lance|22|400
-/vfxsample impact hero|12|500
