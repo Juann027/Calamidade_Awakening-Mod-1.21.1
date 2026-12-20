@@ -176,18 +176,41 @@ final class AutobenchScript implements Runnable {
         long t0 = System.currentTimeMillis();
         String name = command.replaceAll("[^A-Za-z0-9]+", "-");
         int shot = 0;
+        // A watchdog: while a picture has waited more than 2 s for a frame, log where the render and server threads
+        // are (top frames), once a second, so a long stall names its code.
+        final long[] waiting = {0};
+        Thread watchdog = new Thread(() -> {
+            while (!Thread.currentThread().isInterrupted()) {
+                try { Thread.sleep(1000); } catch (InterruptedException stop) { return; }
+                long since = waiting[0];
+                if (since == 0 || System.currentTimeMillis() - since < 2000) continue;
+                for (var entry : Thread.getAllStackTraces().entrySet()) {
+                    String thread = entry.getKey().getName();
+                    if (!thread.equals("Render thread") && !thread.equals("Server thread")) continue;
+                    StringBuilder top = new StringBuilder();
+                    var frames = entry.getValue();
+                    for (int i = 0; i < Math.min(14, frames.length); i++) top.append(" < ").append(frames[i]);
+                    line("#   stall " + (System.currentTimeMillis() - since) + " ms · " + thread + top);
+                }
+            }
+        }, "Calamidade autobench watchdog");
+        watchdog.setDaemon(true);
+        watchdog.start();
         while (System.currentTimeMillis() - t0 < seconds * 1000L) {
             long due = t0 + (long) shot * every;
             long wait = due - System.currentTimeMillis();
             if (wait > 0) Thread.sleep(wait);
             long s0 = System.currentTimeMillis();
+            waiting[0] = s0;
             screenshot(String.format(java.util.Locale.ROOT, "%s-%03d-t%05d", name, shot, s0 - t0));
+            waiting[0] = 0;
             long took = System.currentTimeMillis() - s0;
             // Where the time goes: a picture waits for the next frame, so a long wait is a long frame.
             line(String.format(java.util.Locale.ROOT, "#   t %5.1f s · picture waited %d ms · fps %d · server tick %.1f ms",
                 (s0 - t0) / 1000.0, took, mc.getFps(), server().getAverageTickTimeNanos() / 1e6));
             shot++;
         }
+        watchdog.interrupt();
         line("# " + shot + " pictures of /" + command + "; fps now " + onClient(() -> mc.getFps()));
         ticks(60);
     }
