@@ -1,3 +1,4 @@
-# Terrain of the hero effects: stats after each.
-/vfxsample lance|12|1500
-/vfxsample starfall|12|1500
+# Hero effects seen from above, with terrain stats.
+/vfxsample starfall|16|1000
+/vfxsample lance|16|1000
+/vfxsample starfall huge|18|1000
