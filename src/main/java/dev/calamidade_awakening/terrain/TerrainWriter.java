@@ -33,7 +33,9 @@ import java.util.Map;
  * goes once to the players that track its chunk, as a section update packet, followed by the data packet of each new
  * block entity; the client relights locally, and players at the edge of their view distance get light through the
  * game's own path. With {@code terrainChunkPackets} (0.22.x) each changed chunk is instead sent whole once lit
- * ({@link ChunkResend}).
+ * ({@link ChunkResend}), and blocks carved to air that gave no light skip their own light check: their chunk is lit once
+ * per batch from its sources ({@code propagateLightSources}, as chunk generation does and as RimuLib's batched relight
+ * does), since carving can only let light in; removed light sources and placed blocks keep their checks.
  */
 final class TerrainWriter {
     private static final Heightmap.Types[] HEIGHTMAPS = {Heightmap.Types.MOTION_BLOCKING,
@@ -52,6 +54,10 @@ final class TerrainWriter {
     private long packetEntries;
     /** (0.22.x) Changed chunks go to clients whole, once lit ({@link ChunkResend}), instead of section packets. */
     private final boolean chunkPackets;
+    /** (0.22.x) Chunks to light once at the end of the batch from their sources, and blocks lit that way. */
+    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet relight = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+    private long lightBatched;
+    private int chunksRelit;
 
     /** A section changed in this batch. */
     private static final class Touched {
@@ -150,8 +156,16 @@ final class TerrainWriter {
         if (LightEngine.hasDifferentLightProperties(t.chunk, at, old, target)) {
             ChunkSkyLightSources sources = t.chunk.getSkyLightSources();
             if (sources != null) sources.update(t.chunk, lx, y, lz);
-            light.checkBlock(fixed);
-            lightChecks++;
+            // 0.22.x, with whole-chunk sends: a block carved to air that gave no light can only let light in, so the
+            // chunk is lit once per batch from its sources (as chunk generation does) instead of one check per block.
+            // Removed light sources and placed blocks can darken, so they keep their own check.
+            if (chunkPackets && target.isAir() && old.getLightEmission() == 0) {
+                relight.add(t.chunk.getPos().toLong());
+                lightBatched++;
+            } else {
+                light.checkBlock(fixed);
+                lightChecks++;
+            }
         }
         level.onBlockStateChange(fixed, old, target);
         if (target.hasBlockEntity()) {
@@ -183,6 +197,16 @@ final class TerrainWriter {
                 light.updateSectionStatus(t.sectionPos, true);
                 t.empty = true;
             }
+        }
+        // 0.22.x: one light job per chunk for the blocks carved this batch, queued before the sends wait for light.
+        if (!relight.isEmpty()) {
+            var it = relight.iterator();
+            while (it.hasNext()) light.propagateLightSources(new ChunkPos(it.nextLong()));
+            chunksRelit += relight.size();
+            relight.clear();
+        }
+        for (Touched t : touched.values()) {
+            if (t.changed.isEmpty()) continue;
             t.chunk.setUnsaved(true);
             if (chunkPackets) {
                 // The chunk packet carries the sections, their light and the block entities.
@@ -219,6 +243,12 @@ final class TerrainWriter {
 
     /** (0.16.6) Light checks queued by this writer (block changes with different light properties). */
     int lightChecks() { return lightChecks; }
+
+    /** (0.22.x) Blocks lit by the per-chunk light job instead of a check of their own, and chunks relit. */
+    long lightBatched() { return lightBatched; }
+
+    /** (0.22.x) Light jobs queued for whole chunks. */
+    int chunksRelit() { return chunksRelit; }
 
     /** (0.16.6) Changed positions carried by the section packets of this writer. */
     long packetEntries() { return packetEntries; }
