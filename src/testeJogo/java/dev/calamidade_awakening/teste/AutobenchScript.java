@@ -212,6 +212,9 @@ final class AutobenchScript implements Runnable {
         }
         watchdog.interrupt();
         line("# " + shot + " pictures of /" + command + "; fps now " + onClient(() -> mc.getFps()));
+        // What the terrain engine did with the effect's edits (refusals, blocks written, sections carved whole).
+        for (String stat : onServer(() -> dev.calamidade_awakening.terrain.TerrainWorks.stats(server())))
+            line("# terrain " + stat);
         ticks(60);
     }
 
