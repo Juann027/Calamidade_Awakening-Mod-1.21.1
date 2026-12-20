@@ -31,7 +31,7 @@ final class TerrainBorder {
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
 
     private final ServerLevel level;
-    private final LongOpenHashSet written;
+    private final WrittenSet written;
     private final long[] scan;
     private final LongOpenHashSet seen = new LongOpenHashSet();
     private final LongArrayList border = new LongArrayList();
@@ -39,7 +39,7 @@ final class TerrainBorder {
     private int scanned, applied, fluidsDone;
     int updated, shapes, fluidTicks;
 
-    TerrainBorder(ServerLevel level, LongOpenHashSet written) {
+    TerrainBorder(ServerLevel level, WrittenSet written) {
         this.level = level;
         this.written = written;
         this.scan = written.toLongArray();

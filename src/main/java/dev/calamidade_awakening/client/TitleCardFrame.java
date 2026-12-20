@@ -13,6 +13,9 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,7 +23,9 @@ import java.util.List;
 /**
  * Client side of {@link TitleCard} (0.22.x): draws the cards that the screen collector asked for this frame, after the
  * interface, with the game's own fonts. Letters arrive one by one and rise into place; veil, rule, subtitle and bars
- * fade with the card. At most two cards a frame, the strongest first.
+ * fade with the card. At most two cards a frame, the strongest first. While a card with bars is mostly in, the
+ * hand and the game interface (hotbar, bars, crosshair) step aside as in a cut scene; chat, subtitles, the title, the
+ * tab list and the debug screen stay.
  */
 @EventBusSubscriber(modid = CalamidadeAwakening.ID, value = Dist.CLIENT)
 public final class TitleCardFrame {
@@ -34,6 +39,26 @@ public final class TitleCardFrame {
 
     static void request(TitleCard card, float weight, float seconds) {
         if (REQUESTS.size() < 16) REQUESTS.add(new Request(card, weight, seconds));
+    }
+
+    /** Layers that stay during a letterboxed card: what the player reads or asked for. */
+    private static final java.util.Set<ResourceLocation> KEPT = java.util.Set.of(VanillaGuiLayers.CHAT,
+        VanillaGuiLayers.SUBTITLE_OVERLAY, VanillaGuiLayers.TITLE, VanillaGuiLayers.TAB_LIST, VanillaGuiLayers.DEBUG_OVERLAY);
+
+    /** Whether a card with bars is at least half in this frame (requests of the frame being drawn). */
+    static boolean letterboxed() {
+        for (Request r : REQUESTS) if (r.card.bars() > 0 && r.weight > .5f) return true;
+        return false;
+    }
+
+    @SubscribeEvent
+    public static void hideInterface(RenderGuiLayerEvent.Pre event) {
+        if (!KEPT.contains(event.getName()) && letterboxed()) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void hideHand(RenderHandEvent event) {
+        if (letterboxed()) event.setCanceled(true);
     }
 
     @SubscribeEvent
