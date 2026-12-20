@@ -99,7 +99,16 @@ public final class TitleCardFrame {
         }
         float track = c.tracking() * 8;
         float total = (advance + track * Math.max(0, text.length() - 1)) * scale;
+        // A title wider than the screen (a long name at a large scale, a narrow window) shrinks to 90% of its width.
+        if (total > w * .9f) {
+            float fit = w * .9f / total;
+            scale *= fit;
+            total *= fit;
+        }
         float lineH = font.lineHeight * scale;
+        // The lower third stays above the bottom bar, with room for the rule and the subtitle.
+        if (c.place() == TitleCard.Place.LOWER_THIRD)
+            y = Math.min(y, h * (1 - Math.max(c.bars(), .02f)) - lineH * (c.subtitle() == null ? 1.4f : 2.3f));
         // Veil: a dark band behind the lines, widest at the centre.
         if (c.veil() > 0) {
             int top = Math.round(y - lineH * .45f), bottom = Math.round(y + lineH * (c.subtitle() == null ? 1.35f : 2.1f));

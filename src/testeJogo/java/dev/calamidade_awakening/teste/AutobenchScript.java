@@ -155,11 +155,12 @@ final class AutobenchScript implements Runnable {
             dev.calamidade_awakening.terrain.TerrainWorks.benchMaxVolume(2_000_000);
             dev.calamidade_awakening.terrain.TerrainWorks.benchChunkPackets(true);
         });
-        // Watch from above (45 blocks over the ground, looking down 25 degrees), so trees do not hide the impact.
+        // Watch from above (70 blocks over the ground, looking down 35 degrees: the view's centre meets the ground about
+        // 100 blocks ahead, where the hero effects land), so trees do not hide the impact.
         onServer(() -> {
             var spawn = level().getSharedSpawnPos();
             int y = level().getHeight(Heightmap.Types.MOTION_BLOCKING, spawn.getX(), spawn.getZ());
-            player().teleportTo(level(), spawn.getX() + .5, y + 45, spawn.getZ() + .5, 0, 25);
+            player().teleportTo(level(), spawn.getX() + .5, y + 70, spawn.getZ() + .5, 0, 35);
         });
         ticks(60);
         int result = command(() -> server().getCommands().getDispatcher().execute(command, source()));
