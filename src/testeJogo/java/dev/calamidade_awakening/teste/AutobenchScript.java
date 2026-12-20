@@ -162,6 +162,12 @@ final class AutobenchScript implements Runnable {
             int y = level().getHeight(Heightmap.Types.MOTION_BLOCKING, spawn.getX(), spawn.getZ());
             player().teleportTo(level(), spawn.getX() + .5, y + 70, spawn.getZ() + .5, 0, 35);
         });
+        // Pin the visual profile to HIGH: software rendering runs at a few frames a second, and AUTO would drop to LOW
+        // (which leaves out layers), so the pictures would not show the effect as a graphics card draws it.
+        onClient(() -> {
+            dev.calamidade_awakening.client.ClientHooks.coordinator().select(dev.calamidade_awakening.api.QualityMode.HIGH);
+            return null;
+        });
         ticks(60);
         int result = command(() -> server().getCommands().getDispatcher().execute(command, source()));
         if (result <= 0) {
