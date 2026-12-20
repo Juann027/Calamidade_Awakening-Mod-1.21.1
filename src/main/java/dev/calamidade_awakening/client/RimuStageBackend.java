@@ -128,6 +128,9 @@ public final class RimuStageBackend implements PostBackend {
         boolean nativeQueued=nativeScreen.queue(submission, !skyQueued && effectPasses == 0 && !queued);
         PerfOverlay.screenEffects(nativeScreen.distortions(),nativeScreen.impacts());
         boolean historyQueued=afterimage(frame,mc,camera);
+        // 0.22.x: the colour drained during a hit-stop (HitStopFrame holds the image itself).
+        float stopDrain=HitStopFrame.desaturation();
+        if(stopDrain>0) frame.screen().desaturate=Math.max(frame.screen().desaturate,stopDrain);
         if(nativeQueued) effectPasses++;
         if(historyQueued) effectPasses++;
         // ScreenFx.idle omits bloom in RimuLib 1.3.0. Only wake a stage with no other work.
@@ -308,5 +311,6 @@ public final class RimuStageBackend implements PostBackend {
         motion.reset();
         nativeScreen.release();
         historyActive=false; historyLevel=null; historyCamera=null;
+        HitStopFrame.release();
     }
 }

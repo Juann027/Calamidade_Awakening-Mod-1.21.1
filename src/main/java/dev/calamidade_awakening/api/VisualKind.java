@@ -32,6 +32,18 @@ public final class VisualKind {
     private volatile java.util.List<dev.calamidade_awakening.api.v1.Distortion> distortions = java.util.List.of();
 
     public java.util.List<dev.calamidade_awakening.api.v1.ImpactFrame> impactFrames() { return impactFrames; }
+    private volatile dev.calamidade_awakening.api.v1.HitStop hitStop;
+    /** Hit-stop of an external effect, or null (0.22.x). */
+    public dev.calamidade_awakening.api.v1.HitStop hitStop() { return hitStop; }
+
+    public static synchronized void setHitStop(net.minecraft.resources.ResourceLocation id,
+            dev.calamidade_awakening.api.v1.HitStop value) {
+        VisualKind kind = BY_NAME.get(id.toString());
+        if (kind == null || kind.externalKey == null || kind.hitStop != null)
+            throw new IllegalArgumentException("Register the external effect once before its hit-stop: " + id);
+        value.validate(kind.clock());
+        kind.hitStop = value;
+    }
     public java.util.List<dev.calamidade_awakening.api.v1.Distortion> distortions() { return distortions; }
 
     public static synchronized void setImpactFrames(net.minecraft.resources.ResourceLocation id,

@@ -41,6 +41,10 @@ final class NativeScreenFrame {
     void collect(StageScene.Sample sample) {
         for (var distortion:sample.kind().distortions()) distortion(sample,distortion,1);
         for (var impact:sample.kind().impactFrames()) impact(sample,impact,1);
+        var stop=sample.kind().hitStop();
+        if (stop != null && motion && access > .001f && stop.covers(sample.localAge())
+            && sample.relative().lengthSqr() <= stop.range()*stop.range())
+            HitStopFrame.request((stop.tick()+stop.duration()-sample.localAge())/20, stop.fps(), stop.desaturate()*access);
     }
 
     void distortion(StageScene.Sample sample, Distortion distortion, float multiplier) {
