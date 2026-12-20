@@ -1087,6 +1087,8 @@ public final class TerrainWorks {
     public static boolean commitWhenReady() {
         Boolean bench = benchCommitWhenReady;
         if (bench != null) return bench;
+        // The game tests can force it (-Dcalamidade.terrainCommitWhenReady=true) without a config file.
+        if (FORCED_COMMIT_WHEN_READY) return true;
         return ServerConfig.terrainCommitWhenReady();
     }
 
@@ -1123,6 +1125,7 @@ public final class TerrainWorks {
 
     /** Whether edits reach clients as whole lit chunks: the benchmark's choice, else the config's. */
     private static final boolean FORCED_CHUNK_PACKETS = Boolean.getBoolean("calamidade.terrainChunkPackets");
+    private static final boolean FORCED_COMMIT_WHEN_READY = Boolean.getBoolean("calamidade.terrainCommitWhenReady");
 
     public static boolean chunkPackets() {
         Boolean bench = benchChunkPackets;
