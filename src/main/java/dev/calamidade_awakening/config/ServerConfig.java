@@ -39,6 +39,7 @@ public final class ServerConfig {
     private static final ModConfigSpec.BooleanValue TERRAIN_SPAWN_SHORTCUT;
     /** (0.22.x) Terrain edits reach clients as whole lit chunks instead of section block packets (see ChunkResend). */
     private static final ModConfigSpec.BooleanValue TERRAIN_CHUNK_PACKETS;
+    private static final ModConfigSpec.IntValue TERRAIN_MILLIS_PER_TICK;
     /** (0.16.6) Default of {@link #terrainChunkTickets()}. */
     public static final int TERRAIN_CHUNK_TICKETS_DEFAULT = 256;
     /** Most global events at once (0.12.0). */
@@ -153,6 +154,9 @@ public final class ServerConfig {
         TERRAIN_CHUNK_PACKETS = builder.comment("(0.22.x, experimental) Terrain edits reach players as whole chunks, sent once the server has lit them, instead of section block packets that make each client relight block by block. Off sends section packets, as before.")
             .translation("calamidade_awakening.configuration.terrainChunkPackets")
             .define("terrainChunkPackets", false);
+        TERRAIN_MILLIS_PER_TICK = builder.comment("(0.22.x, experimental) Above 0, terrain edits write as many blocks each tick as fit in this many milliseconds, measured as they run, from terrainBlocksPerTick up to 16 times it, and less when the server's ticks are already long. 0 keeps the fixed terrainBlocksPerTick, as before.")
+            .translation("calamidade_awakening.configuration.terrainMillisPerTick")
+            .defineInRange("terrainMillisPerTick", 0, 0, 40);
         builder.pop();
         builder.comment("Global events (0.12.0): effects seen by a whole dimension or by the whole server, such as an eclipse.")
             .translation("calamidade_awakening.configuration.worldEvents").push("worldEvents");
@@ -229,6 +233,15 @@ public final class ServerConfig {
             return TERRAIN_CHUNK_PACKETS.get();
         } catch (IllegalStateException notLoaded) {
             return false;
+        }
+    }
+
+    /** (0.22.x) Milliseconds per tick for an adaptive terrain budget; 0 (fixed budget) until the config loads. */
+    public static int terrainMillisPerTick() {
+        try {
+            return TERRAIN_MILLIS_PER_TICK.get();
+        } catch (IllegalStateException notLoaded) {
+            return 0;
         }
     }
 

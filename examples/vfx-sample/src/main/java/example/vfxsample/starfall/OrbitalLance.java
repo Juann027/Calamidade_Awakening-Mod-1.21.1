@@ -21,7 +21,7 @@ import static example.vfxsample.starfall.StarfallLab.*;
  * as wide as a house hits, the ground is bored out in a radius-48 shaft 100 blocks deep (a shape reaches at most 128 blocks from its centre),
  * descending behind a molten
  * front, a cold shock ring runs out, debris rises along the shaft walls and a title card names it. The shaft is about
- * 720,000 planned blocks: raise {@code terrainMaxVolume} to 1,000,000 or more to see it carved (the rest plays anyway).
+ * 940,000 planned blocks with the 30 blocks cleared above it: raise {@code terrainMaxVolume} to 1,200,000 or more to see it carved (the rest plays anyway).
  */
 public final class OrbitalLance {
     private OrbitalLance() {}
@@ -47,7 +47,9 @@ public final class OrbitalLance {
             .build());
 
         // The shaft: a radius-48 cylinder 100 deep, opened from the top down behind a molten front.
-        Effects.terrain(LANCE, TerrainEdit.carve(TerrainShape.cylinder(48, 100).offset(0, -49, 0).rough(1.5f, 6))
+        Effects.terrain(LANCE, TerrainEdit.carve(TerrainShape.cylinder(48, 100).offset(0, -49, 0)
+                // The column of air above the shaft too, so trees and hills over it go with the strike.
+                .union(TerrainShape.cylinder(48, 30).offset(0, 16, 0)).rough(1.5f, 6))
             .commitAt("strike").burn(TerrainPalette.burnt(), 2).glow(0xffffe0b0).cracks(1).smoke(.6f).cooling(LENGTH)
             .progressive(TerrainProgression.descent().over(40, Timeline.Easing.EASE_IN).front(4, COLD, 2).build())
             .build());

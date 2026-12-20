@@ -46,10 +46,30 @@ jobs:
             ./gradlew -p examples/vfx-sample build --console=plain
           fi
           # A client that fails to load (a crash screen) never quits: give the whole run a time limit.
-          timeout 75m xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew autobenchGame "-Pautobench.runs=$runs" "-Pautobench.sample=$sample" --console=plain
+          timeout 75m xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew autobenchGame "-Pautobench.runs=$runs" "-Pautobench.sample=$sample" --console=plain &
+          bench=$!
+          # A mod that fails to load leaves the client on its error screen: stop at once instead of at the time limit.
+          while kill -0 $bench 2>/dev/null; do
+            if grep -q "Mod loading has failed\|has failed to load correctly" run/autobench-game/logs/latest.log 2>/dev/null; then
+              echo "::error::A mod failed to load in the client"
+              grep -m3 -A2 "has failed to load correctly" run/autobench-game/logs/latest.log || true
+              pkill -f 'calamidade.teste=autobench' || true
+              break
+            fi
+            sleep 15
+          done
+          wait $bench
       - name: Report
         if: always()
         run: cat run/autobench-game/calamidade-autobench.txt || true
+      - name: CPU profile
+        if: always()
+        run: |
+          f=$(ls run/autobench-game/*.jfr 2>/dev/null | head -1)
+          if [ -n "$f" ]; then
+            jfr print --events jdk.ExecutionSample "$f" | python3 .github/scripts/jfr_top.py "Server thread" "Render thread" > run/autobench-game/calamidade-profile.txt || true
+            head -120 run/autobench-game/calamidade-profile.txt
+          fi
       - name: Publish the results to a bench-results branch
         if: always()
         env:
@@ -57,6 +77,8 @@ jobs:
         run: |
           mkdir -p /tmp/res/shots
           cp run/autobench-game/calamidade-autobench.txt /tmp/res/ 2>/dev/null || true
+          cp run/autobench-game/calamidade-profile.txt /tmp/res/ 2>/dev/null || true
+          tail -c 400000 run/autobench-game/logs/latest.log > /tmp/res/client-latest.log 2>/dev/null || true
           cp -r run/autobench-game/calamidade_bench /tmp/res/ 2>/dev/null || true
           cp docs/ai/API-REFERENCIA.md /tmp/res/ 2>/dev/null || true
           for f in run/autobench-game/screenshots/*.png; do

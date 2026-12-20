@@ -274,6 +274,8 @@ neoForge {
             sourceSet = sourceSets.testeJogo
             gameDirectory = autobenchWorldDir
             systemProperty 'calamidade.teste', 'mundo'
+            // Same diagnostic variants as the client, so a sample that fails to load fails here, before the client.
+            systemProperty 'vfxsample.debugLayers', 'true'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]
         }
         // 0.22.x: unattended /autobenchmark in a client (xvfb-run -a ./gradlew autobenchGame -Pautobench.runs="a 1 scale;b 1 scale chunks").
@@ -287,6 +289,8 @@ neoForge {
             // The sample's diagnostic variants (/vfxsample starfall without <layer>) exist only in this run.
             systemProperty 'vfxsample.debugLayers', 'true'
             jvmArgument '-Xmx6g'
+            // A CPU profile of the whole run (bench.yml prints where the server and render threads spend their time).
+            jvmArgument '-XX:StartFlightRecording=filename=calamidade-autobench.jfr,settings=profile,dumponexit=true'
             programArgument '--quickPlaySingleplayer'; programArgument 'bench'
             programArgument '--width'; programArgument '1280'; programArgument '--height'; programArgument '720'
             loadedMods = [mods.calamidade_awakening, mods.calamidade_teste]

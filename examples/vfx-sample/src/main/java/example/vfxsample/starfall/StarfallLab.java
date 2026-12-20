@@ -27,7 +27,7 @@ import static dev.calamidade_awakening.api.v1.Timeline.keyframe;
  * shock front runs out about 300 blocks with a distortion shell and walls of dust riding it, ejecta and sparks fly, a
  * column of light rises, cracks race across the ground, a title card names the moment and the ash settles.
  *
- * <p>Two sizes: {@code /vfxsample starfall} carves a radius-56 crater (Hyperion's size), about 450,000 planned blocks, so the server needs terrainMaxVolume of 500000 or more; {@code /vfxsample starfall
+ * <p>Two sizes: {@code /vfxsample starfall} carves a radius-56 crater (Hyperion's size) and clears 36 blocks over it, about 800,000 planned blocks, so the server needs terrainMaxVolume of 1000000 or more; {@code /vfxsample starfall
  * huge} carves radius 88 and depth 34, past Halley's radius-84 crater. The huge crater plans more blocks than the
  * engine's default terrainMaxVolume (150000) allows: raise it in the server config to see the crater (the rest of the
  * effect plays either way).</p>
@@ -100,11 +100,13 @@ public final class StarfallLab {
             .emission(Emission.builder().core(WHITE, 6).halo(ICE, 0xff4b6dff, 1.8f, 1.2f).body(.5f).whiteHot(.7f)
                 .gradient(WHITE, ICE, 0xff4b6dff).build()).build();
         if (!skip.contains("beams")) Effects.beams(id, pillar);
-        if (!skip.contains("lights")) Effects.lights(id,
+        // The light along the pillar needs the pillar beam, so the variant without beams leaves it out too.
+        List<Light> lights = new ArrayList<>(List.of(
             Light.point(Point.center(0, 12, 0)).color(PALE).intensity(8).radius(128).track(Light.Param.WEIGHT, "flash").build(),
-            Light.along(pillar).color(ICE).intensity(5).radius(48).build(),
             Light.point(Point.center(0, 3, 0)).color(EMBER).intensity(5).radius(Math.min(128, crater * 1.2f))
-                .flicker(.2f, 4).track(Light.Param.WEIGHT, "heat").build());
+                .flicker(.2f, 4).track(Light.Param.WEIGHT, "heat").build()));
+        if (!skip.contains("beams")) lights.add(1, Light.along(pillar).color(ICE).intensity(5).radius(48).build());
+        if (!skip.contains("lights")) Effects.lights(id, lights.toArray(Light[]::new));
 
         // The shock front: a distortion shell riding the front track, chromatic at its edge; heat over the hole.
         if (!skip.contains("distortions")) Effects.distortions(id,
@@ -138,7 +140,7 @@ public final class StarfallLab {
 
         // Particles: ejecta, sparks, chunky debris, three dust walls riding the front, a steam column and embers.
         float r = Math.min(128, crater);
-        if (!skip.contains("particles")) Effects.particles(id,
+        List<ParticleEmitter> emitters = new ArrayList<>(List.of(
             ParticleEmitter.at(Point.center(0, 1, 0)).hemisphere(crater * .25f).burstAt("impact", 2500).speed(18, 55)
                 .gravity(24).drag(.4f).lifetime(30, 70).size(.08f, .16f).colors(WHITE, GOLD, EMBER, MAGMA)
                 .blend(Trail.Blend.ADDITIVE).intensity(4).texture(SPARK).facing(Facing.VELOCITY).stretch(.05f)
@@ -171,9 +173,12 @@ public final class StarfallLab {
                 .acceleration(0, 1.2f, 0).drag(.4f).turbulence(1.4f, .5f).lifetime(60, 140).size(.08f, .14f)
                 .colors(0xffffe8a0, GOLD, EMBER, MAGMA).alphaOverLife(Trail.Curve.points(1, 1, .8f, 0)).texture(EMBERS)
                 .sheet(4, 1, 4, ParticleEmitter.Animation.RANDOM, 0).pixelated().blend(Trail.Blend.ADDITIVE).intensity(3)
-                .track(ParticleEmitter.Param.RATE, "heat").maxParticles(1000).build(),
-            ParticleEmitter.along(pillar).rate(300).radial(3).lifetime(20, 40).size(.1f, .2f).colors(WHITE, ICE)
-                .blend(Trail.Blend.ADDITIVE).intensity(3).emitPhase("pillar").maxParticles(600).build());
+                .track(ParticleEmitter.Param.RATE, "heat").maxParticles(1000).build()));
+        // Sparks along the pillar need the pillar beam, like its light.
+        if (!skip.contains("beams")) emitters.add(ParticleEmitter.along(pillar).rate(300).radial(3).lifetime(20, 40)
+            .size(.1f, .2f).colors(WHITE, ICE).blend(Trail.Blend.ADDITIVE).intensity(3).emitPhase("pillar")
+            .maxParticles(600).build());
+        if (!skip.contains("particles")) Effects.particles(id, emitters.toArray(ParticleEmitter[]::new));
 
         // Ground: cracks racing out past the rim, a scorched ring and the glowing core.
         float decal = Math.min(Decal.MAX_SIZE, crater * 1.1f);
@@ -188,17 +193,20 @@ public final class StarfallLab {
 
     /**
      * The crater. One crater primitive reaches radius 64 at most, so a wider one is a central bowl ringed by six
-     * shallower bowls 44 blocks out, which reads as one rough crater about {@code radius} wide.
+     * shallower bowls 44 blocks out, which reads as one rough crater about {@code radius} wide. Each bowl also clears
+     * the space above it (36 blocks, 28 for the huge one), so trees and hills over it go with the hit.
      */
     static TerrainShape craterShape(float radius, float depth) {
         TerrainShape core = TerrainShape.sphere(Math.min(14, radius * .2f)).offset(0, -depth * .35f, 0);
         // rough() goes on the union, not on its parts (TerrainShape refuses a union of roughened shapes).
-        if (radius <= 64) return TerrainShape.crater(radius, depth).profile(2).union(core).rough(2.2f, 5);
+        // The blast also clears what stands over the bowl (clearance): trees and hills over a crater that only cut
+        // the ground hid it in the first pictures, and a hit of this size flattens them.
+        if (radius <= 64) return TerrainShape.crater(radius, depth).profile(2).clearance(36).union(core).rough(2.2f, 5);
         float ring = radius - 44;
-        TerrainShape shape = TerrainShape.crater(64, depth).profile(2).union(core);
+        TerrainShape shape = TerrainShape.crater(64, depth).profile(2).clearance(28).union(core);
         for (int i = 0; i < 6; i++) {
             double a = Math.toRadians(i * 60 + 15);
-            shape = shape.union(TerrainShape.crater(ring, depth * .7f).profile(2)
+            shape = shape.union(TerrainShape.crater(ring, depth * .7f).profile(2).clearance(28)
                 .offset((float) (Math.cos(a) * 44), 0, (float) (Math.sin(a) * 44)));
         }
         return shape.rough(2.6f, 6);

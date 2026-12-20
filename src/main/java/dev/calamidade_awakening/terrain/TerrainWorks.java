@@ -101,6 +101,12 @@ public final class TerrainWorks {
     private static volatile int benchMaxVolume;
     /** (0.22.x) The benchmark's choice of how edits reach clients; null follows the config. */
     private static volatile Boolean benchChunkPackets;
+    /** (0.22.x) The benchmark's adaptive budget in milliseconds per tick (null: the config's). */
+    private static volatile Integer benchMillisPerTick;
+    /** (0.22.x) Adaptive budget: nanoseconds per budget unit and terrain nanoseconds per tick, both averaged. */
+    private static double nanosPerUnit, terrainNanos;
+    /** (0.22.x) Budget of the last tick and the largest one so far (diagnostics). */
+    static int lastBudget, maxBudget;
 
     /**
      * 0.21.x: what the in-game benchmark learns about one edit. {@code snapshot} is the undo id (-1 when no snapshot
@@ -610,8 +616,13 @@ public final class TerrainWorks {
             revalidations++;
             if (guard(run, true)) start(run);
         }
+        if (JOBS.isEmpty()) terrainNanos *= .9;
         if (!JOBS.isEmpty()) {
-            int budget = ServerConfig.terrain().blocksPerTick();
+            int budget = tickBudget(server, ServerConfig.terrain().blocksPerTick());
+            lastBudget = budget;
+            maxBudget = Math.max(maxBudget, budget);
+            long tickStart = System.nanoTime();
+            long spentUnits = 0;
             for (Iterator<TerrainJob> it = JOBS.iterator(); it.hasNext() && budget > 0; ) {
                 TerrainJob job = it.next();
                 int cap = budget;
@@ -631,10 +642,14 @@ public final class TerrainWorks {
                 }
                 // 0.16.6: a progressive job only uses what its front released; the rest goes to the next jobs.
                 boolean front = job instanceof TerrainJob.Commit c && c.progression != null && c.border == null;
-                budget -= front ? job.used : cap;
+                int spent = front ? job.used : cap;
+                budget -= spent;
+                // A finished job may have used less than its cap; only full steps teach the cost per unit.
+                if (!done) spentUnits += spent;
                 if (job instanceof TerrainJob.Commit commit && commit.progression != null && !done) lag(commit, server);
                 if (done) it.remove();
             }
+            learn(System.nanoTime() - tickStart, spentUnits);
         }
         var rules = ServerConfig.terrain();
         long keep = rules.undoMinutes() * 60L * 20L;
@@ -885,7 +900,9 @@ public final class TerrainWorks {
         lines.add(String.format(java.util.Locale.ROOT, "server thread: guard %.2f ms (rules %.2f · listeners %.2f · matching %.2f) · commit %.2f ms over %d ticks (worst tick %.2f ms) · server MSPT %.2f",
             run.guardNanos / 1e6, run.guardRulesNanos / 1e6, run.guardListenersNanos / 1e6, run.guardMatchNanos / 1e6,
             job.nanos / 1e6, job.ticks, job.maxNanos / 1e6,
-            job.level.getServer().getAverageTickTimeNanos() / 1e6));
+            job.level.getServer().getAverageTickTimeNanos() / 1e6)
+            + (millisPerTick() > 0 ? String.format(java.util.Locale.ROOT, " · adaptive budget %d (largest %d, %.0f ns a unit)",
+                lastBudget, maxBudget, nanosPerUnit) : ""));
         lines.add(String.format(java.util.Locale.ROOT, "world: %d light checks queued · %d blocks lit by %d chunk light jobs · %d sections carved whole · %d section packets (%d entries, ~%d KiB) · %d border updates · %d chunks kept loaded · ~%.1f MiB prepared+undo",
             job.writer.lightChecks(), job.writer.lightBatched(), job.writer.chunksRelit(), job.writer.wholeSections(), job.writer.sectionsSent(), job.writer.packetEntries(),
             (job.writer.sectionsSent() * 12L + job.writer.packetEntries() * 4L) / 1024, job.borderUpdates,
@@ -940,6 +957,7 @@ public final class TerrainWorks {
         if (probe == null) {
             benchMaxVolume = 0;
             benchChunkPackets = null;
+            benchMillisPerTick = null;
         }
     }
 
@@ -958,6 +976,37 @@ public final class TerrainWorks {
 
     /** 0.22.x: the benchmark sends edits as whole chunks (true), section packets (false) or as the config says (null). */
     public static void benchChunkPackets(Boolean chunks) { benchChunkPackets = chunks; }
+
+    /** (0.22.x) The benchmark's adaptive budget (null gives the choice back to the config). */
+    public static void benchMillisPerTick(Integer millis) { benchMillisPerTick = millis; }
+
+    /** Milliseconds per tick for the adaptive budget (0: the fixed terrainBlocksPerTick). */
+    public static int millisPerTick() {
+        Integer bench = benchMillisPerTick;
+        return bench != null ? bench : ServerConfig.terrainMillisPerTick();
+    }
+
+    /**
+     * (0.22.x) Budget units for this tick. With a fixed budget it is {@code terrainBlocksPerTick}. With an adaptive one
+     * it is as many units as fit in the configured milliseconds at the measured cost per unit, never below the fixed
+     * budget and never above 16 times it, and it shrinks when the rest of the tick already fills most of 45 ms.
+     */
+    static int tickBudget(MinecraftServer server, int base) {
+        int millis = millisPerTick();
+        if (millis <= 0 || nanosPerUnit <= 0) return base;
+        double others = Math.max(0, server.getAverageTickTimeNanos() - terrainNanos);
+        double room = Math.min(millis * 1e6, Math.max(2e6, 45e6 - others));
+        long units = (long) (room / nanosPerUnit);
+        return (int) Math.max(base, Math.min(base * 16L, units));
+    }
+
+    /** (0.22.x) Learns the cost per unit from a tick of terrain work ({@code units} spent in {@code nanos}). */
+    private static void learn(long nanos, long units) {
+        terrainNanos = terrainNanos == 0 ? nanos : terrainNanos * .9 + nanos * .1;
+        if (units < 256) return;
+        double sample = (double) nanos / units;
+        nanosPerUnit = nanosPerUnit == 0 ? sample : nanosPerUnit * .8 + sample * .2;
+    }
 
     /** Whether edits reach clients as whole lit chunks: the benchmark's choice, else the config's. */
     private static final boolean FORCED_CHUNK_PACKETS = Boolean.getBoolean("calamidade.terrainChunkPackets");
