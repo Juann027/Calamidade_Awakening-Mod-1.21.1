@@ -75,6 +75,7 @@ previous one, whichever path started it. Night demos look best at `/time set 180
 ## Impact & Distortion Laboratory (VFX Sample 1.16.0)
 
  /vfxsample impact compositor|anime|neon|shockwave|heat|vortex|hero; /vfxsample impact stress <1..8>; /vfxsample impact stop. See [IMPACT-0.16.3.md](systems/IMPACT_DISTORTION.md#part-1--impact--distortion--0163-experimental) for practical setup and expected visuals.
+ /vfxsample starfall; /vfxsample starfall huge; /vfxsample starfall stop (0.22.x). One hero effect at The Shooting Star's scale, 90 (huge: 150) blocks ahead: a falling star, a strobe of one-tick impact styles, hit-stop, a decaying flash, a radius-56 crater (huge: about radius 88, which needs `terrainMaxVolume` raised, up to 2,000,000) opened behind a molten front, a shock front of about 300 (huge: 420) blocks with dust walls, ejecta, a column of light, racing cracks and a title card. See [IMPACT_DISTORTION.md](systems/IMPACT_DISTORTION.md#hit-stop-and-title-cards-022x-experimental).
 
 /vfxsample material materials|plasma|electric|corona|geometry|lighting|hero; /vfxsample material stress <1..16>; /vfxsample material stop (VFX Sample 1.16.1, engine 0.16.4). See [MATERIAL-0.16.4.md](systems/MATERIALS_EMISSION.md#8-laboratory-vfx-sample-1161).
 
