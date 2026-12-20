@@ -49,6 +49,7 @@ public final class StarfallLab {
     public static void register() {
         build(STARFALL, 56, 26, 300);
         build(HUGE, 88, 34, 420);
+        OrbitalLance.register();
     }
 
     private static void build(ResourceLocation id, float crater, float depth, float reach) {
@@ -199,6 +200,9 @@ public final class StarfallLab {
             .then(Commands.literal("stop").executes(ctx -> stop(ctx.getSource().getPlayerOrException()) ? 1 : 0));
     }
 
+    /** {@code /vfxsample lance}: the Orbital Lance. */
+    public static LiteralArgumentBuilder<CommandSourceStack> lanceCommand() { return OrbitalLance.command(); }
+
     public static void clear() { LIVE.clear(); }
 
     public static boolean stop(ServerPlayer player) {
@@ -229,6 +233,7 @@ public final class StarfallLab {
         private Client() {}
 
         public static void setup() {
+            OrbitalLance.Client.setup();
             for (ResourceLocation id : List.of(STARFALL, HUGE)) {
                 double reach = id.equals(HUGE) ? 900 : 700;
                 dev.calamidade_awakening.api.v1.client.AddonLayers.post(id, post -> {
