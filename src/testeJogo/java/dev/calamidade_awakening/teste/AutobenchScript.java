@@ -149,17 +149,11 @@ final class AutobenchScript implements Runnable {
         int every = parts.length > 2 ? Integer.parseInt(parts[2].trim()) : 500;
         line("# /" + command + " (pictures every " + every + " ms for " + seconds + " s)");
         // Effects at The Shooting Star's scale need a larger volume limit, and look as intended with whole-chunk sends.
+        // Set through the engine's own bench switches: writing the config values by reflection did not reach the
+        // edits (both hero effects stayed uncarved in the pictures while the small heroes carved).
         onServer(() -> {
-            try {
-                var volume = dev.calamidade_awakening.config.ServerConfig.class.getDeclaredField("TERRAIN_MAX_VOLUME");
-                volume.setAccessible(true);
-                ((net.neoforged.neoforge.common.ModConfigSpec.IntValue) volume.get(null)).set(2_000_000);
-                var chunks = dev.calamidade_awakening.config.ServerConfig.class.getDeclaredField("TERRAIN_CHUNK_PACKETS");
-                chunks.setAccessible(true);
-                ((net.neoforged.neoforge.common.ModConfigSpec.BooleanValue) chunks.get(null)).set(true);
-            } catch (ReflectiveOperationException failure) {
-                line("# config not changed: " + failure);
-            }
+            dev.calamidade_awakening.terrain.TerrainWorks.benchMaxVolume(2_000_000);
+            dev.calamidade_awakening.terrain.TerrainWorks.benchChunkPackets(true);
         });
         // Watch from above (45 blocks over the ground, looking down 25 degrees), so trees do not hide the impact.
         onServer(() -> {
