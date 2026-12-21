@@ -203,5 +203,11 @@
   "vfxsample.singularity.title": "SINGULARITY",
   "vfxsample.singularity.subtitle": "everything falls inward",
   "vfxsample.singularity.started": "Singularity: a black hole opens 80 blocks ahead",
-  "vfxsample.quake.started": "Quake: the blow lands 50 blocks ahead; its front runs 120 blocks out"
+  "vfxsample.quake.started": "Quake: the blow lands 50 blocks ahead; its front runs 120 blocks out",
+  "vfxsample.clash.forces": "I · TWO FORCES",
+  "vfxsample.clash.clash": "II · THE CLASH",
+  "vfxsample.clash.rupture": "III · RUPTURE",
+  "vfxsample.clash.title": "CLASH",
+  "vfxsample.clash.subtitle": "two forces, one ground",
+  "vfxsample.clash.started": "Clash: two forces meet 70 blocks ahead"
 }
