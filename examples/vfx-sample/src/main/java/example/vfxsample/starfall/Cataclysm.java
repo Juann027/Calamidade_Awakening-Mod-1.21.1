@@ -252,8 +252,7 @@ public final class Cataclysm {
         Vec3 look = player.getLookAngle();
         Vec3 forward = new Vec3(look.x, 0, look.z).normalize();
         Vec3 target = player.position().add(forward.scale(100));
-        int y = player.serverLevel().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-            (int) Math.floor(target.x), (int) Math.floor(target.z));
+        int y = StarfallLab.groundY(player.serverLevel(), target.x, target.z);
         var handle = Effects.start(CATACLYSM, player.serverLevel(),
             Placement.at(new Vec3(target.x, y, target.z), player.getYRot(), 0).withCaster(player));
         if (handle.isEmpty()) return 0;

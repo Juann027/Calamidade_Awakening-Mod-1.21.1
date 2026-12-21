@@ -44,6 +44,22 @@ public final class StarfallLab {
 
     static ResourceLocation id(String name) { return ResourceLocation.fromNamespaceAndPath("vfxsample", name); }
 
+    /**
+     * Ground height for placing an effect: the median of the surface over a 5 by 5 grid 8 blocks apart around (x, z).
+     * One column alone can be the bottom of a shaft left by an earlier effect (the Orbital Lance digs one), which
+     * buried the next effect in the showcase; the median follows the ground around it instead.
+     */
+    static int groundY(net.minecraft.server.level.ServerLevel level, double x, double z) {
+        int[] heights = new int[25];
+        int n = 0;
+        for (int i = -2; i <= 2; i++)
+            for (int j = -2; j <= 2; j++)
+                heights[n++] = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                    (int) Math.floor(x) + i * 8, (int) Math.floor(z) + j * 8);
+        java.util.Arrays.sort(heights);
+        return heights[12];
+    }
+
     static final ResourceLocation STARFALL = id("starfall"), HUGE = id("starfall_huge");
 
     /**
@@ -265,8 +281,7 @@ public final class StarfallLab {
         Vec3 look = player.getLookAngle();
         Vec3 forward = new Vec3(look.x, 0, look.z).normalize();
         Vec3 target = player.position().add(forward.scale(distance));
-        int y = player.serverLevel().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-            (int) Math.floor(target.x), (int) Math.floor(target.z));
+        int y = StarfallLab.groundY(player.serverLevel(), target.x, target.z);
         Vec3 at = new Vec3(target.x, y, target.z);
         var handle = Effects.start(id, player.serverLevel(), Placement.at(at, player.getYRot(), 0).withCaster(player));
         if (handle.isEmpty()) return 0;
