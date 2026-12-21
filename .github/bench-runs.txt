@@ -1,3 +1,2 @@
 /vfxsample quake|4|2000
-/vfxsample clash|36|1100
-/vfxsample singularity|30|1500
+/vfxsample clash|36|1000
