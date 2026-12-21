@@ -274,7 +274,7 @@ public final class ParticleCheck {
         Effects.register(id2, new Effects.Definition(60, 4, 0xffffffff, Effects.Shape.NONE, Effects.Material.NONE, null, null));
         ParticleEmitter[] nine = new ParticleEmitter[ParticleEmitter.MAX_PER_EFFECT + 1];
         for (int i = 0; i < nine.length; i++) nine[i] = ParticleEmitter.at(Point.center()).burst(1).build();
-        fails(() -> Effects.particles(id2, nine), "at most 8 emitters");
+        fails(() -> Effects.particles(id2, nine), "at most " + ParticleEmitter.MAX_PER_EFFECT + " emitters");
         ResourceLocation id3 = ResourceLocation.fromNamespaceAndPath("particlecheck", "nomarker");
         Effects.register(id3, new Effects.Definition(60, 4, 0xffffffff, Effects.Shape.NONE, Effects.Material.NONE, null, null));
         fails(() -> Effects.particles(id3, ParticleEmitter.at(Point.center()).burstAt("hit", 3).build()), "marker needs a timeline");
