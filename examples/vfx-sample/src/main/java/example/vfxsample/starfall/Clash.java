@@ -251,10 +251,10 @@ public final class Clash {
                 float near = (float) Math.max(.15, Math.min(1, 1 - post.distance() / 800));
                 var tl = post.timeline();
                 post.vignette(0xff12040a, .45f * tl.weight("sky") * near);
-                int age = post.age();
+                double age = post.age();
                 if (age >= CLASH && age < BREAK) {
                     int beat = age < PUSH ? BEAT : FAST;
-                    float since = (age - CLASH) % beat;
+                    double since = (age - CLASH) % beat;
                     float hit = (float) Math.exp(-since / 3.0);
                     post.shake((.12f + .35f * hit) * near);
                     post.aberration(.25f * hit * near);
