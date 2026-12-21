@@ -183,7 +183,7 @@ void main() {
         if(nearWorld==FAR || !foregroundAt(uv-v,nearWorld)) c.b=sampleScene(uv-v).b;
     }
     int impacts=int(CaScreenInfo.y+.5);
-    for(int i=0;i<4;i++){
+    for(int i=0;i<8;i++){
         if(i>=impacts) break;
         int row=distortions+i;
         vec2 radial; float fraction,entry;

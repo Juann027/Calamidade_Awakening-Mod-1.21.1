@@ -12,7 +12,7 @@ import java.util.List;
 
 /** Single optional post pass for bounded native distortion and impact grading. */
 final class NativeScreenFrame {
-    private static final int TEXELS=11, MAX_DISTORTIONS=12, MAX_IMPACTS=4;
+    private static final int TEXELS=11, MAX_DISTORTIONS=12, MAX_IMPACTS=8;
     private final StageScene scene;
     private final DataTexture texture=new DataTexture(TEXELS, MAX_DISTORTIONS+MAX_IMPACTS);
     private final float[] data=new float[TEXELS*4*(MAX_DISTORTIONS+MAX_IMPACTS)];
@@ -101,7 +101,7 @@ final class NativeScreenFrame {
         if (distortions.isEmpty() && impacts.isEmpty()) return false;
         distortions.sort(PRIORITY); impacts.sort(PRIORITY);
         drawnDistortions=Math.min(distortions.size(), quality==Quality.LOW?4:quality==Quality.BALANCED?8:MAX_DISTORTIONS);
-        drawnImpacts=Math.min(impacts.size(),quality==Quality.LOW?2:quality==Quality.BALANCED?3:MAX_IMPACTS);
+        drawnImpacts=Math.min(impacts.size(),quality==Quality.LOW?2:quality==Quality.BALANCED?4:MAX_IMPACTS);
         int row=0;
         boolean world=false;
         for(int i=0;i<drawnDistortions;i++) {
