@@ -45,19 +45,22 @@ public final class StarfallLab {
     static ResourceLocation id(String name) { return ResourceLocation.fromNamespaceAndPath("vfxsample", name); }
 
     /**
-     * Ground height for placing an effect: the median of the surface over a 5 by 5 grid 8 blocks apart around (x, z).
-     * One column alone can be the bottom of a shaft left by an earlier effect (the Orbital Lance digs one), which
-     * buried the next effect in the showcase; the median follows the ground around it instead.
+     * Ground height for placing an effect at (x, z). The surface there, unless it lies in a pit: when it is more than
+     * 12 blocks below the median of 16 points on rings 64 and 96 blocks out, the effect sits on that median instead.
+     * The Orbital Lance leaves a shaft 48 blocks in radius and 100 deep, and placing on its floor buried the next
+     * effects of the showcase; a plain crater floor or a valley close to the ground around stays where it is.
      */
     static int groundY(net.minecraft.server.level.ServerLevel level, double x, double z) {
-        int[] heights = new int[25];
-        int n = 0;
-        for (int i = -2; i <= 2; i++)
-            for (int j = -2; j <= 2; j++)
-                heights[n++] = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                    (int) Math.floor(x) + i * 8, (int) Math.floor(z) + j * 8);
-        java.util.Arrays.sort(heights);
-        return heights[12];
+        var type = net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES;
+        int here = level.getHeight(type, (int) Math.floor(x), (int) Math.floor(z));
+        int[] ring = new int[16];
+        for (int k = 0; k < 16; k++) {
+            double r = k % 2 == 0 ? 64 : 96, a = k * Math.PI / 8;
+            ring[k] = level.getHeight(type, (int) Math.floor(x + Math.cos(a) * r), (int) Math.floor(z + Math.sin(a) * r));
+        }
+        java.util.Arrays.sort(ring);
+        int around = (ring[7] + ring[8]) / 2;
+        return here < around - 12 ? around : here;
     }
 
     static final ResourceLocation STARFALL = id("starfall"), HUGE = id("starfall_huge");
