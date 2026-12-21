@@ -116,3 +116,10 @@ over a dark scene, so the beats became full-screen one-tick frames at half stren
 planned): check 48 to 56 ms over 3 to 4 ticks, commit 155 to 159 ms over 40 ticks, worst commit tick 16 to 19 ms. [bench]
 Lesson for hero effects: glow width must be judged from the camera's real distance and angle; halos that look right
 on a vertical pillar flood the frame when the beam lies flat under the viewer. [hypothesis]
+
+Whole showcase, eight effects in a row (runs 50738170095, 50740038205, 50741871824, about 200 s): 13 terrain edits
+accepted and done, none refused. Singularity and Clash first played out of sight: placed by the surface height at
+the target column, they sat on the floor of the Orbital Lance's shaft (radius 48, 100 deep). A 5 by 5 sample 32
+blocks across was still all inside the shaft. The samples now keep the target's surface unless it is more than 12
+blocks below the median of 16 points on rings 64 and 96 blocks out; with that, all eight effects show in sequence.
+Game tests at 07373d9 (after the eight-layer change): 98/98 in all three modes. [bench] [code]
