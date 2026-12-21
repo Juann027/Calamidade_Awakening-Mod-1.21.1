@@ -86,3 +86,25 @@ alone; it needs a look on a graphics card. [bench] [hypothesis]
 Starfall and the Lance (run 50628939756): the impact flash now peaks at 0.9 and fades in about 0.2 s, with half the
 bloom for about 2 s; the Lance's impact frame still shows a white core around the strike, with the ground visible
 around it. The Lance in this showcase: guard 78 ms over 6 ticks (largest 8.6 ms), worst commit tick 22 ms. [bench]
+
+## 2026-12-21: bolder samples and deeper impact stacks [code] [bench]
+
+Per-effect limits raised in the public API: impact frames 8 to 32, title cards 4 to 8, particle emitters and trails
+8 to 16. The client now stacks up to 8 impact grades at once at HIGH (4 at BALANCED, 2 at LOW; was 2/3/4); both
+impact shaders loop to 8. [code]
+
+New samples, each photographed on CI at HIGH under llvmpipe (software rendering, 4 shared threads; frame rates and
+the look of light are not representative of a graphics card):
+- Cataclysm (38 s, five chapters, 24 impact frames, four craters with the main one radius 56). Run 50730993911: all
+  terrain tasks accepted and done; main crater guard 78 ms over 5 ticks (largest slice 11 ms); worst commit tick
+  19.85 ms. The rain of six lances first washed the screen pink (all six beams live at once, slanted toward the
+  camera); each lance now lives about a second around its own hit and falls steeply from above (runs 50731791243 and
+  50732753940). [bench]
+- Singularity (28 s, four chapters, eleven impact frames, a radius-40 sphere eaten inward over about 8 s). Run
+  50732753940 shows the tear, the disc, the collapse and the burst as designed; its ground dust hid the hollow and was
+  made thinner and darker. [bench]
+- Clash (34 s, three chapters, 32 impact frames: a local frame on every beat at the meeting point, quicker beats
+  during the push, then two waves of four full-screen styles two ticks apart, so eight stack on the break). [code]
+
+In both Cataclysm and Singularity the closed sky ended right at the blow, so the aftermath played under a clear noon;
+the sky phase now outlasts the blow by 6 to 9 s. [code]

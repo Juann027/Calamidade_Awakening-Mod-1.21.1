@@ -21,8 +21,8 @@ import static example.vfxsample.starfall.StarfallLab.*;
  * <ol>
  * <li>Two forces: a crimson orb on the left and a cyan orb on the right, 72 blocks apart, each on a pillar of light;
  * the sky closes.</li>
- * <li>The clash: both beams meet in the middle. Every second the meeting point beats: a local impact frame in the
- * colour of the side that pushed, sparks, and the ground under it torn open.</li>
+ * <li>The clash: both beams meet in the middle. Every second the meeting point beats: a one-tick impact frame at half
+ * strength in the colour of the side that pushed, sparks, and the ground under it torn open.</li>
  * <li>Rupture: the crimson beam drives the meeting point across, the beats quicken to every 8 ticks, and the beam
  * breaks through. Eight impact frames stack on screen at once, the world holds, the right side is cratered
  * (radius 44) and a shock ring runs 260 blocks out.</li>
@@ -33,7 +33,7 @@ public final class Clash {
     private Clash() {}
 
     static final int CHARGE = 0, CLASH = 80, PUSH = 360, BREAK = 440, LENGTH = 680;
-    static final float SIDE = 36, Y = 12, REACH = 260, SPEED = 11;
+    static final float SIDE = 36, Y = 20, REACH = 260, SPEED = 11;
     static final ResourceLocation CLASH_ID = id("clash");
     static final int RED = 0xffff2a3a, ROSE = 0xffff8090, BLOODV = 0xff3a0008, CYAN = 0xff38e8ff, TEAL = 0xff0a5a7a,
         DUSK = 0xff060816;
@@ -45,6 +45,7 @@ public final class Clash {
         Timeline.Builder tl = Timeline.builder(LENGTH)
             .phase("sky", CHARGE, BREAK + 80, 30, 60)
             .phase("orbs", CHARGE, BREAK + 2, 30, 2)
+            .phase("pillars", CHARGE, CLASH + 30, 20, 30)
             .phase("lorb", BREAK, BREAK + 60, 1, 50)
             .phase("beams", CLASH, BREAK + 2, 4, 2)
             .phase("clash", CLASH, BREAK, 4, 2)
@@ -76,20 +77,20 @@ public final class Clash {
 
         List<Beam> beams = new ArrayList<>();
         // The two beams, each revealed up to the meeting point.
-        beams.add(Beam.builder(left, right).width(3, 14).color(WHITE, RED).track(Beam.Param.REVEAL, "lreveal")
+        beams.add(Beam.builder(left, right).width(4, 16).color(WHITE, RED).track(Beam.Param.REVEAL, "lreveal")
             .weightPhase("beams").pulses(4, 6, 10)
             .emission(Emission.builder().core(WHITE, 7).halo(RED, BLOODV, 1.8f, 1.2f).whiteHot(.8f).build()).build());
-        beams.add(Beam.builder(right, left).width(3, 14).color(WHITE, CYAN).track(Beam.Param.REVEAL, "rreveal")
+        beams.add(Beam.builder(right, left).width(4, 16).color(WHITE, CYAN).track(Beam.Param.REVEAL, "rreveal")
             .weightPhase("beams").pulses(4, 6, 10)
             .emission(Emission.builder().core(WHITE, 7).halo(CYAN, TEAL, 1.8f, 1.2f).whiteHot(.8f).build()).build());
         // The breakthrough: the crimson beam at full width for a second.
         beams.add(Beam.builder(left, Point.center(-SIDE * 1.4, Y * .3, 0)).width(10, 34).color(WHITE, RED)
             .weightPhase("final").emission(Emission.builder().core(WHITE, 9).halo(RED, ROSE, 2.2f, 1.6f).whiteHot(1).build()).build());
         // The pillars under each orb.
-        beams.add(Beam.builder(Point.center(SIDE, 0, 0), Point.center(SIDE, 90, 0)).width(1.4f, 6).color(ROSE, RED)
-            .weightPhase("orbs").emission(Emission.builder().core(ROSE, 4).halo(RED, BLOODV, 1.3f, 1).build()).build());
-        beams.add(Beam.builder(Point.center(-SIDE, 0, 0), Point.center(-SIDE, 90, 0)).width(1.4f, 6).color(WHITE, CYAN)
-            .weightPhase("orbs").emission(Emission.builder().core(WHITE, 4).halo(CYAN, TEAL, 1.3f, 1).build()).build());
+        beams.add(Beam.builder(Point.center(SIDE, 0, 0), Point.center(SIDE, 60, 0)).width(1, 4).color(ROSE, RED)
+            .weightPhase("pillars").emission(Emission.builder().core(ROSE, 4).halo(RED, BLOODV, 1.3f, 1).build()).build());
+        beams.add(Beam.builder(Point.center(-SIDE, 0, 0), Point.center(-SIDE, 60, 0)).width(1, 4).color(WHITE, CYAN)
+            .weightPhase("pillars").emission(Emission.builder().core(WHITE, 4).halo(CYAN, TEAL, 1.3f, 1).build()).build());
         Effects.beams(CLASH_ID, beams.toArray(Beam[]::new));
 
         Effects.primitives(CLASH_ID,
@@ -144,25 +145,24 @@ public final class Clash {
         Effects.lights(CLASH_ID,
             Light.point(left).color(RED).intensity(5).radius(56).weightPhase("orbs").build(),
             Light.point(right).color(CYAN).intensity(5).radius(56).weightPhase("orbs").build(),
-            Light.point(middle).color(WHITE).intensity(5).radius(48).flicker(.3f, 6).weightPhase("clash").build(),
-            Light.point(Point.center(-SIDE, 6, 0)).color(WHITE).intensity(8).radius(128).track(Light.Param.WEIGHT, "flash").build(),
+            Light.point(middle).color(0xffffd0e0).intensity(3).radius(40).flicker(.3f, 6).weightPhase("clash").build(),
+            Light.point(Point.center(-SIDE, 6, 0)).color(ROSE).intensity(5).radius(110).track(Light.Param.WEIGHT, "flash").build(),
             Light.point(Point.center(-SIDE, 3, 0)).color(RED).intensity(4).radius(64).flicker(.2f, 5).weightPhase("after").build());
 
-        // Impact frames: one local frame per beat at the meeting point, the quickened beats of the push, then
+        // Impact frames: a one-tick frame at half strength per beat, the quickened beats of the push, then
         // eight full-screen styles stacked on the break, and a long crimson grade behind them.
         List<ImpactFrame> frames = new ArrayList<>();
-        ScreenRegion focus = ScreenRegion.sphere(middle, 20, .5f);
         int beats = 0;
         for (int tick = CLASH + BEAT; tick < PUSH; tick += BEAT, beats++) {
             boolean red = beats % 2 == 0;
             frames.add(ImpactFrame.builder().palette(INK, red ? RED : CYAN, WHITE).threshold(.5f, .02f).contour(.8f)
-                .invert(red ? 0 : 1).region(focus).timing(tick, 2).build());
+                .intensity(.55f).timing(tick, 1).build());
         }
         for (int tick = PUSH; tick < BREAK - 4; tick += FAST, beats++)
             frames.add(ImpactFrame.builder().palette(INK, RED, WHITE).threshold(.48f, .02f).contour(1).streaks(.6f)
-                .invert(beats % 2).region(focus).timing(tick, 2).build());
+                .intensity(.7f).timing(tick, 1).build());
         ImpactFrame.Builder[] stack = {
-            ImpactFrame.builder().palette(INK, WHITE).threshold(.45f, .01f).contour(.6f).invert(1),
+            ImpactFrame.builder().palette(INK, WHITE).threshold(.55f, .01f).contour(.6f),
             ImpactFrame.builder().palette(INK, RED, WHITE).threshold(.5f, .02f).posterize(3).contour(1).streaks(1),
             ImpactFrame.builder().palette(BLOODV, ROSE, WHITE).threshold(.48f, .04f).halftone(.8f).paletteMix(.8f),
             ImpactFrame.builder().palette(INK, CYAN, WHITE).threshold(.52f, .02f).contour(.9f).streaks(.7f).invert(.6f)
@@ -184,15 +184,15 @@ public final class Clash {
         Point ground = Point.center(0, 1, 0), rightGround = Point.center(-SIDE, 1, 0);
         Effects.particles(CLASH_ID,
             // Sparks spraying from the meeting point, up and to both sides.
-            ParticleEmitter.at(middle).sphere(2).startAt("clash").rate(320).speed(8, 26).spread(70).drag(.15f).gravity(10)
-                .lifetime(14, 34).size(.08f, .16f).colors(WHITE, ROSE, CYAN).blend(Trail.Blend.ADDITIVE).intensity(5)
+            ParticleEmitter.at(middle).sphere(1).startAt("clash").rate(160).speed(6, 20).spread(70).drag(.15f).gravity(10)
+                .lifetime(12, 28).size(.06f, .12f).colors(ROSE, RED, CYAN).blend(Trail.Blend.ADDITIVE).intensity(3)
                 .texture(SPARK).facing(Facing.VELOCITY).stretch(.06f).emitPhase("clash").maxParticles(2400).build(),
             // Dust from the torn ground under it.
-            ParticleEmitter.at(ground).disc(12).startAt("clash").rate(40).speed(.5f, 2).spread(30).acceleration(0, 2, 0)
-                .drag(.5f).turbulence(1.4f, .3f).lifetime(60, 120).size(3, 7).sizeOverLife(Trail.Curve.smooth(.6f, 2.2f))
-                .alphaOverLife(Trail.Curve.smoothPoints(0, .5f, .4f, 0)).colors(0xff6a5a5a, 0xff4a4040, 0xff8a7a7a)
+            ParticleEmitter.at(ground).disc(12).startAt("clash").rate(18).speed(.5f, 2).spread(30).acceleration(0, 2, 0)
+                .drag(.5f).turbulence(1.4f, .3f).lifetime(50, 100).size(1.5f, 3.5f).sizeOverLife(Trail.Curve.smooth(.6f, 2.2f))
+                .alphaOverLife(Trail.Curve.smoothPoints(0, .5f, .4f, 0)).colors(0xff3a3030, 0xff2a2424, 0xff4a4040)
                 .texture(SMOKE).sheet(4, 2, 8, ParticleEmitter.Animation.LIFETIME, 0).rotation(0, 360).spin(-6, 6).lit()
-                .emitPhase("clash").maxParticles(600).build(),
+                .emitPhase("clash").maxParticles(300).build(),
             // Embers drawn into each orb while it charges.
             ParticleEmitter.at(left).sphere(14).rate(80).speed(.2f, .6f).attract(left, 18).drag(.2f).lifetime(20, 40)
                 .size(.08f, .14f).colors(WHITE, ROSE, RED).blend(Trail.Blend.ADDITIVE).intensity(4).texture(SPARK)
@@ -262,7 +262,7 @@ public final class Clash {
                 }
                 double t = (age - BREAK) / 20.0;
                 if (t < 0) return;
-                post.flash(WHITE, (t < .05 ? 1 : (float) Math.exp(-(t - .05) * 10)) * .8f * near);
+                post.flash(WHITE, (t < .05 ? 1 : (float) Math.exp(-(t - .05) * 10)) * .5f * near);
                 post.shake(StarfallLab.Client.window(t, 0, .05, .8, 3) * near);
                 post.aberration(StarfallLab.Client.window(t, 0, .05, .6, 2.5) * near);
                 post.bloom(StarfallLab.Client.window(t, 0, .2, 1.2, 3) * .45f * near);
