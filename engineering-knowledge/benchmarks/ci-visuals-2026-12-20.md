@@ -108,3 +108,11 @@ the look of light are not representative of a graphics card):
 
 In both Cataclysm and Singularity the closed sky ended right at the blow, so the aftermath played under a clear noon;
 the sky phase now outlasts the blow by 6 to 9 s. [code]
+
+Clash pictures (runs 50734297586, 50735687885, 50736910396): two horizontal beams seen from 70 blocks up merged into
+one white cloud while their halo was 14 to 16 blocks wide; at 1.6 blocks with a 5-block halo both colours read and
+the meeting point visibly slides during the push. A local impact frame bound to a screen sphere read as a grey ball
+over a dark scene, so the beats became full-screen one-tick frames at half strength. Main crater (294k blocks
+planned): check 48 to 56 ms over 3 to 4 ticks, commit 155 to 159 ms over 40 ticks, worst commit tick 16 to 19 ms. [bench]
+Lesson for hero effects: glow width must be judged from the camera's real distance and angle; halos that look right
+on a vertical pillar flood the frame when the beam lies flat under the viewer. [hypothesis]
