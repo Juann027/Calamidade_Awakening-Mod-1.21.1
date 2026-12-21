@@ -77,15 +77,15 @@ public final class Clash {
 
         List<Beam> beams = new ArrayList<>();
         // The two beams, each revealed up to the meeting point.
-        beams.add(Beam.builder(left, right).width(4, 16).color(WHITE, RED).track(Beam.Param.REVEAL, "lreveal")
+        beams.add(Beam.builder(left, right).width(1.6f, 5).color(WHITE, RED).track(Beam.Param.REVEAL, "lreveal")
             .weightPhase("beams").pulses(4, 6, 10)
-            .emission(Emission.builder().core(WHITE, 7).halo(RED, BLOODV, 1.8f, 1.2f).whiteHot(.8f).build()).build());
-        beams.add(Beam.builder(right, left).width(4, 16).color(WHITE, CYAN).track(Beam.Param.REVEAL, "rreveal")
+            .emission(Emission.builder().core(WHITE, 5).halo(RED, BLOODV, 1.2f, .8f).whiteHot(.4f).build()).build());
+        beams.add(Beam.builder(right, left).width(1.6f, 5).color(WHITE, CYAN).track(Beam.Param.REVEAL, "rreveal")
             .weightPhase("beams").pulses(4, 6, 10)
-            .emission(Emission.builder().core(WHITE, 7).halo(CYAN, TEAL, 1.8f, 1.2f).whiteHot(.8f).build()).build());
+            .emission(Emission.builder().core(WHITE, 5).halo(CYAN, TEAL, 1.2f, .8f).whiteHot(.4f).build()).build());
         // The breakthrough: the crimson beam at full width for a second.
-        beams.add(Beam.builder(left, Point.center(-SIDE * 1.4, Y * .3, 0)).width(10, 34).color(WHITE, RED)
-            .weightPhase("final").emission(Emission.builder().core(WHITE, 9).halo(RED, ROSE, 2.2f, 1.6f).whiteHot(1).build()).build());
+        beams.add(Beam.builder(left, Point.center(-SIDE * 1.4, Y * .3, 0)).width(4, 12).color(WHITE, RED)
+            .weightPhase("final").emission(Emission.builder().core(WHITE, 6).halo(RED, ROSE, 1.4f, 1).whiteHot(.5f).build()).build());
         // The pillars under each orb.
         beams.add(Beam.builder(Point.center(SIDE, 0, 0), Point.center(SIDE, 60, 0)).width(1, 4).color(ROSE, RED)
             .weightPhase("pillars").emission(Emission.builder().core(ROSE, 4).halo(RED, BLOODV, 1.3f, 1).build()).build());
