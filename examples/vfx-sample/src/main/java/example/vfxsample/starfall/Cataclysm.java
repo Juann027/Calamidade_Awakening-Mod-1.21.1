@@ -54,6 +54,8 @@ public final class Cataclysm {
 
         Timeline.Builder tl = Timeline.builder(LENGTH)
             .phase("omen", OMEN, LAND + 20, 30, 40)
+            // The closed sky outlasts the omen: the aftermath plays under ash, not a clear noon.
+            .phase("sky", OMEN, LAND + 180, 30, 100)
             .phase("rain", RAIN, CONVERGE + 10, 4, 10)
             .phase("converge", CONVERGE, LAND, 10, 2)
             .phase("front", LAND, LAND + Math.round(FRONT / SPEED) + 6, 1, 8)
@@ -135,9 +137,9 @@ public final class Cataclysm {
         Effects.lights(CATACLYSM, lights.toArray(Light[]::new));
 
         // The closed sky of the omen.
-        Effects.backdrop(CATACLYSM, Backdrop.gradient(VOID, BLOOD, VOID).weightPhase("omen").build());
+        Effects.backdrop(CATACLYSM, Backdrop.gradient(VOID, BLOOD, VOID).weightPhase("sky").build());
         Effects.atmosphere(CATACLYSM, Atmosphere.builder().sky(VOID, 0xff220006, .9f).fog(0xff2a0410, .1f, 30, 420)
-            .ambient(CRIMSON, .2f).exposure(.75f).weightPhase("omen").build());
+            .ambient(CRIMSON, .2f).exposure(.75f).weightPhase("sky").build());
 
         Effects.decals(CATACLYSM,
             Decal.ground(Point.center(), 64).pattern(Decal.Pattern.RUNES).blend(Decal.Blend.ADDITIVE).color(CRIMSON).alpha(.9f)

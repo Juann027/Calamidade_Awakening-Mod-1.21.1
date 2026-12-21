@@ -41,7 +41,7 @@ public final class Singularity {
         Effects.register(SINGULARITY, new Effects.Definition(LENGTH, 300, ORCHID, Effects.Shape.NONE, Effects.Material.NONE, null, null)
             .withRange(1000).withPriority(Effects.Priority.HERO));
         Effects.timeline(SINGULARITY, Timeline.builder(LENGTH)
-            .phase("sky", TEAR, BURST + 60, 30, 60)
+            .phase("sky", TEAR, BURST + 160, 30, 90)
             .phase("well", TEAR, BURST, 20, 1)
             .phase("disc", DISC, COLLAPSE + 30, 20, 4)
             .phase("collapse", COLLAPSE, BURST, 6, 1)
@@ -148,11 +148,11 @@ public final class Singularity {
                 .texture("minecraft:textures/block/cobblestone.png").rotation(0, 360).spin(-360, 360).lit()
                 .emitPhase("disc").maxParticles(900).build(),
             // Dust lifted from the eaten ground.
-            ParticleEmitter.at(ground).disc(40).startAt("eat").rate(70).speed(.5f, 2).spread(30).acceleration(0, 2, 0)
-                .attract(core, 3).drag(.5f).turbulence(1.4f, .3f).lifetime(80, 160).size(4, 9)
+            ParticleEmitter.at(ground).disc(40).startAt("eat").rate(35).speed(.5f, 2).spread(30).acceleration(0, 2, 0)
+                .attract(core, 3).drag(.5f).turbulence(1.4f, .3f).lifetime(60, 120).size(2, 5)
                 .sizeOverLife(Trail.Curve.smooth(.6f, 2.2f)).alphaOverLife(Trail.Curve.smoothPoints(0, .55f, .4f, 0))
-                .colors(0xff8a7a98, 0xff6a5a78, 0xffa898b8).texture(SMOKE).sheet(4, 2, 8, ParticleEmitter.Animation.LIFETIME, 0)
-                .rotation(0, 360).spin(-6, 6).lit().emitPhase("disc").maxParticles(900).build(),
+                .colors(0xff5a4a68, 0xff3a3048, 0xff6a5a78).texture(SMOKE).sheet(4, 2, 8, ParticleEmitter.Animation.LIFETIME, 0)
+                .rotation(0, 360).spin(-6, 6).lit().emitPhase("disc").maxParticles(500).build(),
             // The burst: sparks thrown out in every direction.
             ParticleEmitter.at(core).sphere(2).burstAt("burst", 2400).speed(20, 70).drag(.2f).gravity(6).lifetime(30, 80)
                 .size(.1f, .2f).colors(WHITE, ACID, ORCHID).blend(Trail.Blend.ADDITIVE).intensity(5).texture(SPARK)
