@@ -50,7 +50,7 @@ public final class Cataclysm {
 
     public static void register() {
         Effects.register(CATACLYSM, new Effects.Definition(LENGTH, 340, CRIMSON, Effects.Shape.NONE, Effects.Material.NONE, null, null)
-            .withRange(1200).withPriority(Effects.Priority.HERO));
+            .withRange(1000).withPriority(Effects.Priority.HERO));
 
         Timeline.Builder tl = Timeline.builder(LENGTH)
             .phase("omen", OMEN, LAND + 20, 30, 40)
@@ -179,7 +179,7 @@ public final class Cataclysm {
         Effects.titleCards(CATACLYSM,
             card(10, 60, "omen"), card(RAIN + 2, 50, "rain"), card(CONVERGE + 72, 26, "converge"),
             TitleCard.at(LAND + 40, 120).text("vfxsample.cataclysm.title").subtitle("vfxsample.cataclysm.subtitle")
-                .color(WHITE).accent(PLASMA).scale(6).tracking(.5f).veil(.6f).bars(.12f).reveal(.6f).range(1200).build());
+                .color(WHITE).accent(PLASMA).scale(6).tracking(.5f).veil(.6f).bars(.12f).reveal(.6f).range(1000).build());
 
         List<ParticleEmitter> emitters = new ArrayList<>();
         // Sparks from each lance of the rain, at its own foot.
@@ -235,7 +235,7 @@ public final class Cataclysm {
     private static TitleCard card(int tick, int duration, String chapter) {
         return TitleCard.at(tick, duration).text("vfxsample.cataclysm." + chapter).face(TitleCard.Face.LABEL)
             .place(TitleCard.Place.LOWER_THIRD).color(BONE).accent(CRIMSON).scale(3).tracking(.6f).veil(.3f).reveal(.4f)
-            .range(1200).build();
+            .range(1000).build();
     }
 
     public static LiteralArgumentBuilder<CommandSourceStack> command() {
