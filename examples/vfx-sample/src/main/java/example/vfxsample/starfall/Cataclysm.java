@@ -70,6 +70,8 @@ public final class Cataclysm {
         for (int k = 0; k < STRIKES.length; k++) {
             int s = STRIKES[k];
             tl.track("r" + k, keyframe(s - 5, 0), keyframe(s, 1, Timeline.Easing.EASE_IN)).marker("s" + k, s);
+            // Each lance lives a second around its own hit: six at once washed the screen out in the CI pictures.
+            tl.phase("l" + k, s - 6, s + 14, 2, 10);
         }
         for (int w = 0; w < WALLS.length; w++) tl.marker("wall" + w, LAND + Math.round(WALLS[w] / SPEED));
         Effects.timeline(CATACLYSM, tl.build());
@@ -98,8 +100,8 @@ public final class Cataclysm {
                 .weightPhase("omen").emission(Emission.builder().core(BONE, 4).halo(CRIMSON, BLOOD, 1.4f, 1).build()).build());
             // The lance of the rain: slanted from the sky onto the pillar's foot.
             Point sky = Point.center(ringX(k) * 3.2, 230, ringZ(k) * 3.2 - 60);
-            beams.add(Beam.builder(sky, foot).width(5, 22).color(WHITE, k % 2 == 0 ? CRIMSON : VIOLET)
-                .track(Beam.Param.REVEAL, "r" + k).weightPhase("rain").pulses(3, 4, 14)
+            beams.add(Beam.builder(sky, foot).width(3, 12).color(WHITE, k % 2 == 0 ? CRIMSON : VIOLET)
+                .track(Beam.Param.REVEAL, "r" + k).weightPhase("l" + k).pulses(3, 4, 14)
                 .emission(Emission.builder().core(WHITE, 7).halo(CRIMSON, VIOLET, 1.8f, 1.2f).whiteHot(.8f).build()).build());
         }
         // The convergence: from each pillar's top to the star, revealed by "bend".
@@ -128,7 +130,7 @@ public final class Cataclysm {
             .track(Light.Param.WEIGHT, "heat").build());
         for (int k = 0; k < 6; k++)
             lights.add(Light.point(Point.center(ringX(k), 4, ringZ(k))).color(CRIMSON).intensity(4).radius(36)
-                .track(Light.Param.WEIGHT, "r" + k).build());
+                .weightPhase("l" + k).build());
         Effects.lights(CATACLYSM, lights.toArray(Light[]::new));
 
         // The closed sky of the omen.
