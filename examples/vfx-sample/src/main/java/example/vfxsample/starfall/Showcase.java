@@ -32,6 +32,7 @@ public final class Showcase {
         new Step("vfxsample domain", 360),
         new Step("vfxsample starfall", 440),
         new Step("vfxsample lance", 480),
+        new Step("vfxsample singularity", 600),
         new Step("vfxsample cataclysm", 1)
     };
 
