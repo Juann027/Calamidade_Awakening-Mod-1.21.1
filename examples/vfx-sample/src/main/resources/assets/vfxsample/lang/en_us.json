@@ -197,5 +197,11 @@
   "vfxsample.cataclysm.title": "CATACLYSM",
   "vfxsample.cataclysm.subtitle": "the sky answers",
   "vfxsample.cataclysm.started": "Cataclysm: five chapters, 100 blocks ahead; the craters need terrainMaxVolume of 1,200,000 or more",
+  "vfxsample.singularity.tear": "I · THE TEAR",
+  "vfxsample.singularity.disc": "II · THE DISC",
+  "vfxsample.singularity.collapse": "III · COLLAPSE",
+  "vfxsample.singularity.title": "SINGULARITY",
+  "vfxsample.singularity.subtitle": "everything falls inward",
+  "vfxsample.singularity.started": "Singularity: a black hole opens 80 blocks ahead",
   "vfxsample.quake.started": "Quake: the blow lands 50 blocks ahead; its front runs 120 blocks out"
 }

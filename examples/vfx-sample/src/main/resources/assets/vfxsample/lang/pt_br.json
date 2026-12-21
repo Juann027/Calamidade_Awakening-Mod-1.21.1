@@ -62,5 +62,11 @@
   "vfxsample.cataclysm.title": "CATACLISMO",
   "vfxsample.cataclysm.subtitle": "o céu responde",
   "vfxsample.cataclysm.started": "Cataclismo: cinco capítulos, 100 blocos à frente; as crateras pedem terrainMaxVolume de 1.200.000 ou mais",
+  "vfxsample.singularity.tear": "I · O RASGO",
+  "vfxsample.singularity.disc": "II · O DISCO",
+  "vfxsample.singularity.collapse": "III · COLAPSO",
+  "vfxsample.singularity.title": "SINGULARIDADE",
+  "vfxsample.singularity.subtitle": "tudo cai para dentro",
+  "vfxsample.singularity.started": "Singularidade: um buraco negro se abre 80 blocos à frente",
   "vfxsample.quake.started": "Terremoto: o golpe cai 50 blocos à frente; a frente corre 120 blocos"
 }
