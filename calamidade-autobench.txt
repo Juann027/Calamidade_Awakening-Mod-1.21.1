@@ -1,0 +1,99 @@
+# Calamidade_Awakening: unattended autobenchmark, 2026-12-21T05:01:30.551720878
+# renderer llvmpipe (LLVM 22.1.2, 256 bits)
+# ground 352 blocks ahead loaded after 77 s
+# chunks around the player rendered after 79 s
+# /vfxsample quake (pictures every 2000 ms for 4 s)
+# > Quake: the blow lands 50 blocks ahead; its front runs 120 blocks out
+#   t   0.0 s · picture waited 94 ms · fps 5 · server tick 22.0 ms
+#   t   2.0 s · picture waited 699 ms · fps 0 · server tick 19.4 ms
+#   stall 2005 ms · Render thread < MC-BOOTSTRAP/org.lwjgl.opengl@3.3.3+5/org.lwjgl.opengl.GL11C.glDrawArrays(Native Method) < MC-BOOTSTRAP/org.lwjgl.opengl@3.3.3+5/org.lwjgl.opengl.GL11.glDrawArrays(GL11.java:1826) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.render.PostFxRenderer.render(PostFxRenderer.java:245) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.api.FxApi$Stage.render(FxApi.java:98) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.api.FxApi$Stage.lambda$new$1(FxApi.java:68) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.api.FxApi$Stage$$Lambda/0x00007fc30913aec0.render(Unknown Source) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.render.PostFx.render(PostFx.java:66) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.renderer.LevelRenderer.handler$zzi000$rimulib$render(LevelRenderer.java:5722) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.renderer.LevelRenderer.renderLevel(LevelRenderer.java:1240) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.renderer.GameRenderer.renderLevel(GameRenderer.java:1271) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.renderer.GameRenderer.render(GameRenderer.java:1024) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.Minecraft.runTick(Minecraft.java:1195) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.Minecraft.run(Minecraft.java:807) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.main.Main.main(Main.java:230)
+#   stall 2007 ms · Server thread < java.base@21.0.13.1/jdk.internal.misc.Unsafe.park(Native Method) < java.base@21.0.13.1/java.util.concurrent.locks.LockSupport.parkNanos(LockSupport.java:269) < TRANSFORMER/minecraft@1.21.1/net.minecraft.util.thread.BlockableEventLoop.waitForTasks(BlockableEventLoop.java:143) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.waitForTasks(MinecraftServer.java:833) < TRANSFORMER/minecraft@1.21.1/net.minecraft.util.thread.BlockableEventLoop.managedBlock(BlockableEventLoop.java:133) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.managedBlock(MinecraftServer.java:821) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.waitUntilNextTick(MinecraftServer.java:826) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:712) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.lambda$spin$2(MinecraftServer.java:267) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer$$Lambda/0x00007fc3092b8000.run(Unknown Source) < java.base@21.0.13.1/java.lang.Thread.runWith(Thread.java:1596) < java.base@21.0.13.1/java.lang.Thread.run(Thread.java:1583)
+#   stall 3008 ms · Render thread < MC-BOOTSTRAP/org.lwjgl.opengl@3.3.3+5/org.lwjgl.opengl.GL11C.glDrawArrays(Native Method) < MC-BOOTSTRAP/org.lwjgl.opengl@3.3.3+5/org.lwjgl.opengl.GL11.glDrawArrays(GL11.java:1826) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.render.PostFxRenderer.render(PostFxRenderer.java:245) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.api.FxApi$Stage.render(FxApi.java:98) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.api.FxApi$Stage.lambda$new$1(FxApi.java:68) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.api.FxApi$Stage$$Lambda/0x00007fc30913aec0.render(Unknown Source) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.render.PostFx.render(PostFx.java:66) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.renderer.LevelRenderer.handler$zzi000$rimulib$render(LevelRenderer.java:5722) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.renderer.LevelRenderer.renderLevel(LevelRenderer.java:1240) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.renderer.GameRenderer.renderLevel(GameRenderer.java:1271) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.renderer.GameRenderer.render(GameRenderer.java:1024) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.Minecraft.runTick(Minecraft.java:1195) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.Minecraft.run(Minecraft.java:807) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.main.Main.main(Main.java:230)
+#   stall 3008 ms · Server thread < java.base@21.0.13.1/jdk.internal.misc.Unsafe.park(Native Method) < java.base@21.0.13.1/java.util.concurrent.locks.LockSupport.parkNanos(LockSupport.java:269) < TRANSFORMER/minecraft@1.21.1/net.minecraft.util.thread.BlockableEventLoop.waitForTasks(BlockableEventLoop.java:143) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.waitForTasks(MinecraftServer.java:833) < TRANSFORMER/minecraft@1.21.1/net.minecraft.util.thread.BlockableEventLoop.managedBlock(BlockableEventLoop.java:133) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.managedBlock(MinecraftServer.java:821) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.waitUntilNextTick(MinecraftServer.java:826) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:712) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.lambda$spin$2(MinecraftServer.java:267) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer$$Lambda/0x00007fc3092b8000.run(Unknown Source) < java.base@21.0.13.1/java.lang.Thread.runWith(Thread.java:1596) < java.base@21.0.13.1/java.lang.Thread.run(Thread.java:1583)
+#   stall 4009 ms · Render thread < MC-BOOTSTRAP/org.lwjgl.opengl@3.3.3+5/org.lwjgl.opengl.GL11C.glDrawArrays(Native Method) < MC-BOOTSTRAP/org.lwjgl.opengl@3.3.3+5/org.lwjgl.opengl.GL11.glDrawArrays(GL11.java:1826) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.render.PostFxRenderer.render(PostFxRenderer.java:245) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.api.FxApi$Stage.render(FxApi.java:98) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.api.FxApi$Stage.lambda$new$1(FxApi.java:68) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.api.FxApi$Stage$$Lambda/0x00007fc30913aec0.render(Unknown Source) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.render.PostFx.render(PostFx.java:66) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.renderer.LevelRenderer.handler$zzi000$rimulib$render(LevelRenderer.java:5722) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.renderer.LevelRenderer.renderLevel(LevelRenderer.java:1240) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.renderer.GameRenderer.renderLevel(GameRenderer.java:1271) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.renderer.GameRenderer.render(GameRenderer.java:1024) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.Minecraft.runTick(Minecraft.java:1195) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.Minecraft.run(Minecraft.java:807) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.main.Main.main(Main.java:230)
+#   stall 4009 ms · Server thread < java.base@21.0.13.1/jdk.internal.misc.Unsafe.park(Native Method) < java.base@21.0.13.1/java.util.concurrent.locks.LockSupport.parkNanos(LockSupport.java:269) < TRANSFORMER/minecraft@1.21.1/net.minecraft.util.thread.BlockableEventLoop.waitForTasks(BlockableEventLoop.java:143) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.waitForTasks(MinecraftServer.java:833) < TRANSFORMER/minecraft@1.21.1/net.minecraft.util.thread.BlockableEventLoop.managedBlock(BlockableEventLoop.java:133) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.managedBlock(MinecraftServer.java:821) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.waitUntilNextTick(MinecraftServer.java:826) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:712) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.lambda$spin$2(MinecraftServer.java:267) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer$$Lambda/0x00007fc3092b8000.run(Unknown Source) < java.base@21.0.13.1/java.lang.Thread.runWith(Thread.java:1596) < java.base@21.0.13.1/java.lang.Thread.run(Thread.java:1583)
+#   t   4.0 s · picture waited 4097 ms · fps 0 · server tick 10.4 ms
+# 3 pictures of /vfxsample quake; fps now 0
+# terrain queues: 0 planning · 0 writing (0 fronts) · 0 waiting for an overlap · 0 chunks kept loaded · 0 overlap waits · 0 revalidations · 0 cancels
+# terrain spawn shortcut: on (vanilla rule proven, probes at three heights)
+# terrain server MSPT (last 100 ticks): avg 10.45 · p50 9.79 · p95 14.59 · p99 20.38 · worst 52.86 ms
+# terrain compute terrain planner: VANILLA, 2 workers, queue unbounded · 0 pending · 0 running · utilization 0.4 %
+# terrain   tasks: 1 accepted · 0 refused (queue full) · 0 cancelled · 0 run here · 1 done · 0 failed · submit 638.7 µs avg
+# terrain   queue wait p50 0.79 / p95 0.79 / p99 0.79 ms (n 1) · run p50 83.89 / p95 83.89 / p99 83.89 ms (n 1) · wait at the marker (none)
+# terrain vfxsample:quake#0: 8208 planned (6131 carve), 3839 written, 8208 visited
+# terrain plan: 68.47 ms on a worker · 38912 cells scanned · sections 64 (0 full, 52 empty, 12 partial)
+# terrain server thread: guard 20.11 ms (rules 17.29 · listeners 1.34 · matching 0.73 · over 1 ticks, largest 3.64 ms) · commit 17.24 ms over 2 ticks (worst tick 9.85 ms) · server MSPT 21.02
+# terrain world: 85 light checks queued · 2479 blocks lit by 4 chunk light jobs · 0 sections carved whole · 8 section packets (3839 entries, ~15 KiB) · 928 border updates · 0 chunks kept loaded · ~0.1 MiB prepared+undo
+# terrain skipped: 0 protected · 0 guarded · 0 unloaded sections
+# /vfxsample cataclysm (pictures every 700 ms for 38 s)
+# > Cataclysm: five chapters, 100 blocks ahead; the craters need terrainMaxVolume of 1,200,000 or more
+#   t   0.0 s · picture waited 124 ms · fps 7 · server tick 14.8 ms
+#   t   0.7 s · picture waited 199 ms · fps 6 · server tick 14.9 ms
+#   t   1.4 s · picture waited 140 ms · fps 3 · server tick 15.4 ms
+#   t   2.1 s · picture waited 61 ms · fps 3 · server tick 15.1 ms
+#   t   2.8 s · picture waited 11 ms · fps 5 · server tick 15.5 ms
+#   t   3.5 s · picture waited 155 ms · fps 4 · server tick 15.6 ms
+#   t   4.2 s · picture waited 155 ms · fps 5 · server tick 15.9 ms
+#   t   4.9 s · picture waited 228 ms · fps 5 · server tick 16.6 ms
+#   t   5.6 s · picture waited 24 ms · fps 4 · server tick 16.0 ms
+#   t   6.3 s · picture waited 130 ms · fps 3 · server tick 16.1 ms
+#   t   7.0 s · picture waited 234 ms · fps 4 · server tick 16.2 ms
+#   t   7.7 s · picture waited 89 ms · fps 4 · server tick 16.2 ms
+#   t   8.4 s · picture waited 184 ms · fps 4 · server tick 16.4 ms
+#   t   9.1 s · picture waited 244 ms · fps 4 · server tick 16.0 ms
+#   t   9.8 s · picture waited 63 ms · fps 4 · server tick 15.7 ms
+#   t  10.5 s · picture waited 185 ms · fps 4 · server tick 15.6 ms
+#   t  11.2 s · picture waited 16 ms · fps 3 · server tick 15.5 ms
+#   t  11.9 s · picture waited 206 ms · fps 3 · server tick 14.5 ms
+#   t  12.6 s · picture waited 50 ms · fps 2 · server tick 14.4 ms
+#   t  13.3 s · picture waited 191 ms · fps 3 · server tick 14.6 ms
+#   t  14.0 s · picture waited 80 ms · fps 3 · server tick 15.4 ms
+#   t  14.7 s · picture waited 207 ms · fps 4 · server tick 15.9 ms
+#   t  15.4 s · picture waited 109 ms · fps 3 · server tick 16.0 ms
+#   t  16.1 s · picture waited 2227 ms · fps 0 · server tick 16.1 ms
+#   t  18.3 s · picture waited 92 ms · fps 0 · server tick 16.1 ms
+#   stall 2593 ms · Render thread < MC-BOOTSTRAP/org.lwjgl.opengl@3.3.3+5/org.lwjgl.opengl.GL11C.glDrawArrays(Native Method) < MC-BOOTSTRAP/org.lwjgl.opengl@3.3.3+5/org.lwjgl.opengl.GL11.glDrawArrays(GL11.java:1826) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.render.PostFxRenderer.render(PostFxRenderer.java:245) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.api.FxApi$Stage.render(FxApi.java:98) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.api.FxApi$Stage.lambda$new$1(FxApi.java:68) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.api.FxApi$Stage$$Lambda/0x00007fc30913aec0.render(Unknown Source) < TRANSFORMER/rimulib@1.3.0/cyou.rimuru.rimulib.mc1211.client.render.PostFx.render(PostFx.java:66) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.renderer.LevelRenderer.handler$zzi000$rimulib$render(LevelRenderer.java:5722) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.renderer.LevelRenderer.renderLevel(LevelRenderer.java:1240) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.renderer.GameRenderer.renderLevel(GameRenderer.java:1271) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.renderer.GameRenderer.render(GameRenderer.java:1024) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.Minecraft.runTick(Minecraft.java:1195) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.Minecraft.run(Minecraft.java:807) < TRANSFORMER/minecraft@1.21.1/net.minecraft.client.main.Main.main(Main.java:230)
+#   stall 2594 ms · Server thread < java.base@21.0.13.1/jdk.internal.misc.Unsafe.park(Native Method) < java.base@21.0.13.1/java.util.concurrent.locks.LockSupport.parkNanos(LockSupport.java:269) < TRANSFORMER/minecraft@1.21.1/net.minecraft.util.thread.BlockableEventLoop.waitForTasks(BlockableEventLoop.java:143) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.waitForTasks(MinecraftServer.java:833) < TRANSFORMER/minecraft@1.21.1/net.minecraft.util.thread.BlockableEventLoop.managedBlock(BlockableEventLoop.java:133) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.managedBlock(MinecraftServer.java:821) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.waitUntilNextTick(MinecraftServer.java:826) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:712) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer.lambda$spin$2(MinecraftServer.java:267) < TRANSFORMER/minecraft@1.21.1/net.minecraft.server.MinecraftServer$$Lambda/0x00007fc3092b8000.run(Unknown Source) < java.base@21.0.13.1/java.lang.Thread.runWith(Thread.java:1596) < java.base@21.0.13.1/java.lang.Thread.run(Thread.java:1583)
+#   t  18.4 s · picture waited 3065 ms · fps 0 · server tick 10.9 ms
+#   t  21.5 s · picture waited 1 ms · fps 0 · server tick 10.9 ms
+#   t  21.5 s · picture waited 5 ms · fps 0 · server tick 10.9 ms
+#   t  21.5 s · picture waited 335 ms · fps 0 · server tick 11.9 ms
+#   t  21.8 s · picture waited 3 ms · fps 0 · server tick 11.9 ms
+#   t  21.8 s · picture waited 7 ms · fps 0 · server tick 11.9 ms
+#   t  21.8 s · picture waited 5 ms · fps 0 · server tick 11.9 ms
+#   t  22.4 s · picture waited 88 ms · fps 2 · server tick 12.1 ms
+#   t  23.1 s · picture waited 119 ms · fps 4 · server tick 13.0 ms
+#   t  23.8 s · picture waited 188 ms · fps 4 · server tick 13.2 ms
+#   t  24.5 s · picture waited 22 ms · fps 4 · server tick 14.0 ms
+#   t  25.2 s · picture waited 48 ms · fps 4 · server tick 14.7 ms
+#   t  25.9 s · picture waited 96 ms · fps 4 · server tick 15.9 ms
+#   t  26.6 s · picture waited 175 ms · fps 4 · server tick 15.9 ms
+#   t  27.3 s · picture waited 224 ms · fps 4 · server tick 15.7 ms
+#   t  28.0 s · picture waited 30 ms · fps 4 · server tick 15.6 ms
+#   t  28.7 s · picture waited 122 ms · fps 4 · server tick 15.8 ms
+#   t  29.4 s · picture waited 153 ms · fps 4 · server tick 16.1 ms
+#   t  30.1 s · picture waited 217 ms · fps 4 · server tick 16.0 ms
+#   t  30.8 s · picture waited 17 ms · fps 4 · server tick 15.9 ms
+#   t  31.5 s · picture waited 88 ms · fps 4 · server tick 16.1 ms
+#   t  32.2 s · picture waited 138 ms · fps 4 · server tick 16.2 ms
+#   t  32.9 s · picture waited 211 ms · fps 4 · server tick 16.1 ms
+#   t  33.6 s · picture waited 52 ms · fps 4 · server tick 16.0 ms
+#   t  34.3 s · picture waited 119 ms · fps 3 · server tick 15.6 ms
+#   t  35.0 s · picture waited 214 ms · fps 4 · server tick 15.6 ms
+#   t  35.7 s · picture waited 40 ms · fps 4 · server tick 15.4 ms
+#   t  36.4 s · picture waited 304 ms · fps 4 · server tick 16.0 ms
+#   t  37.1 s · picture waited 247 ms · fps 2 · server tick 18.6 ms
+#   t  37.8 s · picture waited 203 ms · fps 2 · server tick 19.9 ms
+# 55 pictures of /vfxsample cataclysm; fps now 3
+# terrain queues: 0 planning · 0 writing (0 fronts) · 0 waiting for an overlap · 0 chunks kept loaded · 0 overlap waits · 3 revalidations · 0 cancels
+# terrain spawn shortcut: on (vanilla rule proven, probes at three heights)
+# terrain server MSPT (last 100 ticks): avg 20.04 · p50 16.78 · p95 35.90 · p99 55.23 · worst 55.80 ms
+# terrain compute terrain planner: VANILLA, 2 workers, queue unbounded · 0 pending · 0 running · utilization 0.4 %
+# terrain   tasks: 5 accepted · 0 refused (queue full) · 0 cancelled · 0 run here · 5 done · 0 failed · submit 195.8 µs avg
+# terrain   queue wait p50 1.05 / p95 33.55 / p99 33.55 ms (n 5) · run p50 33.55 / p95 234.88 / p99 234.88 ms (n 5) · wait at the marker (none)
+# terrain vfxsample:cataclysm#3 · front RADIAL: 538486 planned (433711 carve), 193489 written, 538486 visited
+# terrain plan: 234.73 ms on a worker · 1576960 cells scanned · sections 1000 (32 full, 568 empty, 400 partial) · 70 waves in 4001 slices
+# terrain server thread: guard 67.60 ms (rules 54.68 · listeners 4.67 · matching 8.19 · over 5 ticks, largest 11.73 ms) · commit 232.95 ms over 73 ticks (worst tick 28.93 ms) · server MSPT 14.00
+# terrain world: 7375 light checks queued · 149289 blocks lit by 712 chunk light jobs · 0 sections carved whole · 1537 section packets (193489 entries, ~773 KiB) · 14766 border updates · 58 chunks kept loaded · ~7.4 MiB prepared+undo
+# terrain skipped: 0 protected · 0 guarded · 0 unloaded sections · job clock 24 of 72 game ticks
+END autobench
