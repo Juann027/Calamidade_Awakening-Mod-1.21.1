@@ -15,7 +15,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
  * {@code /vfxsample showcase} (vfx-sample 0.22.x): plays the hero samples one after another for the player who asked,
- * each where that player stands and looks when its turn comes: Convergence, Quake, Domain, Starfall, Orbital Lance.
+ * each where that player stands and looks when its turn comes: Convergence, Quake, Domain, Starfall, Orbital Lance
+ * and Cataclysm.
  * Starfall and the Lance need a larger {@code terrainMaxVolume} (1,000,000 and 1,200,000); with a smaller limit their
  * craters are refused and the rest of the effect still plays. {@code /vfxsample showcase stop} ends the sequence.
  */
@@ -30,7 +31,8 @@ public final class Showcase {
         new Step("vfxsample quake", 280),
         new Step("vfxsample domain", 360),
         new Step("vfxsample starfall", 440),
-        new Step("vfxsample lance", 1)
+        new Step("vfxsample lance", 480),
+        new Step("vfxsample cataclysm", 1)
     };
 
     private static final class Queue {

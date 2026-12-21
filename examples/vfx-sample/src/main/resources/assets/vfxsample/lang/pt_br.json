@@ -55,6 +55,12 @@
   "vfxsample.domain.title": "CÉU FECHADO",
   "vfxsample.domain.subtitle": "um domínio de um só",
   "vfxsample.domain.started": "Domínio: o céu se fecha sobre você, 80 blocos ao redor",
-  "vfxsample.showcase.started": "Vitrine: Convergência, Terremoto, Domínio, Queda Estelar e Lança Orbital, um depois do outro para onde você olhar (Queda Estelar e Lança pedem terrainMaxVolume 1.200.000; /vfxsample showcase stop encerra)",
+  "vfxsample.showcase.started": "Vitrine: Convergência, Terremoto, Domínio, Queda Estelar, Lança Orbital e Cataclismo, um depois do outro para onde você olhar (Queda Estelar e Lança pedem terrainMaxVolume 1.200.000; /vfxsample showcase stop encerra)",
+  "vfxsample.cataclysm.omen": "I · O PRESSÁGIO",
+  "vfxsample.cataclysm.rain": "II · A CHUVA",
+  "vfxsample.cataclysm.converge": "III · CONVERGÊNCIA",
+  "vfxsample.cataclysm.title": "CATACLISMO",
+  "vfxsample.cataclysm.subtitle": "o céu responde",
+  "vfxsample.cataclysm.started": "Cataclismo: cinco capítulos, 100 blocos à frente; as crateras pedem terrainMaxVolume de 1.200.000 ou mais",
   "vfxsample.quake.started": "Terremoto: o golpe cai 50 blocos à frente; a frente corre 120 blocos"
 }

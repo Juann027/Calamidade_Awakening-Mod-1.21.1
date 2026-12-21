@@ -63,6 +63,7 @@ public final class StarfallLab {
         Convergence.register();
         Quake.register();
         Domain.register();
+        Cataclysm.register();
     }
 
     private static void build(ResourceLocation id, float crater, float depth, float reach, java.util.Set<String> skip) {
@@ -238,6 +239,9 @@ public final class StarfallLab {
     /** {@code /vfxsample domain}: the caster closes the sky under a dome of light. */
     public static LiteralArgumentBuilder<CommandSourceStack> domainCommand() { return Domain.command(); }
 
+    /** {@code /vfxsample cataclysm}: five chapters, from an omen to a crater of radius 56. */
+    public static LiteralArgumentBuilder<CommandSourceStack> cataclysmCommand() { return Cataclysm.command(); }
+
     public static void clear() { LIVE.clear(); }
 
     public static boolean stop(ServerPlayer player) {
@@ -272,6 +276,7 @@ public final class StarfallLab {
             Convergence.Client.setup();
             Quake.Client.setup();
             Domain.Client.setup();
+            Cataclysm.Client.setup();
             List<ResourceLocation> ids = new ArrayList<>(List.of(STARFALL, HUGE));
             if (DEBUG_LAYERS) for (String layer : LAYERS) if (!layer.equals("post")) ids.add(id("starfall_without_" + layer));
             for (ResourceLocation id : ids) {

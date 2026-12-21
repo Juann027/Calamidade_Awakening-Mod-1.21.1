@@ -15,7 +15,7 @@ import java.util.Objects;
  */
 public final class TitleCard {
     /** Maximum cards per effect. */
-    public static final int MAX_PER_EFFECT = 4;
+    public static final int MAX_PER_EFFECT = 8;
 
     /** Letter face. DISPLAY is the game font, bold and large; LABEL is the thin Unicode font, spaced out. */
     public enum Face {

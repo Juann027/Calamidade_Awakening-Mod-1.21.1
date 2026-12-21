@@ -48,7 +48,7 @@ import java.util.regex.Pattern;
  */
 public final class ParticleEmitter {
     /** Most emitters per effect. */
-    public static final int MAX_PER_EFFECT = 8;
+    public static final int MAX_PER_EFFECT = 16;
     /** Most live particles of one emitter in one instance. */
     public static final int MAX_PARTICLES = 4096;
     /** Longest particle lifetime, ticks. */

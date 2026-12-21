@@ -190,6 +190,12 @@
   "vfxsample.domain.title": "CLOSED SKY",
   "vfxsample.domain.subtitle": "a domain of one",
   "vfxsample.domain.started": "Domain: the sky closes over you, 80 blocks around",
-  "vfxsample.showcase.started": "Showcase: Convergence, Quake, Domain, Starfall and the Orbital Lance, one after another where you look (Starfall and the Lance need terrainMaxVolume 1,200,000; /vfxsample showcase stop ends it)",
+  "vfxsample.showcase.started": "Showcase: Convergence, Quake, Domain, Starfall, the Orbital Lance and Cataclysm, one after another where you look (Starfall and the Lance need terrainMaxVolume 1,200,000; /vfxsample showcase stop ends it)",
+  "vfxsample.cataclysm.omen": "I · THE OMEN",
+  "vfxsample.cataclysm.rain": "II · THE RAIN",
+  "vfxsample.cataclysm.converge": "III · CONVERGENCE",
+  "vfxsample.cataclysm.title": "CATACLYSM",
+  "vfxsample.cataclysm.subtitle": "the sky answers",
+  "vfxsample.cataclysm.started": "Cataclysm: five chapters, 100 blocks ahead; the craters need terrainMaxVolume of 1,200,000 or more",
   "vfxsample.quake.started": "Quake: the blow lands 50 blocks ahead; its front runs 120 blocks out"
 }
