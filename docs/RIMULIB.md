@@ -13,7 +13,7 @@ Omit them and restart to return to the previous rendering paths.
   Vanilla placement resumes on the next setup. No input lock, title overlay or new film API.
   Addon shot builders and non-scene films stay on FilmApi.
 * `-Dcalamidade.nativePost=true` enables a colour-only snapshot and full-screen quad for up to
-  up to eight impact grades (two, four or eight by quality), including screen circles. It runs inside the existing stage callback only
+  eight impact grades (two, four or eight by quality), including screen circles. It runs inside the existing stage callback only
   when no earlier engine pass is queued and the main target matches the viewport. Streaks, distortions,
   world regions, mixed passes, missing shaders, scissoring and targets over 8,847,360 pixels use
   the compatibility path. The extra RGBA8 texture uses four bytes per pixel and is released on
