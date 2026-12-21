@@ -98,8 +98,9 @@ public final class Cataclysm {
             // The pillar: from the ground up, until the convergence bends it.
             beams.add(Beam.builder(foot, top).width(1.6f, 8).color(BONE, CRIMSON).track(Beam.Param.REVEAL, "pillars")
                 .weightPhase("omen").emission(Emission.builder().core(BONE, 4).halo(CRIMSON, BLOOD, 1.4f, 1).build()).build());
-            // The lance of the rain: slanted from the sky onto the pillar's foot.
-            Point sky = Point.center(ringX(k) * 3.2, 230, ringZ(k) * 3.2 - 60);
+            // The lance of the rain: steep, from high above and a little outward. A wide slant toward the
+            // viewer passed beside the camera and smeared the screen edges in the CI pictures.
+            Point sky = Point.center(ringX(k) * 1.5, 260, ringZ(k) * 1.5 + 30);
             beams.add(Beam.builder(sky, foot).width(3, 12).color(WHITE, k % 2 == 0 ? CRIMSON : VIOLET)
                 .track(Beam.Param.REVEAL, "r" + k).weightPhase("l" + k).pulses(3, 4, 14)
                 .emission(Emission.builder().core(WHITE, 7).halo(CRIMSON, VIOLET, 1.8f, 1.2f).whiteHot(.8f).build()).build());
