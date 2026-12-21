@@ -167,9 +167,9 @@ public final class TrailCheck {
         expectRejected(() -> Effects.trails(E.apply("missing"), plain), "unknown effect");
         Effects.register(E.apply("blade"), def);
         expectRejected(() -> Effects.trails(E.apply("blade")), "no trails");
-        Trail[] nine = new Trail[9];
-        java.util.Arrays.fill(nine, plain);
-        expectRejected(() -> Effects.trails(E.apply("blade"), nine), "9 trails");
+        Trail[] tooMany = new Trail[Trail.MAX_PER_EFFECT + 1];
+        java.util.Arrays.fill(tooMany, plain);
+        expectRejected(() -> Effects.trails(E.apply("blade"), tooMany), (Trail.MAX_PER_EFFECT + 1) + " trails");
         expectRejected(() -> Effects.trails(E.apply("blade"), Trail.motion(Point.center()).emitPhase("swing").build()),
             "animated trail before the timeline");
         Effects.timeline(E.apply("blade"), Timeline.builder(100).phase("swing", 0, 20, 2, 2).build());

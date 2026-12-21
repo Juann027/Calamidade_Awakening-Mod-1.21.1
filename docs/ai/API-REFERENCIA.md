@@ -3181,7 +3181,7 @@ Immutable native impact grading, authored by the addon and sampled on its Timeli
 
 | Member | Description |
 |---|---|
-| `static int MAX_PER_EFFECT` | Maximum registered styles per effect. |
+| `static int MAX_PER_EFFECT` | Maximum registered styles per effect (0.22.x: 32, was 8), enough for a strobe of one-tick frames on each of several blows. |
 | `static ImpactFrame.Builder builder()` | Start an effect style with a configurable two-color palette. |
 | `ScreenRegion region()` | Region to grade. |
 | `int colors()` | Number of colors, 2..4. |
