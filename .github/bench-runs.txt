@@ -1,3 +1,2 @@
-# Railgun suite and sample (2026-12-24)
-rg 1 railgun load
-/vfxsample railgun|48|2000
+# Railgun sample pictures with the adaptive budget (2026-12-24)
+/vfxsample railgun|60|2500
