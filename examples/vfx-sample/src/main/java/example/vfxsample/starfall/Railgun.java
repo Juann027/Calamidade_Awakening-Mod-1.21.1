@@ -72,11 +72,11 @@ public final class Railgun {
         Point ground = Point.center(0, 1, 0), top = Point.center(0, TOP, 0);
         List<Beam> beams = new ArrayList<>();
         // The guide: a thin line from the star to the ground while it charges.
-        beams.add(Beam.builder(top, ground).width(1, 6).color(FROST, CYAN).weightPhase("guide").pulses(6, 10, 20)
+        beams.add(Beam.builder(top, ground).width(1, 6).color(FROST, CYAN).weightPhase("guide").pulses(6, -8, 20)
             .emission(Emission.builder().core(FROST, 5).halo(CYAN, AZURE, 1.2f, .8f).build()).build());
         // The core of the shot.
         beams.add(Beam.builder(top, ground).width(16, 64).color(WHITE, CYAN).track(Beam.Param.REVEAL, "beam")
-            .weightPhase("column").pulses(4, 20, 40)
+            .weightPhase("column").pulses(4, -8, 32)
             .emission(Emission.builder().core(WHITE, 8).halo(CYAN, AZURE, 2, 1.4f).whiteHot(.9f).build()).build());
         // The rails: twelve lines on the reticle, standing up as the charge builds.
         for (int k = 0; k < RAILS; k++) {
