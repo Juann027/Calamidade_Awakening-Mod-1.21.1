@@ -146,14 +146,14 @@ final class TerrainCheck {
             "rough edge from the seed");
         require(TerrainShape.sphere(4).equals(TerrainShape.sphere(4)) && !TerrainShape.sphere(4).equals(TerrainShape.sphere(5)), "equality");
         expectRejected(() -> TerrainShape.sphere(0), "zero radius");
-        expectRejected(() -> TerrainShape.sphere(65), "radius too big");
-        expectRejected(() -> TerrainShape.trench(129, 2), "trench too long");
+        expectRejected(() -> TerrainShape.sphere(257), "radius too big");
+        expectRejected(() -> TerrainShape.trench(513, 2), "trench too long");
         expectRejected(() -> TerrainShape.crater(5, 3).profile(.5f), "profile below 1");
         expectRejected(() -> TerrainShape.sphere(5).profile(2), "profile on a sphere");
         expectRejected(() -> TerrainShape.sphere(5).rough(9, 2), "roughness too high");
         expectRejected(() -> TerrainShape.sphere(5).rough(1, .1f), "noise scale too small");
         expectRejected(() -> TerrainShape.union(TerrainShape.sphere(5).rough(1, 2), TerrainShape.sphere(2)), "union of rough");
-        expectRejected(() -> TerrainShape.sphere(5).offset(70, 0, 0), "offset too far");
+        expectRejected(() -> TerrainShape.sphere(5).offset(300, 0, 0), "offset too far");
         expectRejected(() -> TerrainShape.sphere(5).minus(TerrainShape.sphere(2).minus(TerrainShape.sphere(1))), "nested subtraction");
         TerrainShape many = TerrainShape.sphere(1);
         for (int i = 1; i < TerrainShape.MAX_PRIMITIVES; i++) many = many.union(TerrainShape.sphere(1).offset(i, 0, 0));

@@ -244,7 +244,19 @@ final class TerrainGuard {
         private final WorldBorder border;
         private final BitSet allowed;
         private final List<BlockPos> offered;
-        private final int[] offeredIndex;
+        /** Plan entry of each offered position; -1 - k for the k-th probe of a sampled section (0.22.x). */
+        private final it.unimi.dsi.fastutil.ints.IntArrayList offeredIndex;
+        /**
+         * (0.22.x) Sections carved in full of a plan above {@link #SAMPLE_ABOVE} entries are offered to the explosion
+         * listeners as {@link #PROBES} probes each (the eight corners and the centre) instead of 4096 positions; the
+         * section is allowed only when every probe is kept. Exact for protections that work by chunk or by section
+         * (claim mods), conservative for those that cover a probe, and blind to a protected area smaller than a
+         * section that touches none of them. Below the threshold every position is offered, as before.
+         */
+        static final int SAMPLE_ABOVE = 2_000_000, PROBES = 9;
+        private final boolean sample;
+        private final it.unimi.dsi.fastutil.ints.IntArrayList sampledStart = new it.unimi.dsi.fastutil.ints.IntArrayList();
+        private int[] sampledKept;
         private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         private int byRules, global, next;
         private long rulesNanos;
@@ -266,7 +278,8 @@ final class TerrainGuard {
             this.border = level.getWorldBorder();
             this.allowed = early == null ? new BitSet(plan.total()) : null;
             this.offered = events && early == null ? new ArrayList<>() : null;
-            this.offeredIndex = events && early == null ? new int[plan.total()] : null;
+            this.offeredIndex = events && early == null ? new it.unimi.dsi.fastutil.ints.IntArrayList() : null;
+            this.sample = plan.total() > SAMPLE_ABOVE;
         }
 
         static Pass begin(ServerLevel level, TerrainPlan plan, Vec3 origin, EffectSource source, Entity entity,
@@ -313,6 +326,18 @@ final class TerrainGuard {
                     global += s.size();
                     return;
                 }
+                if (sample && s.carvedWhole()) {
+                    int k = sampledStart.size();
+                    sampledStart.add(global);
+                    int bx0 = s.x() << 4, by0 = s.y() << 4, bz0 = s.z() << 4;
+                    for (int p = 0; p < PROBES; p++) {
+                        int px = p == 8 ? 8 : (p & 1) * 15, py = p == 8 ? 8 : ((p >> 1) & 1) * 15, pz = p == 8 ? 8 : ((p >> 2) & 1) * 15;
+                        offeredIndex.add(-1 - k);
+                        offered.add(new BlockPos(bx0 + px, by0 + py, bz0 + pz));
+                    }
+                    global += s.size();
+                    return;
+                }
             }
             for (int i = 0; i < s.size(); i++, global++) {
                 int x = s.blockX(i), z = s.blockZ(i);
@@ -333,7 +358,7 @@ final class TerrainGuard {
                     BlockState state = section.getBlockState(index & 15, (index >> 8) & 15, (index >> 4) & 15);
                     if (state.isAir()) continue;   // nothing to change now; skipped later if something is built there
                 }
-                offeredIndex[offered.size()] = global;
+                offeredIndex.add(global);
                 offered.add(pos.immutable());
             }
         }
@@ -351,8 +376,14 @@ final class TerrainGuard {
                 NeoForge.EVENT_BUS.post(new ExplosionEvent.Detonate(level, explosion, new ArrayList<>()));
                 long matchStart = System.nanoTime();
                 long listenersNanos = matchStart - listenersStart;
-                int byListeners = GuardRules.keptByListeners(offered, explosion.getToBlow(), p -> p.asLong(),
-                    i -> allowed.set(offeredIndex[i]));
+                sampledKept = new int[sampledStart.size()];
+                int byListeners = GuardRules.keptByListeners(offered, explosion.getToBlow(), p -> p.asLong(), i -> {
+                    int g = offeredIndex.getInt(i);
+                    if (g >= 0) allowed.set(g);
+                    else sampledKept[-1 - g]++;
+                });
+                for (int k = 0; k < sampledKept.length; k++)
+                    if (sampledKept[k] == PROBES) allowed.set(sampledStart.getInt(k), sampledStart.getInt(k) + 4096);
                 long matchNanos = System.nanoTime() - matchStart;
                 if (!offered.isEmpty() && byListeners == offered.size())
                     return Result.refused(TerrainWorks.Reason.PROTECTED, rulesNanos, listenersNanos, matchNanos);

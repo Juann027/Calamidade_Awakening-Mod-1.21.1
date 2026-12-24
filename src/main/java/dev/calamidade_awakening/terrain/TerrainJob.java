@@ -183,12 +183,9 @@ abstract class TerrainJob {
                 if (entry == 0 && wholeCarve(s, allowed, offsets[section], worldBorder)) {
                     if (done > 0 && done + WHOLE_SECTION_UNITS > budget) break;
                     LevelChunkSection old = writer.section();
-                    int airId = Block.getId(AIR);
-                    for (int index = 0; index < 4096; index++) {
-                        BlockState was = old.getBlockState(index & 15, (index >> 8) & 15, (index >> 4) & 15);
-                        if (!was.isAir()) changes.add(index, Block.getId(was), airId);
-                    }
-                    writer.carveWhole();
+                    // The old section leaves the chunk in the swap: its states are the undo data, as they are.
+                    int solid = writer.carveWhole();
+                    if (solid > 0) changes.whole(old.getStates(), solid);
                     done += WHOLE_SECTION_UNITS;
                     section++;
                     continue;
@@ -353,6 +350,9 @@ abstract class TerrainJob {
         final TerrainSnapshot snapshot;
         int section, entry, restored, kept;
 
+        /** (0.22.x) Next cell of the current section's whole-swap states, 0..4096 (4096: done). */
+        int wholeCell;
+
         Undo(ServerLevel level, TerrainSnapshot snapshot) {
             super(level, "undo #" + snapshot.id);
             this.snapshot = snapshot;
@@ -363,10 +363,28 @@ abstract class TerrainJob {
             while (section < snapshot.sections.size() && done < budget) {
                 TerrainSnapshot.Section s = snapshot.sections.get(section);
                 if (!writer.enter(s.x(), s.y(), s.z())) {
-                    kept += s.index().length - entry;
+                    kept += s.index().length - entry + (s.whole() != null && wholeCell < 4096 ? s.wholeSolid() : 0);
                     section++;
                     entry = 0;
+                    wholeCell = 0;
                     continue;
+                }
+                // 0.22.x: a section carved in one swap puts back each old state where the cell is still air.
+                if (s.whole() != null) {
+                    for (; wholeCell < 4096 && done < budget; wholeCell++) {
+                        int lx = wholeCell & 15, ly = (wholeCell >> 8) & 15, lz = (wholeCell >> 4) & 15;
+                        BlockState before = s.whole().get(lx, ly, lz);
+                        if (before.isAir()) continue;
+                        done++;
+                        BlockState current = writer.get(wholeCell);
+                        if (!current.isAir()) {
+                            kept++;
+                            continue;
+                        }
+                        writer.put(wholeCell, current, before, null);
+                        restored++;
+                    }
+                    if (wholeCell < 4096) continue;
                 }
                 for (; entry < s.index().length && done < budget; entry++, done++) {
                     int index = s.index()[entry] & 0xFFFF;
@@ -380,7 +398,7 @@ abstract class TerrainJob {
                     writer.put(index, current, before, data == null ? null : data.copy());
                     restored++;
                 }
-                if (entry >= s.index().length) { section++; entry = 0; }
+                if (entry >= s.index().length) { section++; entry = 0; wholeCell = 0; }
             }
             used = done;
             return section >= snapshot.sections.size();
@@ -396,7 +414,7 @@ abstract class TerrainJob {
         @Override int remaining() {
             if (border != null) return border.remaining();
             int left = 0;
-            for (int i = section; i < snapshot.sections.size(); i++) left += snapshot.sections.get(i).index().length;
+            for (int i = section; i < snapshot.sections.size(); i++) left += snapshot.sections.get(i).blocks();
             return left - entry;
         }
     }

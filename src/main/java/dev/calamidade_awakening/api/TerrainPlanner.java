@@ -28,6 +28,11 @@ import java.util.Objects;
 public final class TerrainPlanner {
     /** Largest number of cells the planner scans for one shape (about 256³); larger requests are refused. */
     public static final long MAX_CELLS = 16_777_216L;
+    /**
+     * Largest number of cells of partial sections the fast path scans for one shape (0.22.x), one byte each: the
+     * boundary of a radius-200 full-height column is about 8 million. Fully carved and untouched sections are free.
+     */
+    public static final long MAX_PARTIAL_CELLS = 67_108_864L;
 
     private TerrainPlanner() {}
 

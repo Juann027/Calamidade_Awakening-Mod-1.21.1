@@ -117,7 +117,7 @@ public final class ServerConfig {
             .define("terrainEnabled", TERRAIN_DEFAULT.enabled());
         TERRAIN_MAX_VOLUME = builder.comment("Most planned blocks in one edit (carved, shell, fill, structure); larger edits are refused.")
             .translation("calamidade_awakening.configuration.terrainMaxVolume")
-            .defineInRange("terrainMaxVolume", TERRAIN_DEFAULT.maxVolume(), 1, 2_000_000);
+            .defineInRange("terrainMaxVolume", TERRAIN_DEFAULT.maxVolume(), 1, 64_000_000);
         TERRAIN_BLOCKS_PER_TICK = builder.comment("Blocks written per server tick, shared by all running edits; an edit may ask for less.")
             .translation("calamidade_awakening.configuration.terrainBlocksPerTick")
             .defineInRange("terrainBlocksPerTick", TERRAIN_DEFAULT.blocksPerTick(), 64, 1_000_000);
