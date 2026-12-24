@@ -72,11 +72,11 @@ public final class Railgun {
         Point ground = Point.center(0, 1, 0), top = Point.center(0, TOP, 0);
         List<Beam> beams = new ArrayList<>();
         // The guide: a thin line from the star to the ground while it charges.
-        beams.add(Beam.builder(top, ground).width(1, 6).color(FROST, CYAN).weightPhase("guide").pulses(6, -8, 20)
+        beams.add(Beam.builder(top, ground).width(1, 6).color(FROST, CYAN).weightPhase("guide").pulses(6, 8, 20)
             .emission(Emission.builder().core(FROST, 5).halo(CYAN, AZURE, 1.2f, .8f).build()).build());
         // The core of the shot.
         beams.add(Beam.builder(top, ground).width(16, 64).color(WHITE, CYAN).track(Beam.Param.REVEAL, "beam")
-            .weightPhase("column").pulses(4, -8, 32)
+            .weightPhase("column").pulses(4, 8, 32)
             .emission(Emission.builder().core(WHITE, 8).halo(CYAN, AZURE, 2, 1.4f).whiteHot(.9f).build()).build());
         // The rails: twelve lines on the reticle, standing up as the charge builds.
         for (int k = 0; k < RAILS; k++) {
@@ -117,12 +117,12 @@ public final class Railgun {
             Trail.path(Point.center(0, 1, 0), (s, t, out) -> {
                 double a = s * Math.TAU, r = t.value("ring");
                 out[0] = Math.cos(a) * r; out[1] = .5; out[2] = Math.sin(a) * r;
-            }).width(6).segments(192).gradient(WHITE, FROST, CYAN).blend(Trail.Blend.ADDITIVE).intensity(6).softness(.6f)
+            }).width(6).segments(128).gradient(WHITE, FROST, CYAN).blend(Trail.Blend.ADDITIVE).intensity(6).softness(.6f)
                 .weightPhase("rings").build(),
             Trail.path(Point.center(0, 40, 0), (s, t, out) -> {
                 double a = s * Math.TAU, r = t.value("ring") * .8;
                 out[0] = Math.cos(a) * r; out[1] = 0; out[2] = Math.sin(a) * r;
-            }).width(10).segments(192).color(0xffc0f0ff).blend(Trail.Blend.ADDITIVE).intensity(2).softness(1)
+            }).width(10).segments(128).color(0xffc0f0ff).blend(Trail.Blend.ADDITIVE).intensity(2).softness(1)
                 .weightPhase("rings").build());
 
         Effects.backdrop(RAILGUN, Backdrop.gradient(ABYSS, STEEL, ABYSS).weightPhase("sky").build());
@@ -188,7 +188,7 @@ public final class Railgun {
                 .texture("minecraft:textures/block/cobblestone.png").rotation(0, 360).spin(-360, 360).lit().maxParticles(1400).build(),
             // A wall of dust rising from the rim.
             ParticleEmitter.at(rim).ring(RADIUS, 10).startAt("fire").rate(90).speed(1, 4).spread(20).acceleration(0, 4, 0)
-                .drag(.5f).turbulence(1.4f, .3f).lifetime(120, 220).size(10, 18).sizeOverLife(Trail.Curve.smooth(.6f, 2.4f))
+                .drag(.5f).turbulence(1.4f, .3f).lifetime(120, 220).size(8, 16).sizeOverLife(Trail.Curve.smooth(.6f, 2.4f))
                 .alphaOverLife(Trail.Curve.smoothPoints(0, .5f, .4f, 0)).colors(0xff3a4048, 0xff2a3038, 0xff4a5058)
                 .texture(SMOKE).sheet(4, 2, 8, ParticleEmitter.Animation.LIFETIME, 0).rotation(0, 360).spin(-6, 6).lit()
                 .emitPhase("after").maxParticles(1600).build(),
