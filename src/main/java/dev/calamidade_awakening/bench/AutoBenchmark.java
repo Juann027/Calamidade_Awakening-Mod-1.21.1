@@ -151,7 +151,7 @@ public final class AutoBenchmark {
                     .then(Commands.literal("railgun")
                         .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true, true, true, true, true, false))
                         .then(Commands.literal("load")
-                            .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true, true, true, true, true, true))))));
+                            .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true, true, true, true, true, true)))))));
     }
 
     /** (0.22.x) Milliseconds per tick of the "adaptive" variant's terrain budget. */

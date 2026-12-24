@@ -199,6 +199,7 @@ public final class Sample {
         root.then(example.vfxsample.starfall.StarfallLab.cataclysmCommand());
         root.then(example.vfxsample.starfall.StarfallLab.singularityCommand());
         root.then(example.vfxsample.starfall.StarfallLab.clashCommand());
+        root.then(example.vfxsample.starfall.StarfallLab.railgunCommand());
         root.then(example.vfxsample.starfall.Showcase.command());
         // 1.16.7: /vfxsample cosmos is an alias of the Celestial Laboratory's analytic category.
         root.then(example.vfxsample.celestial.CelestialLab.cosmosAlias());

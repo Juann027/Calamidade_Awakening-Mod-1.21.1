@@ -74,5 +74,11 @@
   "vfxsample.clash.rupture": "III · RUPTURA",
   "vfxsample.clash.title": "CHOQUE",
   "vfxsample.clash.subtitle": "duas forças, um só chão",
-  "vfxsample.clash.started": "Choque: duas forças se encontram 70 blocos à frente"
+  "vfxsample.clash.started": "Choque: duas forças se encontram 70 blocos à frente",
+  "vfxsample.railgun.lock": "I · MIRA",
+  "vfxsample.railgun.charge": "II · CARGA",
+  "vfxsample.railgun.fire": "III · DISPARO",
+  "vfxsample.railgun.title": "RAILGUN",
+  "vfxsample.railgun.subtitle": "raio 200, do céu ao vazio",
+  "vfxsample.railgun.started": "Railgun: mirando 230 blocos à frente (pede terrainMaxVolume 50.000.000 e terrainChunkPackets)"
 }

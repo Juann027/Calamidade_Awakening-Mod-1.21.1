@@ -63,8 +63,8 @@ public final class ParticleEmitter {
     public static final int MAX_AFTERMATH = 200;
     /** Largest particle half-size, blocks. */
     public static final float MAX_SIZE = 16f;
-    /** Largest emitter shape extent, blocks. */
-    public static final float MAX_EXTENT = 128f;
+    /** Largest emitter shape extent, blocks (0.22.x: 256, was 128, so a ring can follow a radius-200 rim). */
+    public static final float MAX_EXTENT = 256f;
     /** Highest body intensity (linear multiplier of the texture color). */
     public static final float MAX_INTENSITY = 8f;
     /** Most collision bounces before a particle settles. */
