@@ -156,6 +156,9 @@ final class AutobenchScript implements Runnable {
             dev.calamidade_awakening.terrain.TerrainWorks.benchChunkPackets(true);
             // The settings the owner is asked to try: commits that start when ready as well.
             dev.calamidade_awakening.terrain.TerrainWorks.benchCommitWhenReady(true);
+            // 0.22.x: and the adaptive budget (terrainMillisPerTick 15), which a Railgun-class edit needs to finish in
+            // seconds rather than a minute.
+            dev.calamidade_awakening.terrain.TerrainWorks.benchMillisPerTick(15);
         });
         // Watch from above (70 blocks over the ground, looking down 35 degrees: the view's centre meets the ground about
         // 100 blocks ahead, where the hero effects land), so trees do not hide the impact.

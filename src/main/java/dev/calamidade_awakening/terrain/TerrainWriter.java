@@ -60,6 +60,8 @@ final class TerrainWriter {
     private long lastRelight = Long.MIN_VALUE;
     private long lightBatched;
     private int chunksRelit, wholeSections;
+    /** (0.22.x) Blocks written by whole-section swaps (carves and their undo). */
+    private long wholeWritten;
 
     /** A section changed in this batch. */
     private static final class Touched {
@@ -247,6 +249,7 @@ final class TerrainWriter {
         positions.addSection(t.sectionPos.x(), t.sectionPos.y(), t.sectionPos.z());
         t.changed.add((short) 0);
         written += solid;
+        wholeWritten += solid;
         wholeSections++;
         return solid;
     }
@@ -295,6 +298,7 @@ final class TerrainWriter {
         positions.addSection(t.sectionPos.x(), t.sectionPos.y(), t.sectionPos.z());
         t.changed.add((short) 0);
         written += solid;
+        wholeWritten += solid;
         wholeSections++;
         return solid;
     }
@@ -310,6 +314,9 @@ final class TerrainWriter {
 
     /** (0.22.x) Sections carved whole by a swap. */
     int wholeSections() { return wholeSections; }
+
+    /** (0.22.x) Blocks written by whole-section swaps. */
+    long wholeWritten() { return wholeWritten; }
 
     /** The current section (read only). */
     LevelChunkSection section() { return current.section; }
