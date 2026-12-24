@@ -1,3 +1,3 @@
-# Railgun suite (2026-12-24)
+# Railgun suite and sample (2026-12-24)
 rg 1 railgun load
-/vfxsample quake|4|2000
+/vfxsample railgun|48|2000
