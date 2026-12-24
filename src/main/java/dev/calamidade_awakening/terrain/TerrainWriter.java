@@ -251,6 +251,54 @@ final class TerrainWriter {
         return solid;
     }
 
+    /** (0.22.x) Whether the current section is still all air, so a whole-section undo may put its old states back in one swap. */
+    boolean canRestoreWhole() {
+        return chunkPackets && current.section.hasOnlyAir();
+    }
+
+    /**
+     * (0.22.x) The undo of {@link #carveWhole}: the section's old states go back in one swap. Heightmaps and sky light
+     * sources are updated per column from the top down, the chunk is lit once per batch and sent whole, as for the carve.
+     * A block placed this way can darken what is under it; the batch's light job relights the chunk from its sources,
+     * which may leave a cave under the restored ground brighter than before until the light engine next checks it.
+     * Returns the blocks that are not air.
+     */
+    int restoreWhole(net.minecraft.world.level.chunk.PalettedContainer<BlockState> states) {
+        Touched t = current;
+        LevelChunkSection old = t.section;
+        LevelChunkSection back = new LevelChunkSection(states, old.getBiomes());
+        int solid = 4096 - countAir(back);
+        if (solid == 0) return 0;
+        int index = level.getSectionIndexFromSectionY(t.sectionPos.y());
+        t.chunk.getSections()[index] = back;
+        t.section = back;
+        if (t.empty) {
+            light.updateSectionStatus(t.sectionPos, false);
+            t.empty = false;
+        }
+        int bottom = t.sectionPos.minBlockY();
+        ChunkSkyLightSources sources = t.chunk.getSkyLightSources();
+        for (int lz = 0; lz < 16; lz++) {
+            for (int lx = 0; lx < 16; lx++) {
+                boolean top = true;
+                for (int ly = 15; ly >= 0; ly--) {
+                    BlockState state = back.getBlockState(lx, ly, lz);
+                    if (state.isAir()) continue;
+                    for (Heightmap heightmap : t.heightmaps) heightmap.update(lx, bottom + ly, lz, state);
+                    if (top && sources != null) sources.update(t.chunk, lx, bottom + ly, lz);
+                    top = false;
+                }
+            }
+        }
+        relight.add(t.chunk.getPos().toLong());
+        lightBatched += solid;
+        positions.addSection(t.sectionPos.x(), t.sectionPos.y(), t.sectionPos.z());
+        t.changed.add((short) 0);
+        written += solid;
+        wholeSections++;
+        return solid;
+    }
+
     /** Air blocks of a section, counted per palette entry (as the section's own block counts are). */
     private static int countAir(LevelChunkSection section) {
         int[] air = {0};

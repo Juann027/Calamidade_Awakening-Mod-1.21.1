@@ -21,6 +21,8 @@ public final class BenchEffects {
     public static final ResourceLocation HYPERION = ResourceLocation.fromNamespaceAndPath(NAMESPACE, "scale_r56");
     public static final ResourceLocation COLUMN = ResourceLocation.fromNamespaceAndPath(NAMESPACE, "scale_column");
     public static final ResourceLocation BLOCK = ResourceLocation.fromNamespaceAndPath(NAMESPACE, "scale_block");
+    /** (0.22.x) Railgun suite: radius-200 full-height column. */
+    public static final ResourceLocation RAILGUN = ResourceLocation.fromNamespaceAndPath(NAMESPACE, "railgun_r200");
     /** Ticks each bench effect lives; the edit commits at tick {@link #MARKER}. */
     static final int TICKS = 40, MARKER = 1;
 
@@ -32,6 +34,7 @@ public final class BenchEffects {
         add(HYPERION, 56, BenchPlan.hyperion());
         add(COLUMN, 64, BenchPlan.column());
         add(BLOCK, 94, BenchPlan.block());
+        add(RAILGUN, 280, BenchPlan.railgun());
     }
 
     private static void add(ResourceLocation id, double radius, TerrainShape shape) {

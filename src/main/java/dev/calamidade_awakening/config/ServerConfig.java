@@ -40,6 +40,7 @@ public final class ServerConfig {
     /** (0.22.x) Terrain edits reach clients as whole lit chunks instead of section block packets (see ChunkResend). */
     private static final ModConfigSpec.BooleanValue TERRAIN_CHUNK_PACKETS;
     private static final ModConfigSpec.BooleanValue TERRAIN_COMMIT_WHEN_READY;
+    private static final ModConfigSpec.BooleanValue TERRAIN_LOAD_CHUNKS;
     private static final ModConfigSpec.IntValue TERRAIN_MILLIS_PER_TICK;
     /** (0.16.6) Default of {@link #terrainChunkTickets()}. */
     public static final int TERRAIN_CHUNK_TICKETS_DEFAULT = 256;
@@ -161,6 +162,9 @@ public final class ServerConfig {
         TERRAIN_COMMIT_WHEN_READY = builder.comment("(0.22.x, experimental) When an edit's plan or protection check is not finished at its marker, the server does not wait for it in that tick: the commit starts as soon as both are done, a few ticks late. Off waits at the marker, as before (a crater of a million blocks can then hold one tick for half a second).")
             .translation("calamidade_awakening.configuration.terrainCommitWhenReady")
             .define("terrainCommitWhenReady", false);
+        TERRAIN_LOAD_CHUNKS = builder.comment("(0.22.x, experimental) A large edit also loads the chunks it reaches that are not loaded (generating them when they never were), through the tickets of terrainChunkTickets, and writes them once they are ready, for up to a minute. Off skips the sections of unloaded chunks, as before. Generating far land costs the server time.")
+            .translation("calamidade_awakening.configuration.terrainLoadChunks")
+            .define("terrainLoadChunks", false);
         builder.pop();
         builder.comment("Global events (0.12.0): effects seen by a whole dimension or by the whole server, such as an eclipse.")
             .translation("calamidade_awakening.configuration.worldEvents").push("worldEvents");
@@ -235,6 +239,15 @@ public final class ServerConfig {
     public static boolean terrainChunkPackets() {
         try {
             return TERRAIN_CHUNK_PACKETS.get();
+        } catch (IllegalStateException notLoaded) {
+            return false;
+        }
+    }
+
+    /** (0.22.x) Large edits load the chunks they reach that are not loaded; off until the config loads. */
+    public static boolean terrainLoadChunks() {
+        try {
+            return TERRAIN_LOAD_CHUNKS.get();
         } catch (IllegalStateException notLoaded) {
             return false;
         }

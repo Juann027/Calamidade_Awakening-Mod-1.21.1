@@ -103,6 +103,10 @@ public final class TerrainWorks {
     private static volatile Boolean benchChunkPackets;
     /** (0.22.x) The benchmark's choice of commits that start when ready (null: the config's). */
     private static volatile Boolean benchCommitWhenReady;
+    /** (0.22.x) The benchmark's choice of loading the chunks an edit reaches (null: the config's). */
+    private static volatile Boolean benchLoadChunks;
+    /** (0.22.x) The benchmark's chunk ticket cap when above the config's (0: the config's). */
+    private static volatile int benchChunkTickets;
     /** (0.22.x) Commits that reached their marker before their plan or check was done and started later. */
     static long lateCommits;
     /** (0.22.x) The benchmark's adaptive budget in milliseconds per tick (null: the config's). */
@@ -641,7 +645,7 @@ public final class TerrainWorks {
         run.job = job;
         // 0.16.6: keep the loaded chunks of an edit that takes more than one tick loaded until it ends.
         int perTick = run.edit.blocksPerTick() > 0 ? Math.min(run.edit.blocksPerTick(), rules.blocksPerTick()) : rules.blocksPerTick();
-        if (run.plan.progressive() || run.plan.total() > perTick) job.tickets = TerrainTickets.hold(level, nextJobId++, run.plan);
+        if (run.plan.progressive() || run.plan.total() > perTick) job.tickets = TerrainTickets.hold(level, nextJobId++, run.plan, loadChunks());
         JOBS.add(job);
         broadcast(run, TerrainSync.committed(instance.event.order(), run.index, run.commitTick, run.origin, run.yaw, run.pitch));
     }
@@ -1009,8 +1013,11 @@ public final class TerrainWorks {
             job.writer.lightChecks(), job.writer.lightBatched(), job.writer.chunksRelit(), job.writer.wholeSections(), job.writer.sectionsSent(), job.writer.packetEntries(),
             (job.writer.sectionsSent() * 12L + job.writer.packetEntries() * 4L) / 1024, job.borderUpdates,
             job.tickets == null ? 0 : job.ticketCount, mib));
-        lines.add(String.format(java.util.Locale.ROOT, "skipped: %d protected · %d guarded · %d unloaded sections%s",
+        lines.add(String.format(java.util.Locale.ROOT, "skipped: %d protected · %d guarded · %d unloaded sections%s%s",
             job.protectedSkipped, job.guardedSkipped, job.unloadedSkipped,
+            job.laterWritten > 0 || (job.tickets != null && job.tickets.loadingCount() > 0)
+                ? String.format(java.util.Locale.ROOT, " · %d sections written after their chunk loaded (%d chunks asked to load)",
+                    job.laterWritten, job.tickets == null ? 0 : job.tickets.loadingCount()) : "",
             job.progression != null ? String.format(java.util.Locale.ROOT, " · job clock %d of %d game ticks", job.clock,
                 job.level.getGameTime() - run.commitTick) : ""));
         return lines;
@@ -1061,6 +1068,8 @@ public final class TerrainWorks {
             benchChunkPackets = null;
             benchMillisPerTick = null;
             benchCommitWhenReady = null;
+            benchLoadChunks = null;
+            benchChunkTickets = 0;
         }
     }
 
@@ -1082,6 +1091,23 @@ public final class TerrainWorks {
 
     /** (0.22.x) The benchmark's choice of commits that start when ready (null gives the choice back to the config). */
     public static void benchCommitWhenReady(Boolean late) { benchCommitWhenReady = late; }
+
+    /** (0.22.x) Chunk ticket cap for the benchmark, used when above terrainChunkTickets (0 gives it back to the config). */
+    public static void benchChunkTickets(int cap) { benchChunkTickets = Math.max(0, cap); }
+
+    /** Chunks terrain edits may keep loaded at once: the config's, or the benchmark's when that is higher. */
+    static int chunkTickets() { return Math.max(ServerConfig.terrainChunkTickets(), benchChunkTickets); }
+
+    /** (0.22.x) The benchmark's choice of loading the unloaded chunks an edit reaches (null gives it back to the config). */
+    public static void benchLoadChunks(Boolean load) { benchLoadChunks = load; }
+
+    /** Whether a large edit loads the chunks it reaches that are not loaded, and writes them once ready. */
+    public static boolean loadChunks() {
+        Boolean bench = benchLoadChunks;
+        if (bench != null) return bench;
+        if (FORCED_LOAD_CHUNKS) return true;
+        return ServerConfig.terrainLoadChunks();
+    }
 
     /** Whether a commit whose plan or check is not done at its marker starts later instead of holding the tick. */
     public static boolean commitWhenReady() {
@@ -1126,6 +1152,7 @@ public final class TerrainWorks {
     /** Whether edits reach clients as whole lit chunks: the benchmark's choice, else the config's. */
     private static final boolean FORCED_CHUNK_PACKETS = Boolean.getBoolean("calamidade.terrainChunkPackets");
     private static final boolean FORCED_COMMIT_WHEN_READY = Boolean.getBoolean("calamidade.terrainCommitWhenReady");
+    private static final boolean FORCED_LOAD_CHUNKS = Boolean.getBoolean("calamidade.terrainLoadChunks");
 
     public static boolean chunkPackets() {
         Boolean bench = benchChunkPackets;

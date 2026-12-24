@@ -31,6 +31,8 @@ final class TerrainTickets {
     private final ServerLevel level;
     private final long id;
     private final LongArrayList chunks = new LongArrayList();
+    /** (0.22.x) Chunks that were not loaded when the job started and that its tickets are loading. */
+    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet loading = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
 
     private TerrainTickets(ServerLevel level, long id) {
         this.level = level;
@@ -38,17 +40,35 @@ final class TerrainTickets {
     }
 
     /** Tickets for the loaded chunks of a plan, within the global cap (none when the cap is 0 or exhausted). */
-    static TerrainTickets hold(ServerLevel level, long id, TerrainPlan plan) {
+    static TerrainTickets hold(ServerLevel level, long id, TerrainPlan plan) { return hold(level, id, plan, false); }
+
+    /**
+     * Tickets for the chunks of a plan within the global cap. With {@code load} (0.22.x, {@code terrainLoadChunks}) a
+     * chunk that is not loaded gets a ticket too, which loads it (generating it if it never was); loaded chunks come
+     * first, so the cap is spent on them before far land. {@link #loading} tells the commit which sections to retry.
+     */
+    static TerrainTickets hold(ServerLevel level, long id, TerrainPlan plan, boolean load) {
         TerrainTickets tickets = new TerrainTickets(level, id);
-        int cap = ServerConfig.terrainChunkTickets();
+        int cap = TerrainWorks.chunkTickets();
         if (cap <= 0) return tickets;
         LongLinkedOpenHashSet wanted = new LongLinkedOpenHashSet();
         for (TerrainPlan.Section s : plan.sections()) wanted.add(ChunkPos.asLong(s.x(), s.z()));
-        for (long key : wanted) {
-            if (held >= cap) break;
-            int cx = ChunkPos.getX(key), cz = ChunkPos.getZ(key);
-            if (TerrainWriter.fullChunk(level, cx, cz) == null) continue;
-            level.getChunkSource().addRegionTicket(TYPE, new ChunkPos(cx, cz), 0, id);
+        // With load, the chunks that are not loaded come first: without a ticket they would be skipped, while the
+        // loaded ones near the player usually stay loaded anyway.
+        LongArrayList loaded = new LongArrayList(), missing = new LongArrayList();
+        for (long key : wanted) (TerrainWriter.fullChunk(level, ChunkPos.getX(key), ChunkPos.getZ(key)) == null ? missing : loaded).add(key);
+        if (load) {
+            for (int i = 0; i < missing.size() && held < cap; i++) {
+                long key = missing.getLong(i);
+                level.getChunkSource().addRegionTicket(TYPE, new ChunkPos(ChunkPos.getX(key), ChunkPos.getZ(key)), 0, id);
+                tickets.chunks.add(key);
+                tickets.loading.add(key);
+                held++;
+            }
+        }
+        for (int i = 0; i < loaded.size() && held < cap; i++) {
+            long key = loaded.getLong(i);
+            level.getChunkSource().addRegionTicket(TYPE, new ChunkPos(ChunkPos.getX(key), ChunkPos.getZ(key)), 0, id);
             tickets.chunks.add(key);
             held++;
         }
@@ -57,6 +77,12 @@ final class TerrainTickets {
 
     /** Chunks this job keeps loaded. */
     int size() { return chunks.size(); }
+
+    /** (0.22.x) True when this job's ticket is loading the chunk (it was not loaded when the job started). */
+    boolean loading(long chunk) { return loading.contains(chunk); }
+
+    /** (0.22.x) Chunks the tickets were asked to load. */
+    int loadingCount() { return loading.size(); }
 
     /** Releases every ticket (idempotent). */
     void release() {

@@ -16,7 +16,9 @@ public final class BenchPlan {
     public enum Kind {
         IDLE, ONE, FOUR, ANCHORED, CRATER, ANCHORED_CRATER, SWITCH, EFFECTS, LOAD_SETUP, LOAD_CLEAR,
         /** Scale suite: one Hyperion-size bowl, four at once, a full-depth column, the largest single edit. */
-        SCALE_ONE, SCALE_FOUR, SCALE_COLUMN, SCALE_BLOCK
+        SCALE_ONE, SCALE_FOUR, SCALE_COLUMN, SCALE_BLOCK,
+        /** (0.22.x) Railgun suite: the Railgun's default shot, a radius-200 column through the whole overworld. */
+        RAILGUN
     }
 
     /** Vanilla server loads of the in-game matrix (rows S2 to S4), built in a closed arena behind the player. */
@@ -74,6 +76,29 @@ public final class BenchPlan {
     public static TerrainShape block() {
         TerrainShape c = TerrainShape.cylinder(64, 96);
         return TerrainShape.union(c.offset(-30, 0, -30), c.offset(30, 0, -30), c.offset(-30, 0, 30), c.offset(30, 0, 30));
+    }
+
+    /**
+     * (0.22.x) Shape of R1: the default shot of The Shooting Star's Railgun, a radius-200 column from the build limit to
+     * the void (384 blocks; about 48 million planned positions, most of them in whole sections). Its origin is placed at
+     * the world's middle height (y 128), so the column covers y -64 to 320.
+     */
+    public static TerrainShape railgun() { return TerrainShape.cylinder(200, 384); }
+
+    /** (0.22.x) Volume limit while the Railgun suite runs: above R1. */
+    public static final int RAILGUN_MAX_VOLUME = 50_000_000;
+
+    /**
+     * (0.22.x) Railgun suite: per round in ABBA order idle and R1. No warm-up: one R1 is about 130 times the r48 crater.
+     */
+    public static List<Step> railgunPlan(int rounds) {
+        List<Step> steps = new ArrayList<>();
+        for (int r = 1; r <= rounds; r++)
+            for (ComputeMode mode : abba(r)) {
+                steps.add(new Step("idle", Kind.IDLE, mode, r));
+                steps.add(new Step("R1", Kind.RAILGUN, mode, r));
+            }
+        return steps;
     }
 
     /** Volume limit while the scale suite runs: above the S4 edit, so nothing there is refused for size. */
