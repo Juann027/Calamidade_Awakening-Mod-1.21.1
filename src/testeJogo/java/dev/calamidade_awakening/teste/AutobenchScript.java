@@ -152,7 +152,7 @@ final class AutobenchScript implements Runnable {
         // Set through the engine's own bench switches: writing the config values by reflection did not reach the
         // edits (both hero effects stayed uncarved in the pictures while the small heroes carved).
         onServer(() -> {
-            dev.calamidade_awakening.terrain.TerrainWorks.benchMaxVolume(2_000_000);
+            dev.calamidade_awakening.terrain.TerrainWorks.benchMaxVolume(50_000_000);   // 0.22.x: room for /vfxsample railgun
             dev.calamidade_awakening.terrain.TerrainWorks.benchChunkPackets(true);
             // The settings the owner is asked to try: commits that start when ready as well.
             dev.calamidade_awakening.terrain.TerrainWorks.benchCommitWhenReady(true);
