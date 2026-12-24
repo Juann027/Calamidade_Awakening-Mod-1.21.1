@@ -23,7 +23,7 @@ import static example.vfxsample.starfall.StarfallLab.*;
  * <li>Lock on: the sky closes and a reticle of radius 200 draws itself on the ground, with three rings closing in.</li>
  * <li>Charge: a star of light gathers 300 blocks up, a guide beam touches the ground, twelve rails stand on the
  * reticle, and the screen beats faster and faster with one-tick impact frames.</li>
- * <li>Fire: a column of light of radius 110 comes down and the ground inside the reticle is erased through the whole
+ * <li>Fire: a column of light of radius 60 comes down and the ground inside the reticle is erased through the whole
  * height of the world (a radius-200 column, about 48 million blocks, written over many ticks). Sixteen impact frames
  * in four waves stack up to eight on screen, the world holds, and a shock ring runs 700 blocks out.</li>
  * </ol>
@@ -104,9 +104,10 @@ public final class Railgun {
                 .track(Primitive.Param.SIZE, "star").weightPhase("charge").build(),
             Primitive.ring(top, 24, 2).facing(Primitive.Facing.CAMERA).color(CYAN).intensity(5).blend(Trail.Blend.ADDITIVE)
                 .spin(120).track(Primitive.Param.SIZE, "star").weightPhase("charge").build(),
-            // The column of the shot: radius 110 of light, from the star to the ground.
-            Primitive.column(top, ground, 110).gradient(WHITE, FROST, CYAN).intensity(5).blend(Trail.Blend.ADDITIVE)
-                .softness(.7f).track(Primitive.Param.WIDTH, "beam").track(Primitive.Param.REVEAL, "beam")
+            // The column of the shot: radius 60 of light, from the star to the ground (at 110 it read as a cyan haze
+            // over the whole view in the CI pictures, not as a column).
+            Primitive.column(top, ground, 60).gradient(WHITE, FROST, CYAN).intensity(4).blend(Trail.Blend.ADDITIVE)
+                .softness(.4f).track(Primitive.Param.WIDTH, "beam").track(Primitive.Param.REVEAL, "beam")
                 .weightPhase("column").build(),
             // Its rim on the ground, burning.
             Primitive.ring(Point.center(0, 2, 0), RADIUS, 8).color(CYAN).intensity(6).blend(Trail.Blend.ADDITIVE)

@@ -991,7 +991,12 @@ public final class TerrainWorks {
         Run run = job.run;
         long entries = plan.total();
         // Rough memory of the prepared data: plan entries (5 B), snapshot (10 B per change), written-position set (~16 B).
-        double mib = (entries * 5.0 + job.writer.written() * 26.0) / (1024 * 1024);
+        // 0.22.x: sections carved in full share their entries, and a section carved in one swap keeps its old states
+        // (about 4 KiB) instead of per-block changes.
+        long shared = 0;
+        for (TerrainPlan.Section s : plan.sections()) if (s.carvedWhole()) shared += s.size();
+        long perBlock = Math.max(0, job.writer.written() - job.writer.wholeWritten());
+        double mib = ((entries - shared) * 5.0 + perBlock * 26.0 + job.writer.wholeSections() * 4096.0) / (1024 * 1024);
         List<String> lines = new ArrayList<>();
         lines.add(String.format(java.util.Locale.ROOT, "%s%s: %d planned (%d carve), %d written, %d visited",
             job.label, job.progression != null ? " · front " + job.progression.order() + (job.halted ? " halted" : "") : "",

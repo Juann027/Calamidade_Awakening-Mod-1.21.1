@@ -3906,7 +3906,7 @@ A native particle emitter (0.16.8 experimental): a reusable, immutable descripti
 | `static int MAX_BURSTS` | Most bursts per emitter. |
 | `static int MAX_AFTERMATH` | Longest aftermath after the instance ends, ticks. |
 | `static float MAX_SIZE` | Largest particle half-size, blocks. |
-| `static float MAX_EXTENT` | Largest emitter shape extent, blocks. |
+| `static float MAX_EXTENT` | Largest emitter shape extent, blocks (0.22.x: 256, was 128, so a ring can follow a radius-200 rim). |
 | `static float MAX_INTENSITY` | Highest body intensity (linear multiplier of the texture color). |
 | `static int MAX_BOUNCES` | Most collision bounces before a particle settles. |
 | `static ParticleEmitter.Builder at(Point point)` | An emitter at a point (moving anchors, sockets and terrain fronts follow every frame). |
@@ -6040,11 +6040,11 @@ Immutable excavation shape of a `TerrainEdit` (0.11.0): a sphere, a crater (a bo
 
 | Member | Description |
 |---|---|
-| `static float MAX_SIZE` | Largest radius, depth or clearance of one primitive, blocks. |
-| `static float MAX_LENGTH` | Largest trench length or cylinder height, blocks. |
-| `static float MAX_OFFSET` | Largest offset of a primitive from the origin, blocks per axis. |
+| `static float MAX_SIZE` | Largest radius, depth or clearance of one primitive, blocks (0.22.x: 256, was 64, so one cylinder covers a Railgun-class column of radius 200). |
+| `static float MAX_LENGTH` | Largest trench length or cylinder height, blocks (0.22.x: 512, was 128; the overworld is 384 tall). |
+| `static float MAX_OFFSET` | Largest offset of a primitive from the origin, blocks per axis (0.22.x: 256, was 64). |
 | `static int MAX_PRIMITIVES` | Most primitives in one combined shape (added and subtracted). |
-| `static float MAX_EXTENT` | Largest bounding radius of a whole shape around the origin, blocks (offsets and rough edge included). |
+| `static float MAX_EXTENT` | Largest bounding radius of a whole shape around the origin, blocks (offsets and rough edge included; 0.22.x: 512, was 128). |
 | `static float MAX_ROUGHNESS` | Largest rough edge amplitude, blocks. |
 | `static TerrainShape sphere(float radius)` | Ball of `radius` blocks, (0, `MAX_SIZE`], around the origin. |
 | `static TerrainShape crater(float radius, float depth)` | Bowl of `radius` blocks whose floor is `depth` blocks below the origin at the center (both (0, `MAX_SIZE`]), parabolic profile (2) and clearance equal to the depth. |
