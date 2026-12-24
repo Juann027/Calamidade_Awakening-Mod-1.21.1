@@ -12,7 +12,7 @@ import java.util.List;
 
 /** Single optional post pass for bounded native distortion and impact grading. */
 final class NativeScreenFrame {
-    private static final int TEXELS=11, MAX_DISTORTIONS=12, MAX_IMPACTS=4;
+    private static final int TEXELS=11, MAX_DISTORTIONS=12, MAX_IMPACTS=8;
     private final StageScene scene;
     private final DataTexture texture=new DataTexture(TEXELS, MAX_DISTORTIONS+MAX_IMPACTS);
     private final float[] data=new float[TEXELS*4*(MAX_DISTORTIONS+MAX_IMPACTS)];
@@ -34,6 +34,8 @@ final class NativeScreenFrame {
 
     void begin(Quality quality, Vec3 camera, Vec3 look, float partial, boolean flashAllowed) {
         distortions.clear(); impacts.clear(); drawnDistortions=drawnImpacts=0;
+        TitleCardFrame.begin();
+        FilmPanelsFrame.begin();
         this.camera=camera; this.look=look; this.partial=partial; this.quality=quality;
         this.flashAllowed=flashAllowed; access=ClientConfig.screenEffects(); motion=ClientConfig.motionEffects();
     }
@@ -41,6 +43,18 @@ final class NativeScreenFrame {
     void collect(StageScene.Sample sample) {
         for (var distortion:sample.kind().distortions()) distortion(sample,distortion,1);
         for (var impact:sample.kind().impactFrames()) impact(sample,impact,1);
+        for (var card:sample.kind().titleCards()) {
+            float w=card.weight(sample.localAge());
+            if (w>.001f && sample.relative().lengthSqr()<=card.range()*card.range())
+                TitleCardFrame.request(card,w,(float)(sample.localAge()-card.tick())/20f);
+        }
+        var panels=sample.kind().filmPanels();
+        if (panels != null && access > .001f && sample.relative().lengthSqr() <= panels.range()*panels.range())
+            FilmPanelsFrame.request(sample.event().order(), panels, sample.localAge(), motion);
+        var stop=sample.kind().hitStop();
+        if (stop != null && motion && access > .001f && stop.covers(sample.localAge())
+            && sample.relative().lengthSqr() <= stop.range()*stop.range())
+            HitStopFrame.request((stop.tick()+stop.duration()-sample.localAge())/20, stop.fps(), stop.desaturate()*access);
     }
 
     void distortion(StageScene.Sample sample, Distortion distortion, float multiplier) {
@@ -87,7 +101,7 @@ final class NativeScreenFrame {
         if (distortions.isEmpty() && impacts.isEmpty()) return false;
         distortions.sort(PRIORITY); impacts.sort(PRIORITY);
         drawnDistortions=Math.min(distortions.size(), quality==Quality.LOW?4:quality==Quality.BALANCED?8:MAX_DISTORTIONS);
-        drawnImpacts=Math.min(impacts.size(),quality==Quality.LOW?2:quality==Quality.BALANCED?3:MAX_IMPACTS);
+        drawnImpacts=Math.min(impacts.size(),quality==Quality.LOW?2:quality==Quality.BALANCED?4:MAX_IMPACTS);
         int row=0;
         boolean world=false;
         for(int i=0;i<drawnDistortions;i++) {

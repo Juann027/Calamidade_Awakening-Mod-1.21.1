@@ -350,6 +350,30 @@ public final class Effects {
     }
 
     /**
+     * Registers a {@link HitStop} (0.22.x): a short window where viewers in range see the world held still and
+     * stepping at a low frame rate. Register the definition and Timeline first. Cosmetic; no new network packet.
+     */
+    public static void hitStop(ResourceLocation id, HitStop hitStop) {
+        VisualKind.setHitStop(Objects.requireNonNull(id), Objects.requireNonNull(hitStop));
+    }
+
+    /**
+     * Registers {@link FilmPanels} (0.22.x): pictures of the screen taken at chosen ticks come back as comic panels
+     * that hold and shatter. Register the definition and Timeline first. Cosmetic; no new network packet.
+     */
+    public static void filmPanels(ResourceLocation id, FilmPanels panels) {
+        VisualKind.setFilmPanels(Objects.requireNonNull(id), Objects.requireNonNull(panels));
+    }
+
+    /**
+     * Registers 1..{@value TitleCard#MAX_PER_EFFECT} {@link TitleCard title cards} (0.22.x): on-screen text on the
+     * effect's Timeline. Register the definition and Timeline first. Cosmetic; no new network packet.
+     */
+    public static void titleCards(ResourceLocation id, TitleCard... cards) {
+        VisualKind.setTitleCards(Objects.requireNonNull(id), java.util.List.of(Objects.requireNonNull(cards)));
+    }
+
+    /**
      * Registers 1..8 spatial distortions (0.16.3). Register the definition and Timeline first. World regions resolve
      * their Point anchors client-side and respect opaque scene depth; screen regions work in normalized UV.
      */

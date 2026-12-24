@@ -102,7 +102,13 @@ public final class AutoBenchmark {
         + " about 443k blocks); S2=4 bowls r56 at once (about 1.77M); S3=column r64 h128 (about 1.7M, a slice of the"
         + " Railgun); S4=4 columns r64 h96 joined, the largest single edit (about 3.1M)";
 
+    /** (0.22.x) Legend of the Railgun suite. */
+    static final String RAILGUN_LEGEND = "idle=no edit " + IDLE_TICKS + " ticks; R1=column r200 through the whole build height,"
+        + " 200 blocks ahead (the Railgun's default shot, about 48M positions; it reaches 400 blocks ahead, past view distance)";
+
     static String legend(boolean scale) { return scale ? SCALE_LEGEND : LEGEND; }
+
+    static String legend(boolean scale, boolean railgun) { return railgun ? RAILGUN_LEGEND : legend(scale); }
 
     enum Phase { START, RUN, TAIL, CHECK, UNDO, SETTLE, ABORT, ABORT_UNDO }
 
@@ -123,17 +129,62 @@ public final class AutoBenchmark {
                     .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), true))
                     // "terrain" leaves out the vanilla load steps (no arena, no mobs): shorter, nothing built.
                     .then(Commands.literal("terrain")
-                        .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false)))
+                        .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false))
+                        .then(Commands.literal("chunks")
+                            .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, false, true))))
                     // "scale": edits at the size of The Shooting Star's effects (S1 to S4) instead of T1 to T7.
+                    // "chunks" (0.22.x): edits reach the client as whole lit chunks (terrainChunkPackets) for the run.
                     .then(Commands.literal("scale")
-                        .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true))))));
+                        .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true))
+                        .then(Commands.literal("chunks")
+                            .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true, true))
+                            // "adaptive" (0.22.x): the terrain budget follows the tick's room (terrainMillisPerTick 15).
+                            .then(Commands.literal("adaptive")
+                                .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true, true, true))
+                                // "late" (0.22.x): commits start when their plan and check are done instead of
+                                // holding the marker's tick (terrainCommitWhenReady).
+                                .then(Commands.literal("late")
+                                    .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true, true, true, true))))))
+                    // "railgun" (0.22.x): the Railgun's default shot, a radius-200 column through the whole overworld
+                    // (R1), with whole chunks, the adaptive budget and late commits; "load" also loads the chunks the
+                    // column reaches that are not loaded (terrainLoadChunks).
+                    .then(Commands.literal("railgun")
+                        .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true, true, true, true, true, false))
+                        .then(Commands.literal("load")
+                            .executes(ctx -> start(ctx, IntegerArgumentType.getInteger(ctx, "rounds"), false, true, true, true, true, true, true)))))));
     }
+
+    /** (0.22.x) Milliseconds per tick of the "adaptive" variant's terrain budget. */
+    static final int ADAPTIVE_MILLIS = 15;
 
     private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads) throws CommandSyntaxException {
         return start(ctx, rounds, loads, false);
     }
 
     private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads, boolean scale) throws CommandSyntaxException {
+        return start(ctx, rounds, loads, scale, false);
+    }
+
+    private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads, boolean scale, boolean chunks)
+        throws CommandSyntaxException {
+        return start(ctx, rounds, loads, scale, chunks, false);
+    }
+
+    private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads, boolean scale, boolean chunks,
+        boolean adaptive) throws CommandSyntaxException {
+        return start(ctx, rounds, loads, scale, chunks, adaptive, false);
+    }
+
+    private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads, boolean scale, boolean chunks,
+        boolean adaptive, boolean late) throws CommandSyntaxException {
+        return start(ctx, rounds, loads, scale, chunks, adaptive, late, false, false);
+    }
+
+    /** (0.22.x) Site of the Railgun suite's column, blocks ahead and to the right: it reaches 400 blocks ahead. */
+    private static final double[] RAILGUN_SITE = {200, 0};
+
+    private static int start(CommandContext<CommandSourceStack> ctx, int rounds, boolean loads, boolean scale, boolean chunks,
+        boolean adaptive, boolean late, boolean railgun, boolean load) throws CommandSyntaxException {
         CommandSourceStack source = ctx.getSource();
         ServerPlayer player = source.getPlayerOrException();
         String name = StringArgumentType.getString(ctx, "name").replaceAll("[^A-Za-z0-9_.-]", "_");
@@ -156,7 +207,12 @@ public final class AutoBenchmark {
         if (crater == null) return fail(source, "far", "Bench sites up to 140 blocks ahead are not loaded: raise the view distance or turn toward open ground.");
         Vec3[] scaleSites = new Vec3[0];
         Vec3 column = null;
-        if (scale) {
+        if (railgun) {
+            // Only the center must be loaded: the column reaches past view distance on purpose (see "load").
+            column = site(level, feet, forward, right, RAILGUN_SITE, 0);
+            if (column == null)
+                return fail(source, "farrailgun", "The Railgun suite's column is centered 200 blocks ahead and that ground is not loaded: raise the view distance or turn toward open ground.");
+        } else if (scale) {
             scaleSites = new Vec3[SCALE_SITES.length];
             for (int i = 0; i < SCALE_SITES.length; i++) {
                 scaleSites[i] = site(level, feet, forward, right, SCALE_SITES[i], 0);
@@ -171,10 +227,17 @@ public final class AutoBenchmark {
                 return fail(source, "farscale", "The scale suite reaches about 330 blocks ahead and that ground is not loaded: raise the view distance to 21 or turn toward open ground.");
         }
         Vec3 arena = feet.subtract(forward.scale(ARENA_BACK)).add(0, ARENA_UP, 0);
-        session = new Session(name, player, level, rounds, sites, crater, yaw, loads, arena, scale, scaleSites, column);
+        // Set before the session so its header names the delivery; benchProbe(null) gives it back to the config.
+        TerrainWorks.benchChunkPackets(chunks);
+        TerrainWorks.benchMillisPerTick(adaptive ? ADAPTIVE_MILLIS : null);
+        TerrainWorks.benchCommitWhenReady(late ? Boolean.TRUE : null);
+        TerrainWorks.benchLoadChunks(railgun ? Boolean.valueOf(load) : null);
+        // The column covers about 650 chunks: keep all of them (and the far ones being loaded) for the run.
+        TerrainWorks.benchChunkTickets(railgun ? 2048 : 0);
+        session = new Session(name, player, level, rounds, sites, crater, yaw, loads, arena, scale, scaleSites, column, railgun);
         FrameLog.requestInfo();
         TerrainWorks.benchProbe(session::report);
-        TerrainWorks.benchMaxVolume(scale ? BenchPlan.SCALE_MAX_VOLUME : BenchPlan.MAX_VOLUME);
+        TerrainWorks.benchMaxVolume(railgun ? BenchPlan.RAILGUN_MAX_VOLUME : scale ? BenchPlan.SCALE_MAX_VOLUME : BenchPlan.MAX_VOLUME);
         if (scale) source.sendSuccess(() -> Component.translatableWithFallback(PREFIX + "startscale",
             "Benchmark %s (scale): %s steps. Edits of 0.4 to 3.1 million blocks open 50 to 330 blocks ahead and are undone after each step; expect long stalls, that is what it measures. Stay still and keep the game unpaused; use a copy of the world.",
             name, session.steps.size()).withStyle(ChatFormatting.GOLD), true);
@@ -281,20 +344,27 @@ public final class AutoBenchmark {
 
         final Vec3 arenaCenter;
         final boolean scale;
+        /** (0.22.x) The Railgun suite. */
+        final boolean railgun;
         final Vec3[] scaleSites;
         final Vec3 column;
         LoadArena arena;
 
         Session(String name, ServerPlayer player, ServerLevel level, int rounds, Vec3[] sites, Vec3 crater, float yaw,
-                boolean loads, Vec3 arenaCenter, boolean scale, Vec3[] scaleSites, Vec3 column) {
+                boolean loads, Vec3 arenaCenter, boolean scale, Vec3[] scaleSites, Vec3 column, boolean railgun) {
             this.name = name; this.player = player; this.playerId = player.getUUID(); this.level = level; this.rounds = rounds; this.sites = sites;
             this.crater = crater; this.yaw = yaw; this.arenaCenter = arenaCenter;
-            this.scale = scale; this.scaleSites = scaleSites; this.column = column;
-            this.steps = scale ? BenchPlan.scalePlan(rounds) : BenchPlan.plan(rounds, loads);
-            this.header = header(level.getServer(), scale);
+            this.scale = scale; this.scaleSites = scaleSites; this.column = column; this.railgun = railgun;
+            this.steps = railgun ? BenchPlan.railgunPlan(rounds) : scale ? BenchPlan.scalePlan(rounds) : BenchPlan.plan(rounds, loads);
+            this.header = header(level.getServer(), scale, railgun);
         }
 
         Step step() { return steps.get(index); }
+
+        /** (0.22.x) A Railgun shot takes minutes on a slow machine: five times the usual limits. */
+        int stepTimeout() { return railgun ? STEP_TIMEOUT * 5 : STEP_TIMEOUT; }
+
+        int undoTimeout() { return railgun ? UNDO_TIMEOUT * 5 : UNDO_TIMEOUT; }
 
         void report(TerrainWorks.BenchRun run) {
             if (run.effect().startsWith(BenchEffects.NAMESPACE + ":")) reports.add(run);
@@ -316,10 +386,10 @@ public final class AutoBenchmark {
                 case START -> begin();
                 case RUN -> {
                     if (done()) next(Phase.TAIL);
-                    else if (phaseTicks > STEP_TIMEOUT && note.isEmpty()) {
+                    else if (phaseTicks > stepTimeout() && note.isEmpty()) {
                         // Stop the effects: plans not committed are dropped, running commits finish and still report.
                         note = "timeout";
-                        problems.add(label() + ": timeout after " + STEP_TIMEOUT + " ticks");
+                        problems.add(label() + ": timeout after " + stepTimeout() + " ticks");
                         for (Effects.Handle h : handles) h.stop();
                     }
                     if (!note.isEmpty() && !TerrainWorks.busy()) next(Phase.TAIL);
@@ -328,20 +398,20 @@ public final class AutoBenchmark {
                 case CHECK -> check();
                 case UNDO -> {
                     if (!TerrainWorks.busy()) next(Phase.SETTLE);
-                    else if (phaseTicks > UNDO_TIMEOUT) {
-                        problems.add(label() + ": undo still writing after " + UNDO_TIMEOUT + " ticks");
+                    else if (phaseTicks > undoTimeout()) {
+                        problems.add(label() + ": undo still writing after " + undoTimeout() + " ticks");
                         next(Phase.SETTLE);
                     }
                 }
                 case ABORT -> {
                     // Running commits finish after their effect stops: wait for them, then undo everything reported.
-                    if (TerrainWorks.busy() && phaseTicks <= UNDO_TIMEOUT) return;
+                    if (TerrainWorks.busy() && phaseTicks <= undoTimeout()) return;
                     undoReported();
                     next(Phase.ABORT_UNDO);
                 }
                 case ABORT_UNDO -> {
-                    if (TerrainWorks.busy() && phaseTicks <= UNDO_TIMEOUT) return;
-                    if (TerrainWorks.busy()) problems.add("undo still writing after " + UNDO_TIMEOUT + " ticks");
+                    if (TerrainWorks.busy() && phaseTicks <= undoTimeout()) return;
+                    if (TerrainWorks.busy()) problems.add("undo still writing after " + undoTimeout() + " ticks");
                     finish();
                 }
                 case SETTLE -> {
@@ -421,6 +491,8 @@ public final class AutoBenchmark {
                 case SCALE_FOUR -> { for (Vec3 at : scaleSites) free(BenchEffects.HYPERION, at); }
                 case SCALE_COLUMN -> free(BenchEffects.COLUMN, column.subtract(0, 64, 0));
                 case SCALE_BLOCK -> free(BenchEffects.BLOCK, column.subtract(0, 48, 0));
+                // The column's origin at the world's middle height: it covers the whole build height.
+                case RAILGUN -> free(BenchEffects.RAILGUN, new Vec3(column.x, level.getMinBuildHeight() + level.getHeight() / 2.0, column.z));
                 case SWITCH -> {
                     // Four plans queued in VANILLA, switch to CPU_MULTI, four more, back to VANILLA: none may be lost.
                     for (int i = 0; i < 4; i++) free(BenchEffects.SPHERE, sites[i]);
@@ -595,7 +667,7 @@ public final class AutoBenchmark {
             Path file = dir.resolve("autobench-" + name + "-" + started.format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".txt");
             List<String> lines = new ArrayList<>(block);
             lines.add("");
-            lines.add("# Steps: " + legend(scale));
+            lines.add("# Steps: " + legend(scale, railgun));
             lines.add("# All problems:");
             for (String p : problems) lines.add("#   " + p);
             lines.addAll(BenchReport.detail(results));
@@ -626,7 +698,7 @@ public final class AutoBenchmark {
         return ModList.get().getModContainerById(mod).map(c -> c.getModInfo().getVersion().toString()).orElse("?");
     }
 
-    private static List<String> header(MinecraftServer server, boolean scale) {
+    private static List<String> header(MinecraftServer server, boolean scale, boolean railgun) {
         List<String> out = new ArrayList<>();
         Runtime rt = Runtime.getRuntime();
         out.add(String.format(Locale.ROOT, "#build %s · mod %s · mc %s · neoforge %s · date %s", CalamidadeAwakening.BUILD,
@@ -647,11 +719,15 @@ public final class AutoBenchmark {
         String client = FrameLog.info();
         out.add("#client " + (client.isEmpty() ? "none in this JVM (frames not measured)" : client));
         var t = ServerConfig.terrain();
-        out.add(String.format(Locale.ROOT, "#cfg config.mode %s · config.workers %d · planner workers V %d C %d · blocksPerTick %d · maxVolume %d (bench %d) · explosionEvent %s · %s",
+        int millis = TerrainWorks.millisPerTick();
+        out.add(String.format(Locale.ROOT, "#cfg config.mode %s · config.workers %d · planner workers V %d C %d · blocksPerTick %d%s · maxVolume %d (bench %d) · explosionEvent %s · send %s · %s",
             ServerConfig.computeMode(), ServerConfig.computeWorkers(), TerrainWorks.plannerWorkers(ComputeMode.VANILLA),
-            TerrainWorks.plannerWorkers(ComputeMode.CPU_MULTI), t.blocksPerTick(), t.maxVolume(), Math.max(t.maxVolume(), scale ? BenchPlan.SCALE_MAX_VOLUME : BenchPlan.MAX_VOLUME), t.explosionEvent(),
-            TerrainWorks.spawnShortcutState(server)));
-        out.add("#steps " + legend(scale) + " · round 0 = warm-up, left out of the summary · ABBA order");
+            TerrainWorks.plannerWorkers(ComputeMode.CPU_MULTI), t.blocksPerTick(),
+            millis > 0 ? String.format(Locale.ROOT, " (adaptive %d ms, up to x16)", millis) : "", t.maxVolume(), Math.max(t.maxVolume(), railgun ? BenchPlan.RAILGUN_MAX_VOLUME : scale ? BenchPlan.SCALE_MAX_VOLUME : BenchPlan.MAX_VOLUME), t.explosionEvent(),
+            TerrainWorks.chunkPackets() ? "CHUNKS" : "SECTIONS", TerrainWorks.spawnShortcutState(server))
+            + (TerrainWorks.commitWhenReady() ? " · commits start when ready (no wait at the marker)" : "")
+            + (TerrainWorks.loadChunks() ? " · loads unloaded chunks" : ""));
+        out.add("#steps " + legend(scale, railgun) + " · round 0 = warm-up, left out of the summary · ABBA order");
         return out;
     }
 

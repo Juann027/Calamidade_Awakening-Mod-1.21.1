@@ -564,7 +564,7 @@ final class TrailFrame {
                 estimate *= 1 + extras(e.trail, profile);
                 int priority = TrailBudget.priority(e.trail.priority().ordinal(), inst.kind.hero());
                 drawables.add(new Drawable(inst, e, distance, key));
-                requests.add(new TrailBudget.Request(inst.order * 8 + e.index, priority, distance, estimate));
+                requests.add(new TrailBudget.Request(inst.order * dev.calamidade_awakening.api.v1.Trail.MAX_PER_EFFECT + e.index, priority, distance, estimate));
                 key++;
             }
         }

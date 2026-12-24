@@ -1019,7 +1019,7 @@ final class Roteiro implements Runnable {
                 lines.add(p.toString());
                 ok &= p.state() == dev.calamidade_awakening.api.v1.TerrainJobs.State.DONE && p.written() > 0;
             }
-            List<String> stats = no(TerrainWorks::stats);
+            List<String> stats = no(() -> TerrainWorks.stats(server));
             check("terrain lab: " + demo + " commits progressively and finishes", ok && !lines.isEmpty(),
                 String.join("; ", lines) + " | " + (stats.size() > 1 ? stats.get(1) + " | " + stats.get(2) + " | " + stats.get(3) : ""));
         }
@@ -1052,12 +1052,12 @@ final class Roteiro implements Runnable {
     }
 
     private int statNumber(String regex) throws Exception {
-        String text = String.join("\n", no(TerrainWorks::stats));
+        String text = String.join("\n", no(() -> TerrainWorks.stats(server)));
         Matcher m = Pattern.compile(regex).matcher(text);
         return m.find() ? Integer.parseInt(m.group(1)) : -1;
     }
 
-    private String statsText() throws Exception { return String.join(" | ", no(TerrainWorks::stats)); }
+    private String statsText() throws Exception { return String.join(" | ", no(() -> TerrainWorks.stats(server))); }
 
     private static int changed(BlockState[] a, BlockState[] b) { return diferencas(a, b); }
 
@@ -1224,12 +1224,12 @@ final class Roteiro implements Runnable {
         startHandle(CalamidadeTeste.PROG_BIG, px, cz);
         aguardar(() -> contador(COMMITS) > c0 && !TerrainWorks.busy(), 600);
         double worstProgressive = Medidor.desligar();
-        List<String> progressive = no(TerrainWorks::stats);
+        List<String> progressive = no(() -> TerrainWorks.stats(server));
         ticks(40);
         Medidor.ligar();
         commit(CalamidadeTeste.CLASSIC_BIG, bx, cz);
         double worstClassic = Medidor.desligar();
-        List<String> classic = no(TerrainWorks::stats);
+        List<String> classic = no(() -> TerrainWorks.stats(server));
         escrever("  progressive crater r32 d12 (worst tick " + String.format(java.util.Locale.ROOT, "%.1f", worstProgressive) + " ms):", true);
         for (String line : progressive) escrever("    " + line, true);
         escrever("  classic crater r32 d12 (worst tick " + String.format(java.util.Locale.ROOT, "%.1f", worstClassic) + " ms):", true);

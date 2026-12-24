@@ -26,6 +26,7 @@ public final class SampleClient {
 
     @SubscribeEvent public static void setup(FMLClientSetupEvent e) {
         example.vfxsample.impact.ImpactLab.Client.setup();
+        example.vfxsample.starfall.StarfallLab.Client.setup();
         var throne = example.vfxsample.space.BaconThrone.ID;
         AddonLayers.post(throne, post -> {
             var clock = post.timeline();

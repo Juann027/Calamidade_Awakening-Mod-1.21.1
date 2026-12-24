@@ -114,9 +114,9 @@ final class TerrainFastPlanner {
                 case FULL -> full++;
                 default -> {
                     scanned += cells[s];
-                    if (scanned > TerrainPlanner.MAX_CELLS)
+                    if (scanned > TerrainPlanner.MAX_PARTIAL_CELLS)
                         throw new IllegalArgumentException("Terrain shape too large to plan: more than "
-                            + TerrainPlanner.MAX_CELLS + " partial cells");
+                            + TerrainPlanner.MAX_PARTIAL_CELLS + " partial cells");
                     partials[partial++] = s;
                 }
             }
@@ -423,7 +423,15 @@ final class TerrainFastPlanner {
         }
 
         TerrainPlan.Section build() {
+            // 0.22.x: a section carved in full shares one set of arrays (they are never written after the plan is built),
+            // so a Railgun-class column of 48 million cells costs a few bytes per section, not 20 KiB.
+            if (size == 4096 && allCarved()) return new TerrainPlan.Section(x, y, z, TerrainPlan.FULL_INDEX, TerrainPlan.FULL_ACTION, TerrainPlan.FULL_VALUE);
             return new TerrainPlan.Section(x, y, z, Arrays.copyOf(index, size), Arrays.copyOf(action, size), Arrays.copyOf(value, size));
+        }
+
+        private boolean allCarved() {
+            for (int i = 0; i < 4096; i++) if (action[i] != TerrainPlan.CARVE || value[i] != 0 || index[i] != i) return false;
+            return true;
         }
     }
 }

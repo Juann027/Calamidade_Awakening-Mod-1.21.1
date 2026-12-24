@@ -141,6 +141,10 @@ Units: time in ticks (20 per second), distances in blocks, colors in ARGB (`0xAA
 - [`EnergyMaterial.Space`](#energymaterialspace)
 - [`EnergyMaterial.State`](#energymaterialstate)
 - [`EnergyMaterial.Target`](#energymaterialtarget)
+- [`FilmPanels`](#filmpanels)
+- [`FilmPanels.Builder`](#filmpanelsbuilder)
+- [`HitStop`](#hitstop)
+- [`HitStop.Builder`](#hitstopbuilder)
 - [`ImpactFrame`](#impactframe)
 - [`ImpactFrame.Builder`](#impactframebuilder)
 - [`Light`](#light)
@@ -278,6 +282,10 @@ Units: time in ticks (20 per second), distances in blocks, colors in ARGB (`0xAA
 - [`Timeline.Oscillator`](#timelineoscillator)
 - [`Timeline.Sampler`](#timelinesampler)
 - [`Timeline.Wave`](#timelinewave)
+- [`TitleCard`](#titlecard)
+- [`TitleCard.Builder`](#titlecardbuilder)
+- [`TitleCard.Face`](#titlecardface)
+- [`TitleCard.Place`](#titlecardplace)
 - [`Trail`](#trail)
 - [`Trail.Blend`](#trailblend)
 - [`Trail.Builder`](#trailbuilder)
@@ -2577,6 +2585,9 @@ Public common-side API: register effects, schedule server cues and start or stop
 | `static void atmosphere(ResourceLocation id, Atmosphere atmosphere)` | Attaches an `Atmosphere` to a registered external effect (0.8.0): sky tint, fog, exposure, ambient tint and stars while its instances are active. |
 | `static void beams(ResourceLocation id, Beam... beams)` | Attaches 1..`Beam.MAX_PER_EFFECT` beams to a registered external effect (0.9.0). |
 | `static void impactFrames(ResourceLocation id, ImpactFrame... styles)` | Registers 1..8 native impact styles for an external effect (0.16.3). |
+| `static void hitStop(ResourceLocation id, HitStop hitStop)` | Registers a `HitStop` (0.22.x): a short window where viewers in range see the world held still and stepping at a low frame rate. |
+| `static void filmPanels(ResourceLocation id, FilmPanels panels)` | Registers `FilmPanels` (0.22.x): pictures of the screen taken at chosen ticks come back as comic panels that hold and shatter. |
+| `static void titleCards(ResourceLocation id, TitleCard... cards)` | Registers 1..`TitleCard.MAX_PER_EFFECT` title cards (0.22.x): on-screen text on the effect's Timeline. |
 | `static void distortions(ResourceLocation id, Distortion... distortions)` | Registers 1..8 spatial distortions (0.16.3). |
 | `static void lights(ResourceLocation id, Light... lights)` | Attaches 1..`Light.MAX_PER_EFFECT` visual lights to a registered external effect (0.9.0). |
 | `static void trails(ResourceLocation id, Trail... trails)` | (0.16.0) Attaches 1..`Trail.MAX_PER_EFFECT` native trails (motion trails, swept weapon trails, procedural ribbons) to a registered external effect. |
@@ -3093,6 +3104,75 @@ Which emissive term a layer modulates.
 | `RIM` | The rim only. |
 | `GLOW` | Core and halo (the glow), not the body. |
 
+## FilmPanels
+
+`dev.calamidade_awakening.api.v1.FilmPanels` · class
+
+Film panels (0.22.x): the screen freezes into comic panels.
+
+| Member | Description |
+|---|---|
+| `static int MAX_CAPTURES` | Most pictures one effect keeps. |
+| `static FilmPanels.Builder capture(int... ticks)` | Pictures taken at these ticks of the effect's Timeline (1..`MAX_CAPTURES`, increasing), one panel each. |
+| `int[] captures()` | Ticks at which the pictures are taken, in order. |
+| `int count()` | Number of panels. |
+| `int show()` | Tick at which the panels start to come in. |
+| `int duration()` | Ticks the panels stay, shattering included. |
+| `int shatter()` | Last ticks of the window during which the panels break apart. |
+| `int border()` | Colour of the frame around each panel (ARGB). |
+| `int accent()` | Colour of the thin line inside the frame (ARGB). |
+| `float slant()` | Horizontal lean of the panel edges, as a share of the screen width (0..0.3). |
+| `float gap()` | Gap between panels, as a share of the screen width (0..0.05). |
+| `double range()` | Viewers farther than this from the effect, in blocks, take no pictures and see no panels. |
+| `boolean covers(double age)` | Whether the panels are on screen at this local age (ticks since the effect started, partial ticks included). |
+| `void validate(Timeline timeline)` | Checks the ticks against the effect's Timeline. |
+
+## FilmPanels.Builder
+
+`dev.calamidade_awakening.api.v1.FilmPanels.Builder` · class
+
+Builder of `FilmPanels`.
+
+| Member | Description |
+|---|---|
+| `FilmPanels.Builder show(int tick, int duration)` | Panels come in at `tick` (after the last picture) and stay `duration` ticks (10..200). |
+| `FilmPanels.Builder shatter(int ticks)` | Last ticks of the window spent breaking apart, 0..40 (0 fades them out). |
+| `FilmPanels.Builder border(int frame, int line)` | Frame colour and the thin inner line's colour (ARGB). |
+| `FilmPanels.Builder slant(float value)` | Lean of the panel edges, 0..0.3 of the screen width. |
+| `FilmPanels.Builder gap(float value)` | Gap between panels, 0..0.05 of the screen width. |
+| `FilmPanels.Builder range(double value)` | Range in blocks, 1..4096. |
+| `FilmPanels build()` | The panels. |
+
+## HitStop
+
+`dev.calamidade_awakening.api.v1.HitStop` · class
+
+Hit-stop (0.22.x): for a short window of an effect's Timeline, each viewer in range sees the world held still and stepping at a low frame rate, drained of colour, while the interface and the hand stay live.
+
+| Member | Description |
+|---|---|
+| `static HitStop.Builder at(int tick, int duration)` | Starts at `tick` of the effect's Timeline and lasts `duration` ticks (1..40). |
+| `int tick()` | First tick. |
+| `int duration()` | Length in ticks. |
+| `float fps()` | Frames shown per second while held, 1..30. |
+| `float desaturate()` | Colour drained while held, 0..1. |
+| `double range()` | Viewers farther than this from the effect, in blocks, do not see it. |
+| `boolean covers(double age)` | Whether the hold covers this local age (ticks since the effect started, partial ticks included). |
+| `void validate(Timeline timeline)` | Checks the window against the effect's Timeline. |
+
+## HitStop.Builder
+
+`dev.calamidade_awakening.api.v1.HitStop.Builder` · class
+
+Builder of a `HitStop`.
+
+| Member | Description |
+|---|---|
+| `HitStop.Builder fps(float value)` | Frames per second while held, 1..30. |
+| `HitStop.Builder desaturate(float value)` | Colour drained while held, 0..1. |
+| `HitStop.Builder range(double value)` | Range in blocks, 1..4096. |
+| `HitStop build()` | The hit-stop. |
+
 ## ImpactFrame
 
 `dev.calamidade_awakening.api.v1.ImpactFrame` · class
@@ -3101,7 +3181,7 @@ Immutable native impact grading, authored by the addon and sampled on its Timeli
 
 | Member | Description |
 |---|---|
-| `static int MAX_PER_EFFECT` | Maximum registered styles per effect. |
+| `static int MAX_PER_EFFECT` | Maximum registered styles per effect (0.22.x: 32, was 8), enough for a strobe of one-tick frames on each of several blows. |
 | `static ImpactFrame.Builder builder()` | Start an effect style with a configurable two-color palette. |
 | `ScreenRegion region()` | Region to grade. |
 | `int colors()` | Number of colors, 2..4. |
@@ -3826,7 +3906,7 @@ A native particle emitter (0.16.8 experimental): a reusable, immutable descripti
 | `static int MAX_BURSTS` | Most bursts per emitter. |
 | `static int MAX_AFTERMATH` | Longest aftermath after the instance ends, ticks. |
 | `static float MAX_SIZE` | Largest particle half-size, blocks. |
-| `static float MAX_EXTENT` | Largest emitter shape extent, blocks. |
+| `static float MAX_EXTENT` | Largest emitter shape extent, blocks (0.22.x: 256, was 128, so a ring can follow a radius-200 rim). |
 | `static float MAX_INTENSITY` | Highest body intensity (linear multiplier of the texture color). |
 | `static int MAX_BOUNCES` | Most collision bounces before a particle settles. |
 | `static ParticleEmitter.Builder at(Point point)` | An emitter at a point (moving anchors, sockets and terrain fronts follow every frame). |
@@ -5960,11 +6040,11 @@ Immutable excavation shape of a `TerrainEdit` (0.11.0): a sphere, a crater (a bo
 
 | Member | Description |
 |---|---|
-| `static float MAX_SIZE` | Largest radius, depth or clearance of one primitive, blocks. |
-| `static float MAX_LENGTH` | Largest trench length or cylinder height, blocks. |
-| `static float MAX_OFFSET` | Largest offset of a primitive from the origin, blocks per axis. |
+| `static float MAX_SIZE` | Largest radius, depth or clearance of one primitive, blocks (0.22.x: 256, was 64, so one cylinder covers a Railgun-class column of radius 200). |
+| `static float MAX_LENGTH` | Largest trench length or cylinder height, blocks (0.22.x: 512, was 128; the overworld is 384 tall). |
+| `static float MAX_OFFSET` | Largest offset of a primitive from the origin, blocks per axis (0.22.x: 256, was 64). |
 | `static int MAX_PRIMITIVES` | Most primitives in one combined shape (added and subtracted). |
-| `static float MAX_EXTENT` | Largest bounding radius of a whole shape around the origin, blocks (offsets and rough edge included). |
+| `static float MAX_EXTENT` | Largest bounding radius of a whole shape around the origin, blocks (offsets and rough edge included; 0.22.x: 512, was 128). |
 | `static float MAX_ROUGHNESS` | Largest rough edge amplitude, blocks. |
 | `static TerrainShape sphere(float radius)` | Ball of `radius` blocks, (0, `MAX_SIZE`], around the origin. |
 | `static TerrainShape crater(float radius, float depth)` | Bowl of `radius` blocks whose floor is `depth` blocks below the origin at the center (both (0, `MAX_SIZE`]), parabolic profile (2) and clearance equal to the depth. |
@@ -6153,6 +6233,80 @@ Read-only view of a timeline at one local age (client layers receive one per ins
 | `NOISE` | Smooth deterministic value noise, about -1..1, one new value per period (unstable energy, breathing). |
 | `FLICKER` | Stepped deterministic noise, -1..1, one random level per period (electric flicker, strobing). |
 | `float at(double x)` | Value of this wave at `x` periods (any real), -1..1. |
+
+## TitleCard
+
+`dev.calamidade_awakening.api.v1.TitleCard` · class
+
+Title card (0.22.x): a line of on-screen text tied to an effect's Timeline, for naming a skill or a moment the way films and anime do.
+
+| Member | Description |
+|---|---|
+| `static int MAX_PER_EFFECT` | Maximum cards per effect. |
+| `static TitleCard.Builder at(int tick, int duration)` | Shown from `tick` of the effect's Timeline for `duration` ticks (10..400). |
+| `int tick()` | First tick on the effect's Timeline. |
+| `int duration()` | Length in ticks. |
+| `int color()` | Text colour, ARGB. |
+| `int accent()` | Colour of the rule and the subtitle, ARGB. |
+| `String text()` | Main line: plain text or a translation key. |
+| `String subtitle()` | Second line, or null. |
+| `TitleCard.Face face()` | Letter face. |
+| `TitleCard.Place place()` | Where the card sits on screen. |
+| `float scale()` | Size of the main line, 1..8 times the interface scale. |
+| `float tracking()` | Extra space between letters, in letter widths, 0..2. |
+| `float veil()` | Darkness of the band behind the text, 0..1. |
+| `float bars()` | Height of each cinema bar, 0..0.2 of the screen. |
+| `float reveal()` | Seconds for the letters to arrive, 0..3. |
+| `boolean rule()` | Whether a thin rule is drawn between the lines. |
+| `double range()` | Viewers farther than this from the effect, in blocks, do not see it. |
+| `float weight(double age)` | 0..1 visibility at this local age, with a short fade in and a longer fade out. |
+| `void validate(Timeline timeline)` | Checks the card against the effect's Timeline. |
+
+## TitleCard.Builder
+
+`dev.calamidade_awakening.api.v1.TitleCard.Builder` · class
+
+Builder of a `TitleCard`.
+
+| Member | Description |
+|---|---|
+| `TitleCard.Builder text(String value)` | Main line: plain text or a translation key (required). |
+| `TitleCard.Builder subtitle(String value)` | Second line, plain text or a translation key; null for none. |
+| `TitleCard.Builder face(TitleCard.Face value)` | Letter face (default DISPLAY). |
+| `TitleCard.Builder place(TitleCard.Place value)` | Where the card sits (default CENTER). |
+| `TitleCard.Builder color(int argb)` | Text colour, ARGB (default white). |
+| `TitleCard.Builder accent(int argb)` | Colour of the rule and the subtitle, ARGB. |
+| `TitleCard.Builder scale(float value)` | Size of the main line, 1..8 times the interface scale (default 4). |
+| `TitleCard.Builder tracking(float value)` | Extra space between letters, 0..2 letter widths (default 0.25). |
+| `TitleCard.Builder veil(float value)` | Darkness of the band behind the text, 0..1 (default 0.55). |
+| `TitleCard.Builder bars(float value)` | Height of each cinema bar, 0..0.2 of the screen (default 0, none). |
+| `TitleCard.Builder reveal(float seconds)` | Seconds for the letters to arrive, 0..3 (default 0.6). |
+| `TitleCard.Builder rule(boolean value)` | Whether a thin rule is drawn under the main line (default true). |
+| `TitleCard.Builder range(double value)` | Range in blocks, 1..4096 (default 256). |
+| `TitleCard build()` | The title card. |
+
+## TitleCard.Face
+
+`dev.calamidade_awakening.api.v1.TitleCard.Face` · enum
+
+Letter face.
+
+| Member | Description |
+|---|---|
+| `DISPLAY` | The game font, bold. |
+| `LABEL` | The thin Unicode font. |
+
+## TitleCard.Place
+
+`dev.calamidade_awakening.api.v1.TitleCard.Place` · enum
+
+Where the card sits on screen.
+
+| Member | Description |
+|---|---|
+| `CENTER` | A little above the middle. |
+| `LOWER_THIRD` | Lower third, like a film caption. |
+| `TOP` | Near the top. |
 
 ## Trail
 

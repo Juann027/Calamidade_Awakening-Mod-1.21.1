@@ -48,7 +48,7 @@ import java.util.regex.Pattern;
  */
 public final class ParticleEmitter {
     /** Most emitters per effect. */
-    public static final int MAX_PER_EFFECT = 8;
+    public static final int MAX_PER_EFFECT = 16;
     /** Most live particles of one emitter in one instance. */
     public static final int MAX_PARTICLES = 4096;
     /** Longest particle lifetime, ticks. */
@@ -63,8 +63,8 @@ public final class ParticleEmitter {
     public static final int MAX_AFTERMATH = 200;
     /** Largest particle half-size, blocks. */
     public static final float MAX_SIZE = 16f;
-    /** Largest emitter shape extent, blocks. */
-    public static final float MAX_EXTENT = 128f;
+    /** Largest emitter shape extent, blocks (0.22.x: 256, was 128, so a ring can follow a radius-200 rim). */
+    public static final float MAX_EXTENT = 256f;
     /** Highest body intensity (linear multiplier of the texture color). */
     public static final float MAX_INTENSITY = 8f;
     /** Most collision bounces before a particle settles. */

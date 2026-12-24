@@ -85,7 +85,7 @@ Combine with Effects.beams, Effects.lights, Effects.trails, Effects.atmosphere a
 
 ### Budget, safety and limitations
 
-The frame admits 4/8/12 distortions and 2/3/4 impact grades at LOW/BALANCED/HIGH (AUTO resolves to the existing quality profile). HERO first, then approximate coverage times strength; stronger grades apply last. Candidate lists are bounded; off-camera world volumes are conservatively rejected. Distortion displacement is bounded, sampling is fixed, and optional noise/detail is reduced on lower quality. The data texture and one pass are shared, and no pass is queued with zero active entries. Screen-only requests skip world depth reconstruction. Existing Light, Beam, Trail and Sky budgets are untouched.
+The frame admits 4/8/12 distortions and 2/4/8 impact grades at LOW/BALANCED/HIGH (raised from 2/3/4 in 0.22: effects now stack more styles in one strobe) (AUTO resolves to the existing quality profile). HERO first, then approximate coverage times strength; stronger grades apply last. Candidate lists are bounded; off-camera world volumes are conservatively rejected. Distortion displacement is bounded, sampling is fixed, and optional noise/detail is reduced on lower quality. The data texture and one pass are shared, and no pass is queued with zero active entries. Screen-only requests skip world depth reconstruction. Existing Light, Beam, Trail and Sky budgets are untouched.
 
 Screen intensity scales requests. Motion-off disables warping, history, blur, chromatic motion and shake and suppresses native animated streaks. Hide Lightning Flashes disables the explicit native colored flash, attenuates impact grading, and preserves the existing legacy flash policy. Cancellation removes requests at the next accepted frame; history invalidates on inactivity, world/size changes or camera teleport. Reload and logout release the native data texture.
 
@@ -128,3 +128,30 @@ The external implementation was applied unchanged on `0bf6e97` (0.16.2 hotfix B;
 - llvmpipe frame times (trend only): idle about 36–42 ms, 8 overlapping shockwaves about 95 ms. The HERO scene renders under one frame per tick in software, so the script polls each rendered frame inside a timed window instead of probing one tick.
 
 Pending: physical GPU cost and artistic approval, shaderpacks, two clients on a dedicated server.
+
+## Hit-stop and title cards (0.22.x, experimental)
+
+Two screen tools from the Shooting Star family's choreography (see
+`engineering-knowledge/research/shooting-star-visuals.md`), both cosmetic, client side and without network packets.
+
+**Hit-stop** holds the world still for a beat after a big hit and steps it at a low frame rate, drained of colour,
+while the hand, the interface and the post passes stay live. The client copies the world image (colour and depth) at
+the end of the world pass once per step and writes it back over the world on the other frames: one extra target the
+size of the window, made on first use. Viewers who turn off motion effects never see it.
+
+```java
+Effects.hitStop(ID, HitStop.at(126, 9).fps(12).desaturate(.85f).range(600).build());
+```
+
+**Title cards** put a line of text on the effect's Timeline: letters arrive one by one and rise into place over a dark
+veil, a thin rule grows under them, a subtitle fades in, optional cinema bars slide in, and everything fades out. Up
+to four per effect; the two strongest of a frame are drawn, after the interface. Text is plain or a translation key.
+
+```java
+Effects.titleCards(ID, TitleCard.at(154, 110).text("vfxsample.starfall.title").subtitle("vfxsample.starfall.subtitle")
+    .color(0xffffffff).accent(0xffffc35a).scale(5).tracking(.45f).veil(.6f).bars(.11f).build());
+```
+
+A strobe of impact styles needs no new tool: register one-tick styles with `ImpactFrame.timing(tick, 1)`, as the
+vfx-sample's Starfall does (ink, inverted, a cold halftone, inverted, a plain grade, ink).
+

@@ -181,6 +181,21 @@ public final class ComputeExecutorCheck {
             lane.forRanges(n, (from, to) -> { for (int i = from; i < to; i++) hits[i]++; });
             for (int i = 0; i < n; i++) require(hits[i] == 1, "round " + round + " index " + i + " ran " + hits[i] + " times");
         }
+        // On a busy runner the caller can finish every short round before a helper wakes (seen once on CI, docs-only
+        // commit 3939f12). Correctness is checked above; to show that helpers do take ranges, give them longer rounds,
+        // bounded in time, until one does.
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (lane.rangesByHelpers.sum() == 0 && System.nanoTime() < until) {
+            int n = 20_000;
+            long[] sink = new long[n];
+            lane.forRanges(n, (from, to) -> {
+                for (int i = from; i < to; i++) {
+                    long x = i;
+                    for (int k = 0; k < 200; k++) x = x * 6364136223846793005L + 1442695040888963407L;
+                    sink[i] += x;
+                }
+            });
+        }
         require(lane.rangesByHelpers.sum() > 0, "helpers took part");
         int[] priorities = new int[64];
         AtomicInteger k = new AtomicInteger();

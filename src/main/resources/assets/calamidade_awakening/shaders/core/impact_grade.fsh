@@ -59,7 +59,7 @@ vec3 grade(int row,vec3 color,vec2 uv,vec2 radial,float mask) {
 
 void main() {
     vec3 c=sampleScene(texCoord);
-    for (int i=0;i<4;++i) {
+    for (int i=0;i<8;++i) {
         if (i>=int(CaScreenInfo.y+.5)) break;
         vec4 region=rowAt(i,0);
         vec2 radial=(texCoord-rowAt(i,1).xy)*vec2(OutSize.x/OutSize.y,1.0);

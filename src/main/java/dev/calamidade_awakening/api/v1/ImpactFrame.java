@@ -8,8 +8,11 @@ import java.util.Objects;
  * to request a style at a dynamic weight. Existing Effects.Impact remains the simple timed accent.
  */
 public final class ImpactFrame {
-    /** Maximum registered styles per effect. */
-    public static final int MAX_PER_EFFECT = 8;
+    /**
+     * Maximum registered styles per effect (0.22.x: 32, was 8), enough for a strobe of one-tick frames on each of
+     * several blows. The client still layers at most 4 at once, by weight.
+     */
+    public static final int MAX_PER_EFFECT = 32;
     private final ScreenRegion region;
     private final int[] palette;
     private final float paletteMix, threshold, softness, contour, invert, halftone, streaks, exposure, contrast, flash,

@@ -1,0 +1,102 @@
+# Unattended /autobenchmark on CI (0.22.x). Runs on pushes to bench/** branches and by hand. It makes a normal world with
+# a fixed seed, opens it in a client under Xvfb with Mesa software rendering, runs each command of
+# .github/bench-runs.txt (one line each, the arguments after /autobenchmark, or several separated by ;) and uploads the
+# reports, the screenshots and the logs. Software rendering: server ticks and the client's light and packet work are
+# CPU work and comparable between rows of one run; frame rates are not those of a real graphics card. It never creates
+# tags or releases.
+name: Bench
+
+on:
+  push:
+    branches: ["bench/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # only to push the results to a bench-results/<run id> branch (artifacts can be hard to fetch)
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Xvfb, Mesa and glslang
+        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb xauth libgl1-mesa-dri mesa-utils glslang-tools imagemagick
+      - name: Host
+        run: nproc; free -g; lscpu | grep 'Model name'
+      - name: Regenerate the API reference (uploaded with the reports)
+        run: ./gradlew apiDocs --console=plain || true
+      - name: Run the benchmark
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "true"
+        run: |
+          runs="ci 1 scale;cichunks 1 scale chunks"
+          if [ -f .github/bench-runs.txt ]; then runs=$(grep -v '^#' .github/bench-runs.txt | grep -v '^ *$' | paste -sd ';'); fi
+          echo "Runs: $runs"
+          sample=false
+          # A line that starts with / runs a command (a vfx-sample effect) and takes pictures: build the sample too.
+          if echo "$runs" | grep -q '\(^\|;\)/'; then
+            sample=true
+            ./gradlew build dist -x checkApiDocs --console=plain
+            ./gradlew -p examples/vfx-sample build --console=plain
+          fi
+          # A client that fails to load (a crash screen) never quits: give the whole run a time limit.
+          timeout 75m xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew autobenchGame "-Pautobench.runs=$runs" "-Pautobench.sample=$sample" --console=plain &
+          bench=$!
+          # A mod that fails to load leaves the client on its error screen: stop at once instead of at the time limit.
+          while kill -0 $bench 2>/dev/null; do
+            if grep -q "Mod loading has failed\|has failed to load correctly" run/autobench-game/logs/latest.log 2>/dev/null; then
+              echo "::error::A mod failed to load in the client"
+              grep -m3 -A2 "has failed to load correctly" run/autobench-game/logs/latest.log || true
+              pkill -f 'calamidade.teste=autobench' || true
+              break
+            fi
+            sleep 15
+          done
+          wait $bench
+      - name: Report
+        if: always()
+        run: cat run/autobench-game/calamidade-autobench.txt || true
+      - name: CPU profile
+        if: always()
+        run: |
+          f=$(ls run/autobench-game/*.jfr 2>/dev/null | head -1)
+          if [ -n "$f" ]; then
+            jfr print --events jdk.ExecutionSample "$f" | python3 .github/scripts/jfr_top.py "Server thread" "Render thread" > run/autobench-game/calamidade-profile.txt || true
+            head -120 run/autobench-game/calamidade-profile.txt
+          fi
+      - name: Publish the results to a bench-results branch
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/res/shots
+          cp run/autobench-game/calamidade-autobench.txt /tmp/res/ 2>/dev/null || true
+          cp run/autobench-game/calamidade-profile.txt /tmp/res/ 2>/dev/null || true
+          tail -c 400000 run/autobench-game/logs/latest.log > /tmp/res/client-latest.log 2>/dev/null || true
+          cp -r run/autobench-game/calamidade_bench /tmp/res/ 2>/dev/null || true
+          cp docs/ai/API-REFERENCIA.md /tmp/res/ 2>/dev/null || true
+          for f in run/autobench-game/screenshots/*.png; do
+            [ -f "$f" ] && convert "$f" -resize 960x540 -quality 80 "/tmp/res/shots/$(basename "${f%.png}").jpg"
+          done
+          cd /tmp/res && git init -q && git checkout -q -b results && git add . \
+            && git -c user.name=bench -c user.email=bench@users.noreply.github.com commit -qm "Bench results for ${GITHUB_SHA}" \
+            && git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}" "results:refs/heads/bench-results/${GITHUB_RUN_ID}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-${{ github.sha }}
+          path: |
+            run/autobench-game/calamidade-autobench.txt
+            run/autobench-game/calamidade_bench/
+            run/autobench-game/screenshots/
+            run/autobench-game/logs/latest.log
+            run/autobench-world/logs/latest.log
+            docs/ai/API-REFERENCIA.md
+          if-no-files-found: warn
+          retention-days: 30

@@ -18,8 +18,18 @@ import java.util.Map;
  * still the one the edit wrote, so later changes by players are kept.
  */
 final class TerrainSnapshot {
-    /** Changed positions of one section. */
-    record Section(int x, int y, int z, short[] index, int[] before, int[] after) {}
+    /**
+     * Changed positions of one section. {@code whole} (0.22.x), when not null, holds the section's old states, kept
+     * as they were when the section was carved to air in one swap ({@code wholeSolid} of them were not air); undo
+     * puts back each of them that is still air. That costs a few KiB per section instead of 10 bytes per block, which
+     * is what lets a Railgun-class column (tens of millions of blocks) keep its undo.
+     */
+    record Section(int x, int y, int z, short[] index, int[] before, int[] after,
+                   net.minecraft.world.level.chunk.PalettedContainer<net.minecraft.world.level.block.state.BlockState> whole,
+                   int wholeSolid) {
+        /** Blocks this section changed. */
+        int blocks() { return index.length + wholeSolid; }
+    }
 
     final int id;
     final ResourceKey<Level> dimension;
@@ -36,7 +46,7 @@ final class TerrainSnapshot {
         this.sections = List.copyOf(sections);
         blockEntities = Map.copyOf(b.blockEntities);
         int sum = 0;
-        for (Section s : sections) sum += s.index().length;
+        for (Section s : sections) sum += s.blocks();
         blocks = sum;
     }
 
@@ -79,6 +89,14 @@ final class TerrainSnapshot {
         short[] index = new short[64];
         int[] before = new int[64], after = new int[64];
         int size;
+        net.minecraft.world.level.chunk.PalettedContainer<net.minecraft.world.level.block.state.BlockState> whole;
+        int wholeSolid;
+
+        /** (0.22.x) The section was carved to air in one swap: keep its old states (detached, so not copied). */
+        void whole(net.minecraft.world.level.chunk.PalettedContainer<net.minecraft.world.level.block.state.BlockState> states, int solid) {
+            whole = states;
+            wholeSolid = solid;
+        }
 
         Growing(int x, int y, int z) { this.x = x; this.y = y; this.z = z; }
 
@@ -93,7 +111,8 @@ final class TerrainSnapshot {
         }
 
         Section build() {
-            return new Section(x, y, z, Arrays.copyOf(index, size), Arrays.copyOf(before, size), Arrays.copyOf(after, size));
+            return new Section(x, y, z, Arrays.copyOf(index, size), Arrays.copyOf(before, size), Arrays.copyOf(after, size),
+                whole, wholeSolid);
         }
     }
 }

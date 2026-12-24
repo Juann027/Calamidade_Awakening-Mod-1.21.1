@@ -57,7 +57,7 @@ import java.util.regex.Pattern;
  */
 public final class Trail {
     /** Trails per effect. */
-    public static final int MAX_PER_EFFECT = 8;
+    public static final int MAX_PER_EFFECT = 16;
     /** Most stored samples per trail (history capacity). */
     public static final int MAX_SAMPLES = 256;
     /** Longest lifetime of a sample, ticks (10 s). */

@@ -107,6 +107,8 @@ public final class CalamidadeTeste {
         if (FMLEnvironment.dist == Dist.CLIENT && "space".equals(System.getProperty("calamidade.teste"))) SpaceScript.register();
         // 0.16.5: Advanced Beam & Trail (Advanced Beam & Trail Laboratory of the vfx-sample).
         if (FMLEnvironment.dist == Dist.CLIENT && "beams".equals(System.getProperty("calamidade.teste"))) BeamScript.register();
+        // 0.22.x: unattended /autobenchmark in a client on CI (xvfb-run -a ./gradlew autobenchGame).
+        if (FMLEnvironment.dist == Dist.CLIENT && "autobench".equals(System.getProperty("calamidade.teste"))) AutobenchScript.register();
     }
 
     private static ResourceLocation id(String path) { return ResourceLocation.fromNamespaceAndPath(ID, path); }
@@ -355,7 +357,12 @@ public final class CalamidadeTeste {
     private static void started(ServerStartedEvent event) {
         String fase = System.getProperty("calamidade.teste");
         if (fase == null || fase.isBlank() || fase.equals("cliente") || fase.equals("medicao") || fase.equals("atlas")
-            || fase.equals("ceu") || fase.equals("chefe") || fase.equals("orfaos") || fase.equals("luz") || fase.equals("trails") || fase.equals("celestial") || fase.equals("impact") || fase.equals("material") || fase.equals("surface") || fase.equals("particles") || fase.equals("cosmos") || fase.equals("models") || fase.equals("space") || fase.equals("beams") || fase.equals("backdrop") || fase.equals("estrelas") || fase.equals("imagens")) return;
+            || fase.equals("ceu") || fase.equals("chefe") || fase.equals("orfaos") || fase.equals("luz") || fase.equals("trails") || fase.equals("celestial") || fase.equals("impact") || fase.equals("material") || fase.equals("surface") || fase.equals("particles") || fase.equals("cosmos") || fase.equals("models") || fase.equals("space") || fase.equals("beams") || fase.equals("backdrop") || fase.equals("estrelas") || fase.equals("imagens") || fase.equals("autobench")) return;
+        if (fase.equals("mundo")) {
+            // 0.22.x: only makes the world for the unattended autobenchmark, then stops the server.
+            event.getServer().execute(() -> event.getServer().halt(false));
+            return;
+        }
         Thread thread = new Thread(new Roteiro(event.getServer(), fase), "Calamidade teste em jogo");
         thread.setDaemon(true);
         thread.start();

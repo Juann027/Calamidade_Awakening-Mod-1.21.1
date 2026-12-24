@@ -1,6 +1,6 @@
 # Session handoff
 
-Last update: 2026-12-16, phase B pool step (draft PR #10). Branches: `dev/compute-0.21.x` (phase A, PR #8) from
+Last update: 2026-12-21 (see Latest). Earlier: 2026-12-16, phase B pool step (draft PR #10). Branches: `dev/compute-0.21.x` (phase A, PR #8) from
 `dev/camera-0.21.x` 5757da4; `dev/compute-b-guard` (PR #9) on top; `dev/compute-b-pool` (PR #10) on top of that.
 Nothing merged. Default config keeps the old behaviour.
 
@@ -8,6 +8,36 @@ Nothing merged. Default config keeps the old behaviour.
 spheres, r48 craters) are under a tenth of it ([target scale](project-applications/target-scale.md), 2026-12-18).
 Desktop runs 1 to 3 are in the [run catalog](benchmarks/runs.md); run 3 found the fps drop during edits is the
 client's light and block-packet work, not mesh rebuilds ([desktop run 3](benchmarks/desktop-run-3-2026-12-18.md)). The owner (2026-12-18): Shooting Star scale or more, Railgun class and beyond, using GPU, RAM and several cores; small-scale speed alone does not meet the goal. Gap list: [research/shooting-star-study.md](research/shooting-star-study.md).
+
+## Latest (2026-12-21, same branch)
+
+- Raised per-effect limits (impact frames 32, title cards 8, emitters and trails 16) and 8 stacked impact grades at
+  HIGH. New samples Cataclysm, Singularity and Clash; Singularity joined `/vfxsample showcase`. Pictures and notes:
+  [ci-visuals](benchmarks/ci-visuals-2026-12-20.md) (section 2026-12-21). Not yet seen on a graphics card.
+
+## Latest (2026-12-20, branch `dev/compute-c-chunksend`, draft PR #14)
+
+- Terrain at scale, all behind options that keep the old behaviour by default: whole lit chunks to clients
+  (`terrainChunkPackets`), light once per chunk, sections carved to air swapped whole, written positions as section
+  masks, an adaptive budget (`terrainMillisPerTick`), and a guard that passes whole clear sections at once. CI numbers:
+  [ci-scale](benchmarks/ci-scale-2026-12-20.md); S4 (3.1M blocks) commit 3.6 s to 0.8 s of server time, 16.7 s to
+  3.1 s wall time with the adaptive budget. Game tests 98/98 on both paths.
+- Effects: `Effects.hitStop`, `Effects.titleCards`, `Effects.filmPanels` (screen captures shown as slanted comic
+  panels that shatter); samples `/vfxsample starfall [huge]`, `/vfxsample lance` (need `terrainMaxVolume` 1,000,000
+  and 1,200,000), `/vfxsample convergence`, `/vfxsample quake` and `/vfxsample domain` (default limits). CI pictures
+  and what they found: [ci-visuals](benchmarks/ci-visuals-2026-12-20.md).
+- Client: after section or chunk packets the occlusion graph is rebuilt (`SectionVisibility`), so fresh holes show
+  their floor with a still camera instead of the sky.
+- Guard: a plan ready before its marker is checked over several ticks (state GUARDING, 6 ms a tick); Lance 225 to
+  300 ms in one tick became 64 ms over 7 ticks (largest slice 25 ms, the explosion events). [bench]
+- `terrainCommitWhenReady` (off by default): a commit whose plan or check is not done at its marker starts when
+  they are, instead of holding the marker's tick; scale suite worst tick S2 624 to 76 ms, S4 625 to 152 to 180 ms.
+- `/vfxsample showcase` plays the five hero samples in a row.
+- CI: `bench.yml` (push to `bench/**`) runs `.github/bench-runs.txt` lines in a client under Xvfb, with pictures,
+  terrain stats and a CPU profile, published to `bench-results/<run>` branches (artifacts cannot be downloaded from
+  the cloud box). `gametest.yml` runs on `test/**` with and without whole-chunk sends.
+- Open: the owner's real-GPU runs (`/autobenchmark <n> 1 scale`, `scale chunks`, `scale chunks adaptive`); whole
+  sections under progressive fronts (none carved whole today); edits in unloaded chunks (plan step 5); 64,958 blocks skipped as protected by the huge Starfall.
 
 ## Where things stand
 

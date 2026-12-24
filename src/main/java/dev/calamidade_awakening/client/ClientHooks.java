@@ -391,6 +391,7 @@ public final class ClientHooks {
         // 0.17.1: death ends any film (the camera returns to the player at once).
         if (mc.player == null || mc.player.isDeadOrDying()) FILMS.cancel();
         FILMS.tick();
+        SectionVisibility.tick(mc);
         PerfOverlay.tick();
         CostProbe.tick();
         while (QUALITY.consumeClick()) {

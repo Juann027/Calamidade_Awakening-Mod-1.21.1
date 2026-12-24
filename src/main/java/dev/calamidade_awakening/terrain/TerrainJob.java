@@ -14,6 +14,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -171,47 +172,144 @@ abstract class TerrainJob {
             while (section < limit && done < budget) {
                 TerrainPlan.Section s = sections.get(section);
                 if (entry == 0 && !writer.enter(s.x(), s.y(), s.z())) {
-                    unloadedSkipped++;
+                    // 0.22.x: a chunk that its ticket is loading is written later; any other unloaded chunk is skipped.
+                    if (tickets != null && tickets.loading(net.minecraft.world.level.ChunkPos.asLong(s.x(), s.z()))) later.add(section);
+                    else unloadedSkipped++;
                     section++;
                     continue;
                 }
                 if (entry > 0 && !writer.enter(s.x(), s.y(), s.z())) { section++; entry = 0; continue; }
-                TerrainSnapshot.Growing changes = snapshot.section(s.x(), s.y(), s.z());
-                java.util.BitSet allowed = run.allowed;
-                for (; entry < s.size() && done < budget; entry++, done++) {
-                    int index = s.index()[entry] & 0xFFFF;
-                    BlockState old = writer.get(index);
-                    if (allowed != null && !allowed.get(offsets[section] + entry)) {
-                        // Left out by the protection checks; air that was not offered to them stays a no-op.
-                        byte action = s.action()[entry];
-                        if (!old.isAir() || action == TerrainPlan.FILL || action == TerrainPlan.STRUCTURE) guardedSkipped++;
-                        continue;
-                    }
-                    BlockPos pos = writer.pos(index);
-                    // 0.16.6: a progressive job can run for minutes; the world border is checked again at the write.
-                    if (worldBorder != null && !worldBorder.isWithinBounds(pos)) {
-                        guardedSkipped++;
-                        continue;
-                    }
-                    if (isProtected(old, pos)) {
-                        if (!old.isAir()) protectedSkipped++;
-                        continue;
-                    }
-                    BlockState target = resolve(s.action()[entry], s.value()[entry], old);
-                    if (target == null || target == old) continue;
-                    CompoundTag data = null;
-                    if (s.action()[entry] == TerrainPlan.STRUCTURE && target.hasBlockEntity()) data = structureData.get(pos.asLong());
-                    if (old.hasBlockEntity()) snapshot.blockEntity(pos.immutable(), writer.blockEntity(index));
-                    if (target.getBlock() instanceof FallingBlock) falling.add(pos.immutable());
-                    changes.add(index, Block.getId(old), Block.getId(target));
-                    writer.put(index, old, target, data);
-                }
+                int used = writeSection(section, s, budget - done, done > 0, worldBorder);
+                if (used < 0) break;
+                done += used;
                 if (entry >= s.size()) { section++; entry = 0; }
             }
+            // 0.22.x: once the plan has been walked, the sections of chunks still loading, as their chunks become ready.
+            if (section >= sections.size() && !later.isEmpty() && done < budget) done += writeLater(budget - done, worldBorder);
             used = done;
             visited += done;
             caughtUp = section >= limit;
-            return section >= sections.size();
+            return section >= sections.size() && later.isEmpty();
+        }
+
+        /** (0.22.x) Plan sections whose chunk was loading when the walk reached them, in plan order. */
+        final it.unimi.dsi.fastutil.ints.IntArrayList later = new it.unimi.dsi.fastutil.ints.IntArrayList();
+        /** Entry reached in the first of {@link #later}, and the server tick the wait began (-1: not yet). */
+        int laterEntry, laterSince = -1, laterWritten;
+        /** How long the commit waits for the chunks it asked for, ticks. */
+        static final int LATER_TICKS = 1200;
+
+        /**
+         * Writes the waiting sections whose chunk is now loaded, the one begun first. A section is written from where it
+         * stopped only while it stays first; when the wait passes {@link #LATER_TICKS} the rest is counted as skipped.
+         */
+        private int writeLater(int budget, net.minecraft.world.level.border.WorldBorder worldBorder) {
+            int now = level.getServer().getTickCount();
+            if (laterSince < 0) laterSince = now;
+            int done = 0;
+            for (int k = 0; k < later.size() && done < budget; ) {
+                int idx = later.getInt(k);
+                TerrainPlan.Section s = plan.sections().get(idx);
+                if ((k > 0 && laterEntry > 0) || !writer.enter(s.x(), s.y(), s.z())) { k++; continue; }
+                if (k > 0) { later.set(k, later.getInt(0)); later.set(0, idx); k = 0; }
+                int saved = entry;
+                entry = laterEntry;
+                int used = writeSection(idx, s, budget - done, done > 0, worldBorder);
+                laterEntry = entry;
+                entry = saved;
+                if (used < 0) break;
+                done += used;
+                if (laterEntry >= s.size()) {
+                    later.removeInt(0);
+                    laterEntry = 0;
+                    laterWritten++;
+                }
+            }
+            if (!later.isEmpty() && now - laterSince > LATER_TICKS) {
+                unloadedSkipped += later.size();
+                later.clear();
+                laterEntry = 0;
+            }
+            return done;
+        }
+
+        /**
+         * Writes plan section {@code idx} (entered in the writer) from {@link #entry} on, within {@code budget} units;
+         * moves {@link #entry} to where it stopped ({@code s.size()} when the section is done). Returns the units used, or
+         * -1 when a whole-section swap does not fit what is left of a budget already in use ({@code inUse}).
+         */
+        private int writeSection(int idx, TerrainPlan.Section s, int budget, boolean inUse,
+                                 net.minecraft.world.level.border.WorldBorder worldBorder) {
+            TerrainSnapshot.Growing changes = snapshot.section(s.x(), s.y(), s.z());
+            java.util.BitSet allowed = run.allowed;
+            // 0.22.x: a section carved to air in full goes in one swap (budget WHOLE_SECTION_UNITS instead of 4096).
+            if (entry == 0 && wholeCarve(s, allowed, offsets[idx], worldBorder)) {
+                if (inUse && WHOLE_SECTION_UNITS > budget) return -1;
+                LevelChunkSection old = writer.section();
+                // The old section leaves the chunk in the swap: its states are the undo data, as they are.
+                int solid = writer.carveWhole();
+                if (solid > 0) changes.whole(old.getStates(), solid);
+                entry = s.size();
+                return WHOLE_SECTION_UNITS;
+            }
+            int done = 0;
+            for (; entry < s.size() && done < budget; entry++, done++) {
+                int index = s.index()[entry] & 0xFFFF;
+                BlockState old = writer.get(index);
+                if (allowed != null && !allowed.get(offsets[idx] + entry)) {
+                    // Left out by the protection checks; air that was not offered to them stays a no-op.
+                    byte action = s.action()[entry];
+                    if (!old.isAir() || action == TerrainPlan.FILL || action == TerrainPlan.STRUCTURE) guardedSkipped++;
+                    continue;
+                }
+                BlockPos pos = writer.pos(index);
+                // 0.16.6: a progressive job can run for minutes; the world border is checked again at the write.
+                if (worldBorder != null && !worldBorder.isWithinBounds(pos)) {
+                    guardedSkipped++;
+                    continue;
+                }
+                if (isProtected(old, pos)) {
+                    if (!old.isAir()) protectedSkipped++;
+                    continue;
+                }
+                BlockState target = resolve(s.action()[entry], s.value()[entry], old);
+                if (target == null || target == old) continue;
+                CompoundTag data = null;
+                if (s.action()[entry] == TerrainPlan.STRUCTURE && target.hasBlockEntity()) data = structureData.get(pos.asLong());
+                if (old.hasBlockEntity()) snapshot.blockEntity(pos.immutable(), writer.blockEntity(index));
+                if (target.getBlock() instanceof FallingBlock) falling.add(pos.immutable());
+                changes.add(index, Block.getId(old), Block.getId(target));
+                writer.put(index, old, target, data);
+            }
+            return done;
+        }
+
+        /** (0.22.x) Budget units a whole-section carve costs (its per-block work is mostly gone). */
+        static final int WHOLE_SECTION_UNITS = 512;
+
+        /**
+         * (0.22.x) Whether plan section {@code s} can be carved whole: every one of its 4096 cells is CARVE, all of them
+         * passed the protection checks, it lies inside the world border and its states need nothing but removal.
+         */
+        boolean wholeCarve(TerrainPlan.Section s, java.util.BitSet allowed, int offset, net.minecraft.world.level.border.WorldBorder border) {
+            if (s.size() != 4096) return false;
+            byte[] actions = s.action();
+            for (int i = 0; i < 4096; i++) if (actions[i] != TerrainPlan.CARVE) return false;
+            // The protection checks leave air out of the allowed set (it was never offered to them): only a block
+            // that is not air and was not allowed rules the swap out.
+            if (allowed != null && allowed.nextClearBit(offset) < offset + 4096) {
+                LevelChunkSection section = writer.section();
+                for (int i = allowed.nextClearBit(offset); i < offset + 4096; i = allowed.nextClearBit(i + 1)) {
+                    int index = s.index()[i - offset] & 0xFFFF;
+                    if (!section.getBlockState(index & 15, (index >> 8) & 15, (index >> 4) & 15).isAir()) return false;
+                }
+            }
+            if (border != null) {
+                int x0 = s.x() << 4, z0 = s.z() << 4;
+                if (!border.isWithinBounds(x0, z0) || !border.isWithinBounds(x0 + 15, z0 + 15)) return false;
+            }
+            return writer.canCarveWhole(state -> state.is(Blocks.BEDROCK) || state.is(PROTECTED)
+                || state.getBlock().defaultDestroyTime() < 0);
         }
 
         /** The instance ended before the front finished: HALT stops here, FINISH writes the rest at full budget. */
@@ -301,7 +399,8 @@ abstract class TerrainJob {
             if (border != null) return border.remaining();
             int left = 0;
             for (int i = section; i < plan.sections().size(); i++) left += plan.sections().get(i).size();
-            return left - entry;
+            for (int i = 0; i < later.size(); i++) left += plan.sections().get(later.getInt(i)).size();
+            return left - entry - laterEntry;
         }
     }
 
@@ -309,6 +408,9 @@ abstract class TerrainJob {
     static final class Undo extends TerrainJob {
         final TerrainSnapshot snapshot;
         int section, entry, restored, kept;
+
+        /** (0.22.x) Next cell of the current section's whole-swap states, 0..4096 (4096: done). */
+        int wholeCell;
 
         Undo(ServerLevel level, TerrainSnapshot snapshot) {
             super(level, "undo #" + snapshot.id);
@@ -320,10 +422,35 @@ abstract class TerrainJob {
             while (section < snapshot.sections.size() && done < budget) {
                 TerrainSnapshot.Section s = snapshot.sections.get(section);
                 if (!writer.enter(s.x(), s.y(), s.z())) {
-                    kept += s.index().length - entry;
+                    kept += s.index().length - entry + (s.whole() != null && wholeCell < 4096 ? s.wholeSolid() : 0);
                     section++;
                     entry = 0;
+                    wholeCell = 0;
                     continue;
+                }
+                // 0.22.x: a section carved in one swap puts back each old state where the cell is still air.
+                if (s.whole() != null) {
+                    // Still all air: the old states go back in one swap.
+                    if (wholeCell == 0 && writer.canRestoreWhole()) {
+                        if (done > 0 && done + Commit.WHOLE_SECTION_UNITS > budget) break;
+                        restored += writer.restoreWhole(s.whole());
+                        done += Commit.WHOLE_SECTION_UNITS;
+                        wholeCell = 4096;
+                    }
+                    for (; wholeCell < 4096 && done < budget; wholeCell++) {
+                        int lx = wholeCell & 15, ly = (wholeCell >> 8) & 15, lz = (wholeCell >> 4) & 15;
+                        BlockState before = s.whole().get(lx, ly, lz);
+                        if (before.isAir()) continue;
+                        done++;
+                        BlockState current = writer.get(wholeCell);
+                        if (!current.isAir()) {
+                            kept++;
+                            continue;
+                        }
+                        writer.put(wholeCell, current, before, null);
+                        restored++;
+                    }
+                    if (wholeCell < 4096) continue;
                 }
                 for (; entry < s.index().length && done < budget; entry++, done++) {
                     int index = s.index()[entry] & 0xFFFF;
@@ -337,7 +464,7 @@ abstract class TerrainJob {
                     writer.put(index, current, before, data == null ? null : data.copy());
                     restored++;
                 }
-                if (entry >= s.index().length) { section++; entry = 0; }
+                if (entry >= s.index().length) { section++; entry = 0; wholeCell = 0; }
             }
             used = done;
             return section >= snapshot.sections.size();
@@ -353,7 +480,7 @@ abstract class TerrainJob {
         @Override int remaining() {
             if (border != null) return border.remaining();
             int left = 0;
-            for (int i = section; i < snapshot.sections.size(); i++) left += snapshot.sections.get(i).index().length;
+            for (int i = section; i < snapshot.sections.size(); i++) left += snapshot.sections.get(i).blocks();
             return left - entry;
         }
     }

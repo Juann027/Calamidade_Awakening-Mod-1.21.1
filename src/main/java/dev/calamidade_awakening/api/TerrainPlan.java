@@ -27,6 +27,13 @@ public final class TerrainPlan {
     public static final byte STRUCTURE = 6;
     /** Number of actions. */
     public static final int ACTIONS = 7;
+    /** (0.22.x) Entries of a section carved in full (indices 0..4095, CARVE, value 0), shared and never written. */
+    public static final short[] FULL_INDEX = new short[4096];
+    public static final byte[] FULL_ACTION = new byte[4096];
+    public static final short[] FULL_VALUE = new short[4096];
+    static {
+        for (int i = 0; i < 4096; i++) FULL_INDEX[i] = (short) i;
+    }
 
     /**
      * Batch of one chunk section.
@@ -44,6 +51,11 @@ public final class TerrainPlan {
         public Section(int x, int y, int z, short[] index, byte[] action, short[] value) { this(x, y, z, index, action, value, 0); }
         /** Entries in this section. */
         public int size() { return index.length; }
+        /**
+         * (0.22.x) True when every one of the 4096 cells is carved: the planner then shares {@link #FULL_INDEX},
+         * {@link #FULL_ACTION} and {@link #FULL_VALUE} among all such sections instead of copying them.
+         */
+        public boolean carvedWhole() { return index == FULL_INDEX; }
         /** World block x of entry {@code i}. */
         public int blockX(int i) { return (x << 4) | (index[i] & 15); }
         /** World block y of entry {@code i}. */

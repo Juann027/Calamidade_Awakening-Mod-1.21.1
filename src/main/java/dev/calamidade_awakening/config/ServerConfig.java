@@ -37,6 +37,11 @@ public final class ServerConfig {
     private static final ModConfigSpec.IntValue TERRAIN_CHUNK_TICKETS;
     /** (0.21.x) Spawn protection answered once per check when the rule is proven vanilla (see TerrainGuard.spawnRule). */
     private static final ModConfigSpec.BooleanValue TERRAIN_SPAWN_SHORTCUT;
+    /** (0.22.x) Terrain edits reach clients as whole lit chunks instead of section block packets (see ChunkResend). */
+    private static final ModConfigSpec.BooleanValue TERRAIN_CHUNK_PACKETS;
+    private static final ModConfigSpec.BooleanValue TERRAIN_COMMIT_WHEN_READY;
+    private static final ModConfigSpec.BooleanValue TERRAIN_LOAD_CHUNKS;
+    private static final ModConfigSpec.IntValue TERRAIN_MILLIS_PER_TICK;
     /** (0.16.6) Default of {@link #terrainChunkTickets()}. */
     public static final int TERRAIN_CHUNK_TICKETS_DEFAULT = 256;
     /** Most global events at once (0.12.0). */
@@ -113,7 +118,7 @@ public final class ServerConfig {
             .define("terrainEnabled", TERRAIN_DEFAULT.enabled());
         TERRAIN_MAX_VOLUME = builder.comment("Most planned blocks in one edit (carved, shell, fill, structure); larger edits are refused.")
             .translation("calamidade_awakening.configuration.terrainMaxVolume")
-            .defineInRange("terrainMaxVolume", TERRAIN_DEFAULT.maxVolume(), 1, 2_000_000);
+            .defineInRange("terrainMaxVolume", TERRAIN_DEFAULT.maxVolume(), 1, 64_000_000);
         TERRAIN_BLOCKS_PER_TICK = builder.comment("Blocks written per server tick, shared by all running edits; an edit may ask for less.")
             .translation("calamidade_awakening.configuration.terrainBlocksPerTick")
             .defineInRange("terrainBlocksPerTick", TERRAIN_DEFAULT.blocksPerTick(), 64, 1_000_000);
@@ -148,6 +153,18 @@ public final class ServerConfig {
         TERRAIN_SPAWN_SHORTCUT = builder.comment("(0.21.x) Spawn protection is answered once per edit, as vanilla's square around the spawn, instead of once per block. Used only when the server's rule is proven to be vanilla's code (no mod overrides it or changes it through a mixin) and it matches the server's own answer at test positions at three heights; otherwise every block is asked, as before. Turn off if a mod changes spawn protection in a way Calamidade cannot see (a coremod): every block is then asked.")
             .translation("calamidade_awakening.configuration.terrainSpawnShortcut")
             .define("terrainSpawnShortcut", true);
+        TERRAIN_CHUNK_PACKETS = builder.comment("(0.22.x, experimental) Terrain edits reach players as whole chunks, sent once the server has lit them, instead of section block packets that make each client relight block by block. Off sends section packets, as before.")
+            .translation("calamidade_awakening.configuration.terrainChunkPackets")
+            .define("terrainChunkPackets", false);
+        TERRAIN_MILLIS_PER_TICK = builder.comment("(0.22.x, experimental) Above 0, terrain edits write as many blocks each tick as fit in this many milliseconds, measured as they run, from terrainBlocksPerTick up to 16 times it, and less when the server's ticks are already long. 0 keeps the fixed terrainBlocksPerTick, as before.")
+            .translation("calamidade_awakening.configuration.terrainMillisPerTick")
+            .defineInRange("terrainMillisPerTick", 0, 0, 40);
+        TERRAIN_COMMIT_WHEN_READY = builder.comment("(0.22.x, experimental) When an edit's plan or protection check is not finished at its marker, the server does not wait for it in that tick: the commit starts as soon as both are done, a few ticks late. Off waits at the marker, as before (a crater of a million blocks can then hold one tick for half a second).")
+            .translation("calamidade_awakening.configuration.terrainCommitWhenReady")
+            .define("terrainCommitWhenReady", false);
+        TERRAIN_LOAD_CHUNKS = builder.comment("(0.22.x, experimental) A large edit also loads the chunks it reaches that are not loaded (generating them when they never were), through the tickets of terrainChunkTickets, and writes them once they are ready, for up to a minute. Off skips the sections of unloaded chunks, as before. Generating far land costs the server time.")
+            .translation("calamidade_awakening.configuration.terrainLoadChunks")
+            .define("terrainLoadChunks", false);
         builder.pop();
         builder.comment("Global events (0.12.0): effects seen by a whole dimension or by the whole server, such as an eclipse.")
             .translation("calamidade_awakening.configuration.worldEvents").push("worldEvents");
@@ -215,6 +232,42 @@ public final class ServerConfig {
             return TERRAIN_CHUNK_TICKETS.get();
         } catch (IllegalStateException notLoaded) {
             return TERRAIN_CHUNK_TICKETS_DEFAULT;
+        }
+    }
+
+    /** (0.22.x) Terrain edits sent as whole lit chunks; off until the config loads. */
+    public static boolean terrainChunkPackets() {
+        try {
+            return TERRAIN_CHUNK_PACKETS.get();
+        } catch (IllegalStateException notLoaded) {
+            return false;
+        }
+    }
+
+    /** (0.22.x) Large edits load the chunks they reach that are not loaded; off until the config loads. */
+    public static boolean terrainLoadChunks() {
+        try {
+            return TERRAIN_LOAD_CHUNKS.get();
+        } catch (IllegalStateException notLoaded) {
+            return false;
+        }
+    }
+
+    /** (0.22.x) Commits start when their plan and check are done instead of waiting at the marker; off until the config loads. */
+    public static boolean terrainCommitWhenReady() {
+        try {
+            return TERRAIN_COMMIT_WHEN_READY.get();
+        } catch (IllegalStateException notLoaded) {
+            return false;
+        }
+    }
+
+    /** (0.22.x) Milliseconds per tick for an adaptive terrain budget; 0 (fixed budget) until the config loads. */
+    public static int terrainMillisPerTick() {
+        try {
+            return TERRAIN_MILLIS_PER_TICK.get();
+        } catch (IllegalStateException notLoaded) {
+            return 0;
         }
     }
 

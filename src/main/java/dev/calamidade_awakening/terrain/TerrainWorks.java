@@ -99,6 +99,22 @@ public final class TerrainWorks {
     private static volatile java.util.function.Consumer<BenchRun> benchProbe;
     /** 0.21.x: volume limit while the in-game benchmark runs (0 = the config's); never below the config. */
     private static volatile int benchMaxVolume;
+    /** (0.22.x) The benchmark's choice of how edits reach clients; null follows the config. */
+    private static volatile Boolean benchChunkPackets;
+    /** (0.22.x) The benchmark's choice of commits that start when ready (null: the config's). */
+    private static volatile Boolean benchCommitWhenReady;
+    /** (0.22.x) The benchmark's choice of loading the chunks an edit reaches (null: the config's). */
+    private static volatile Boolean benchLoadChunks;
+    /** (0.22.x) The benchmark's chunk ticket cap when above the config's (0: the config's). */
+    private static volatile int benchChunkTickets;
+    /** (0.22.x) Commits that reached their marker before their plan or check was done and started later. */
+    static long lateCommits;
+    /** (0.22.x) The benchmark's adaptive budget in milliseconds per tick (null: the config's). */
+    private static volatile Integer benchMillisPerTick;
+    /** (0.22.x) Adaptive budget: nanoseconds per budget unit and terrain nanoseconds per tick, both averaged. */
+    private static double nanosPerUnit, terrainNanos;
+    /** (0.22.x) Budget of the last tick and the largest one so far (diagnostics). */
+    static int lastBudget, maxBudget;
 
     /**
      * 0.21.x: what the in-game benchmark learns about one edit. {@code snapshot} is the undo id (-1 when no snapshot
@@ -135,7 +151,7 @@ public final class TerrainWorks {
         CANCELLED
     }
 
-    enum State { WAITING, PLANNING, READY, QUEUED, COMMITTING, DONE, REFUSED }
+    enum State { WAITING, PLANNING, GUARDING, READY, QUEUED, COMMITTING, DONE, REFUSED }
 
     private TerrainWorks() {}
 
@@ -179,6 +195,15 @@ public final class TerrainWorks {
         long guardRulesNanos, guardListenersNanos, guardMatchNanos;
         /** (0.16.6) Server tick of the last protection check, the running commit, the last progress packet and lag sent. */
         long guardTick;
+        /** 0.22.x: the protection check under way over several ticks (state GUARDING), or null. */
+        TerrainGuard.Pass guardPass;
+        /** 0.22.x: the marker came while the plan or check was still under way; the commit starts once both are done. */
+        boolean markerPassed;
+        /** 0.22.x: server tick at which the commit started. */
+        long startTick = -1;
+        /** 0.22.x: ticks the check took when sliced (0 = done in one go), and the longest of its slices. */
+        int guardSlices;
+        long guardSliceMaxNanos;
         /** 0.21.x: server tick of the commit marker, time the server thread waited there for the plan, lane mode then. */
         long markerTick = -1;
         long markerWaitNanos;
@@ -341,6 +366,7 @@ public final class TerrainWorks {
 
     /** Drops a plan that will not be used: a queued one never runs, a running one finishes and is ignored. */
     private static void dropPlan(Run run) {
+        run.guardPass = null;
         if (run.ticket != null) run.ticket.cancel();
         else if (run.future != null) run.future.cancel(false);
     }
@@ -378,7 +404,14 @@ public final class TerrainWorks {
     }
 
     /** Plan ready: volume check and the protection event, once per edit. */
-    private static void planned(Run run, boolean broadcast) {
+    private static void planned(Run run, boolean broadcast) { planned(run, broadcast, false); }
+
+    /**
+     * {@code sliced} (0.22.x): the plan came in ahead of its marker, so the protection check walks it over the next
+     * ticks ({@link #GUARD_SLICE_NANOS} a tick, state GUARDING) instead of in this one; the marker finishes it at once if
+     * it arrives first.
+     */
+    private static void planned(Run run, boolean broadcast, boolean sliced) {
         try {
             run.plan = run.future.join();
         } catch (RuntimeException failure) {
@@ -399,8 +432,58 @@ public final class TerrainWorks {
             refuse(run, Reason.EVENT, broadcast);
             return;
         }
+        if (sliced) {
+            long start = System.nanoTime();
+            TerrainGuard.Pass pass = TerrainGuard.Pass.begin(instance.level, plan, run.origin, instance.source,
+                entityOf(instance), ServerConfig.terrain());
+            run.guardNanos += System.nanoTime() - start;
+            if (pass.early != null) {
+                applyGuard(run, pass.early, broadcast);
+                return;
+            }
+            run.guardPass = pass;
+            run.state = State.GUARDING;
+            return;
+        }
         if (!guard(run, broadcast)) return;
         run.state = State.READY;
+    }
+
+    /** 0.22.x: server-thread time a tick gives the protection checks under way (state GUARDING), all runs together. */
+    static final long GUARD_SLICE_NANOS = 6_000_000L;
+
+    /** Advances the checks under way by one tick's slice; a finished check makes its run READY (or refuses it). */
+    private static void advanceGuards() {
+        long left = GUARD_SLICE_NANOS;
+        for (Instance instance : INSTANCES.values()) {
+            for (Run run : instance.runs) {
+                if (run == null || run.state != State.GUARDING || run.guardPass == null || left <= 0) continue;
+                long start = System.nanoTime();
+                boolean walked = run.guardPass.step(left);
+                long spent = System.nanoTime() - start;
+                run.guardNanos += spent;
+                run.guardSlices++;
+                run.guardSliceMaxNanos = Math.max(run.guardSliceMaxNanos, spent);
+                left -= spent;
+                if (walked) finishGuard(run);
+            }
+        }
+    }
+
+    /** Ends the check of a GUARDING run now (events and matching), making it READY or refusing it. */
+    private static void finishGuard(Run run) {
+        TerrainGuard.Pass pass = run.guardPass;
+        run.guardPass = null;
+        if (pass == null) return;
+        long start = System.nanoTime();
+        TerrainGuard.Result result = pass.finish();
+        long spent = System.nanoTime() - start;
+        run.guardNanos += spent;
+        run.guardSliceMaxNanos = Math.max(run.guardSliceMaxNanos, spent);
+        if (applyGuard(run, result, true)) {
+            run.state = State.READY;
+            if (run.markerPassed) afterMarker(run);
+        }
     }
 
     /**
@@ -414,6 +497,12 @@ public final class TerrainWorks {
         TerrainGuard.Result guard = TerrainGuard.check(instance.level, run.plan, run.origin, instance.source, entityOf(instance),
             ServerConfig.terrain());
         run.guardNanos += System.nanoTime() - guardStart;
+        return applyGuard(run, guard, broadcast);
+    }
+
+    /** Records a check's outcome on the run; false (and the run refused) when the whole edit is refused. */
+    private static boolean applyGuard(Run run, TerrainGuard.Result guard, boolean broadcast) {
+        Instance instance = run.instance;
         run.guardRulesNanos += guard.rulesNanos();
         run.guardListenersNanos += guard.listenersNanos();
         run.guardMatchNanos += guard.matchNanos();
@@ -464,9 +553,28 @@ public final class TerrainWorks {
             lane.recordMarkerWait(run.markerWaitNanos);
             planned(run, true);
         } else if (run.state == State.PLANNING) {
+            // 0.22.x: with commits that start when ready, a plan still on a worker does not hold this tick.
+            if (commitWhenReady() && run.future != null && !run.future.isDone()) {
+                run.markerPassed = true;
+                lateCommits++;
+                return;
+            }
             await(run);
             planned(run, true);
         }
+        if (run.state == State.GUARDING) {
+            if (commitWhenReady()) {
+                run.markerPassed = true;
+                lateCommits++;
+                return;
+            }
+            finishGuard(run);
+        }
+        afterMarker(run);
+    }
+
+    /** The marker's work once the run is READY: wait for an overlapping commit, check again if stale, then start. */
+    private static void afterMarker(Run run) {
         if (run.state != State.READY) return;
         // 0.16.6: an overlapping commit still writing: wait for it (deterministic arrival order), then revalidate.
         if (overlapping(run) || queuedBefore(run)) {
@@ -532,11 +640,12 @@ public final class TerrainWorks {
         var job = new TerrainJob.Commit(level, run, run.plan, bands, fill, structure, data,
             run.edit.replacesBlockEntities() && rules.blockEntities(), snapshot);
         run.commitTick = level.getGameTime();
+        run.startTick = level.getServer().getTickCount();
         run.state = State.COMMITTING;
         run.job = job;
         // 0.16.6: keep the loaded chunks of an edit that takes more than one tick loaded until it ends.
         int perTick = run.edit.blocksPerTick() > 0 ? Math.min(run.edit.blocksPerTick(), rules.blocksPerTick()) : rules.blocksPerTick();
-        if (run.plan.progressive() || run.plan.total() > perTick) job.tickets = TerrainTickets.hold(level, nextJobId++, run.plan);
+        if (run.plan.progressive() || run.plan.total() > perTick) job.tickets = TerrainTickets.hold(level, nextJobId++, run.plan, loadChunks());
         JOBS.add(job);
         broadcast(run, TerrainSync.committed(instance.event.order(), run.index, run.commitTick, run.origin, run.yaw, run.pitch));
     }
@@ -594,7 +703,8 @@ public final class TerrainWorks {
     public static void tick(MinecraftServer server) {
         for (Instance instance : INSTANCES.values())
             for (Run run : instance.runs)
-                if (run != null && run.state == State.PLANNING && run.future != null && run.future.isDone()) planned(run, true);
+                if (run != null && run.state == State.PLANNING && run.future != null && run.future.isDone()) planned(run, true, true);
+        advanceGuards();
         if (!DEFERRED.isEmpty()) offerDeferred();
         // 0.16.6: runs waiting for an overlapping commit start once it is gone, after a fresh protection check.
         for (Iterator<Run> it = QUEUED.iterator(); it.hasNext(); ) {
@@ -608,8 +718,13 @@ public final class TerrainWorks {
             revalidations++;
             if (guard(run, true)) start(run);
         }
+        if (JOBS.isEmpty()) terrainNanos *= .9;
         if (!JOBS.isEmpty()) {
-            int budget = ServerConfig.terrain().blocksPerTick();
+            int budget = tickBudget(server, ServerConfig.terrain().blocksPerTick());
+            lastBudget = budget;
+            maxBudget = Math.max(maxBudget, budget);
+            long tickStart = System.nanoTime();
+            long spentUnits = 0;
             for (Iterator<TerrainJob> it = JOBS.iterator(); it.hasNext() && budget > 0; ) {
                 TerrainJob job = it.next();
                 int cap = budget;
@@ -629,10 +744,14 @@ public final class TerrainWorks {
                 }
                 // 0.16.6: a progressive job only uses what its front released; the rest goes to the next jobs.
                 boolean front = job instanceof TerrainJob.Commit c && c.progression != null && c.border == null;
-                budget -= front ? job.used : cap;
+                int spent = front ? job.used : cap;
+                budget -= spent;
+                // A finished job may have used less than its cap; only full steps teach the cost per unit.
+                if (!done) spentUnits += spent;
                 if (job instanceof TerrainJob.Commit commit && commit.progression != null && !done) lag(commit, server);
                 if (done) it.remove();
             }
+            learn(System.nanoTime() - tickStart, spentUnits);
         }
         var rules = ServerConfig.terrain();
         long keep = rules.undoMinutes() * 60L * 20L;
@@ -808,7 +927,7 @@ public final class TerrainWorks {
         TerrainJob.Commit job = run.job;
         int state = switch (run.state) {
             case WAITING -> 1;
-            case PLANNING -> 2;
+            case PLANNING, GUARDING -> 2;
             case READY -> 3;
             case QUEUED -> 4;
             case COMMITTING -> job == null ? 5 : job.paused ? 6 : job.border != null ? 7 : 5;
@@ -872,7 +991,12 @@ public final class TerrainWorks {
         Run run = job.run;
         long entries = plan.total();
         // Rough memory of the prepared data: plan entries (5 B), snapshot (10 B per change), written-position set (~16 B).
-        double mib = (entries * 5.0 + job.writer.written() * 26.0) / (1024 * 1024);
+        // 0.22.x: sections carved in full share their entries, and a section carved in one swap keeps its old states
+        // (about 4 KiB) instead of per-block changes.
+        long shared = 0;
+        for (TerrainPlan.Section s : plan.sections()) if (s.carvedWhole()) shared += s.size();
+        long perBlock = Math.max(0, job.writer.written() - job.writer.wholeWritten());
+        double mib = ((entries - shared) * 5.0 + perBlock * 26.0 + job.writer.wholeSections() * 4096.0) / (1024 * 1024);
         List<String> lines = new ArrayList<>();
         lines.add(String.format(java.util.Locale.ROOT, "%s%s: %d planned (%d carve), %d written, %d visited",
             job.label, job.progression != null ? " · front " + job.progression.order() + (job.halted ? " halted" : "") : "",
@@ -880,16 +1004,25 @@ public final class TerrainWorks {
         lines.add(String.format(java.util.Locale.ROOT, "plan: %.2f ms on a worker · %d cells scanned · sections %d (%d full, %d empty, %d partial)%s",
             st.nanos() / 1e6, st.scanned(), st.sections(), st.full(), st.empty(), st.partial(),
             plan.progressive() ? " · " + plan.waves() + " waves in " + plan.sections().size() + " slices" : ""));
-        lines.add(String.format(java.util.Locale.ROOT, "server thread: guard %.2f ms (rules %.2f · listeners %.2f · matching %.2f) · commit %.2f ms over %d ticks (worst tick %.2f ms) · server MSPT %.2f",
+        lines.add(String.format(java.util.Locale.ROOT, "server thread: guard %.2f ms (rules %.2f · listeners %.2f · matching %.2f%s) · commit %.2f ms over %d ticks (worst tick %.2f ms) · server MSPT %.2f",
             run.guardNanos / 1e6, run.guardRulesNanos / 1e6, run.guardListenersNanos / 1e6, run.guardMatchNanos / 1e6,
+            run.guardSlices > 0 ? String.format(java.util.Locale.ROOT, " · over %d ticks, largest %.2f ms", run.guardSlices,
+                run.guardSliceMaxNanos / 1e6) : "",
             job.nanos / 1e6, job.ticks, job.maxNanos / 1e6,
-            job.level.getServer().getAverageTickTimeNanos() / 1e6));
-        lines.add(String.format(java.util.Locale.ROOT, "world: %d light checks queued · %d section packets (%d entries, ~%d KiB) · %d border updates · %d chunks kept loaded · ~%.1f MiB prepared+undo",
-            job.writer.lightChecks(), job.writer.sectionsSent(), job.writer.packetEntries(),
+            job.level.getServer().getAverageTickTimeNanos() / 1e6)
+            + (run.markerPassed && run.startTick >= 0 && run.markerTick >= 0
+                ? " · started " + (run.startTick - run.markerTick) + " ticks after its marker (plan or check not done there)" : "")
+            + (millisPerTick() > 0 ? String.format(java.util.Locale.ROOT, " · adaptive budget %d (largest %d, %.0f ns a unit)",
+                lastBudget, maxBudget, nanosPerUnit) : ""));
+        lines.add(String.format(java.util.Locale.ROOT, "world: %d light checks queued · %d blocks lit by %d chunk light jobs · %d sections carved whole · %d section packets (%d entries, ~%d KiB) · %d border updates · %d chunks kept loaded · ~%.1f MiB prepared+undo",
+            job.writer.lightChecks(), job.writer.lightBatched(), job.writer.chunksRelit(), job.writer.wholeSections(), job.writer.sectionsSent(), job.writer.packetEntries(),
             (job.writer.sectionsSent() * 12L + job.writer.packetEntries() * 4L) / 1024, job.borderUpdates,
             job.tickets == null ? 0 : job.ticketCount, mib));
-        lines.add(String.format(java.util.Locale.ROOT, "skipped: %d protected · %d guarded · %d unloaded sections%s",
+        lines.add(String.format(java.util.Locale.ROOT, "skipped: %d protected · %d guarded · %d unloaded sections%s%s",
             job.protectedSkipped, job.guardedSkipped, job.unloadedSkipped,
+            job.laterWritten > 0 || (job.tickets != null && job.tickets.loadingCount() > 0)
+                ? String.format(java.util.Locale.ROOT, " · %d sections written after their chunk loaded (%d chunks asked to load)",
+                    job.laterWritten, job.tickets == null ? 0 : job.tickets.loadingCount()) : "",
             job.progression != null ? String.format(java.util.Locale.ROOT, " · job clock %d of %d game ticks", job.clock,
                 job.level.getGameTime() - run.commitTick) : ""));
         return lines;
@@ -910,7 +1043,7 @@ public final class TerrainWorks {
         List<String> lines = new ArrayList<>();
         int planning = 0;
         for (Instance instance : INSTANCES.values())
-            for (Run run : instance.runs) if (run != null && run.state == State.PLANNING) planning++;
+            for (Run run : instance.runs) if (run != null && (run.state == State.PLANNING || run.state == State.GUARDING)) planning++;
         int fronts = 0;
         for (TerrainJob job : JOBS) if (job instanceof TerrainJob.Commit c && c.progression != null) fronts++;
         lines.add(String.format(java.util.Locale.ROOT,
@@ -935,7 +1068,14 @@ public final class TerrainWorks {
      */
     public static void benchProbe(java.util.function.Consumer<BenchRun> probe) {
         benchProbe = probe;
-        if (probe == null) benchMaxVolume = 0;
+        if (probe == null) {
+            benchMaxVolume = 0;
+            benchChunkPackets = null;
+            benchMillisPerTick = null;
+            benchCommitWhenReady = null;
+            benchLoadChunks = null;
+            benchChunkTickets = 0;
+        }
     }
 
     /**
@@ -949,6 +1089,82 @@ public final class TerrainWorks {
     public static int maxVolume() {
         int config = ServerConfig.terrain().maxVolume(), bench = benchMaxVolume;
         return Math.max(config, bench);
+    }
+
+    /** 0.22.x: the benchmark sends edits as whole chunks (true), section packets (false) or as the config says (null). */
+    public static void benchChunkPackets(Boolean chunks) { benchChunkPackets = chunks; }
+
+    /** (0.22.x) The benchmark's choice of commits that start when ready (null gives the choice back to the config). */
+    public static void benchCommitWhenReady(Boolean late) { benchCommitWhenReady = late; }
+
+    /** (0.22.x) Chunk ticket cap for the benchmark, used when above terrainChunkTickets (0 gives it back to the config). */
+    public static void benchChunkTickets(int cap) { benchChunkTickets = Math.max(0, cap); }
+
+    /** Chunks terrain edits may keep loaded at once: the config's, or the benchmark's when that is higher. */
+    static int chunkTickets() { return Math.max(ServerConfig.terrainChunkTickets(), benchChunkTickets); }
+
+    /** (0.22.x) The benchmark's choice of loading the unloaded chunks an edit reaches (null gives it back to the config). */
+    public static void benchLoadChunks(Boolean load) { benchLoadChunks = load; }
+
+    /** Whether a large edit loads the chunks it reaches that are not loaded, and writes them once ready. */
+    public static boolean loadChunks() {
+        Boolean bench = benchLoadChunks;
+        if (bench != null) return bench;
+        if (FORCED_LOAD_CHUNKS) return true;
+        return ServerConfig.terrainLoadChunks();
+    }
+
+    /** Whether a commit whose plan or check is not done at its marker starts later instead of holding the tick. */
+    public static boolean commitWhenReady() {
+        Boolean bench = benchCommitWhenReady;
+        if (bench != null) return bench;
+        // The game tests can force it (-Dcalamidade.terrainCommitWhenReady=true) without a config file.
+        if (FORCED_COMMIT_WHEN_READY) return true;
+        return ServerConfig.terrainCommitWhenReady();
+    }
+
+    /** (0.22.x) The benchmark's adaptive budget (null gives the choice back to the config). */
+    public static void benchMillisPerTick(Integer millis) { benchMillisPerTick = millis; }
+
+    /** Milliseconds per tick for the adaptive budget (0: the fixed terrainBlocksPerTick). */
+    public static int millisPerTick() {
+        Integer bench = benchMillisPerTick;
+        return bench != null ? bench : ServerConfig.terrainMillisPerTick();
+    }
+
+    /**
+     * (0.22.x) Budget units for this tick. With a fixed budget it is {@code terrainBlocksPerTick}. With an adaptive one
+     * it is as many units as fit in the configured milliseconds at the measured cost per unit, never below the fixed
+     * budget and never above 16 times it, and it shrinks when the rest of the tick already fills most of 45 ms.
+     */
+    static int tickBudget(MinecraftServer server, int base) {
+        int millis = millisPerTick();
+        if (millis <= 0 || nanosPerUnit <= 0) return base;
+        double others = Math.max(0, server.getAverageTickTimeNanos() - terrainNanos);
+        double room = Math.min(millis * 1e6, Math.max(2e6, 45e6 - others));
+        long units = (long) (room / nanosPerUnit);
+        return (int) Math.max(base, Math.min(base * 16L, units));
+    }
+
+    /** (0.22.x) Learns the cost per unit from a tick of terrain work ({@code units} spent in {@code nanos}). */
+    private static void learn(long nanos, long units) {
+        terrainNanos = terrainNanos == 0 ? nanos : terrainNanos * .9 + nanos * .1;
+        if (units < 256) return;
+        double sample = (double) nanos / units;
+        nanosPerUnit = nanosPerUnit == 0 ? sample : nanosPerUnit * .8 + sample * .2;
+    }
+
+    /** Whether edits reach clients as whole lit chunks: the benchmark's choice, else the config's. */
+    private static final boolean FORCED_CHUNK_PACKETS = Boolean.getBoolean("calamidade.terrainChunkPackets");
+    private static final boolean FORCED_COMMIT_WHEN_READY = Boolean.getBoolean("calamidade.terrainCommitWhenReady");
+    private static final boolean FORCED_LOAD_CHUNKS = Boolean.getBoolean("calamidade.terrainLoadChunks");
+
+    public static boolean chunkPackets() {
+        Boolean bench = benchChunkPackets;
+        if (bench != null) return bench;
+        // The game tests can force it (-Dcalamidade.terrainChunkPackets=true) without a config file.
+        if (FORCED_CHUNK_PACKETS) return true;
+        return ServerConfig.terrainChunkPackets();
     }
 
     /** 0.21.x: the spawn shortcut line of the stats, for the benchmark header. */
@@ -993,6 +1209,8 @@ public final class TerrainWorks {
         benchMode = null;
         benchProbe = null;
         benchMaxVolume = 0;
+        benchChunkPackets = null;
+        ChunkResend.clear();
         DEFERRED.clear();
         INSTANCES.clear();
         JOBS.clear();

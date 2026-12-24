@@ -42,16 +42,22 @@ import java.util.Objects;
  * Invalid input throws {@link IllegalArgumentException}, like the rest of the API.
  */
 public final class TerrainShape {
-    /** Largest radius, depth or clearance of one primitive, blocks. */
-    public static final float MAX_SIZE = 64;
-    /** Largest trench length or cylinder height, blocks. */
-    public static final float MAX_LENGTH = 128;
-    /** Largest offset of a primitive from the origin, blocks per axis. */
-    public static final float MAX_OFFSET = 64;
+    /**
+     * Largest radius, depth or clearance of one primitive, blocks (0.22.x: 256, was 64, so one cylinder covers a
+     * Railgun-class column of radius 200).
+     */
+    public static final float MAX_SIZE = 256;
+    /** Largest trench length or cylinder height, blocks (0.22.x: 512, was 128; the overworld is 384 tall). */
+    public static final float MAX_LENGTH = 512;
+    /** Largest offset of a primitive from the origin, blocks per axis (0.22.x: 256, was 64). */
+    public static final float MAX_OFFSET = 256;
     /** Most primitives in one combined shape (added and subtracted). */
     public static final int MAX_PRIMITIVES = 8;
-    /** Largest bounding radius of a whole shape around the origin, blocks (offsets and rough edge included). */
-    public static final float MAX_EXTENT = 128;
+    /**
+     * Largest bounding radius of a whole shape around the origin, blocks (offsets and rough edge included; 0.22.x:
+     * 512, was 128). What a shape may reach is still bounded by {@code terrainMaxVolume} and the planner's cell limit.
+     */
+    public static final float MAX_EXTENT = 512;
     /** Largest rough edge amplitude, blocks. */
     public static final float MAX_ROUGHNESS = 8;
 
