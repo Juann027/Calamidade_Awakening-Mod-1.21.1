@@ -117,12 +117,12 @@ public final class Railgun {
             Trail.path(Point.center(0, 1, 0), (s, t, out) -> {
                 double a = s * Math.TAU, r = t.value("ring");
                 out[0] = Math.cos(a) * r; out[1] = .5; out[2] = Math.sin(a) * r;
-            }).width(6).segments(192).gradient(WHITE, FROST, CYAN).blend(Trail.Blend.ADDITIVE).intensity(6).softness(.6f)
+            }).width(6).segments(128).gradient(WHITE, FROST, CYAN).blend(Trail.Blend.ADDITIVE).intensity(6).softness(.6f)
                 .weightPhase("rings").build(),
             Trail.path(Point.center(0, 40, 0), (s, t, out) -> {
                 double a = s * Math.TAU, r = t.value("ring") * .8;
                 out[0] = Math.cos(a) * r; out[1] = 0; out[2] = Math.sin(a) * r;
-            }).width(10).segments(192).color(0xffc0f0ff).blend(Trail.Blend.ADDITIVE).intensity(2).softness(1)
+            }).width(10).segments(128).color(0xffc0f0ff).blend(Trail.Blend.ADDITIVE).intensity(2).softness(1)
                 .weightPhase("rings").build());
 
         Effects.backdrop(RAILGUN, Backdrop.gradient(ABYSS, STEEL, ABYSS).weightPhase("sky").build());
@@ -188,7 +188,7 @@ public final class Railgun {
                 .texture("minecraft:textures/block/cobblestone.png").rotation(0, 360).spin(-360, 360).lit().maxParticles(1400).build(),
             // A wall of dust rising from the rim.
             ParticleEmitter.at(rim).ring(RADIUS, 10).startAt("fire").rate(90).speed(1, 4).spread(20).acceleration(0, 4, 0)
-                .drag(.5f).turbulence(1.4f, .3f).lifetime(120, 220).size(10, 18).sizeOverLife(Trail.Curve.smooth(.6f, 2.4f))
+                .drag(.5f).turbulence(1.4f, .3f).lifetime(120, 220).size(8, 16).sizeOverLife(Trail.Curve.smooth(.6f, 2.4f))
                 .alphaOverLife(Trail.Curve.smoothPoints(0, .5f, .4f, 0)).colors(0xff3a4048, 0xff2a3038, 0xff4a5058)
                 .texture(SMOKE).sheet(4, 2, 8, ParticleEmitter.Animation.LIFETIME, 0).rotation(0, 360).spin(-6, 6).lit()
                 .emitPhase("after").maxParticles(1600).build(),
