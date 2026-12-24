@@ -85,6 +85,7 @@ public final class StarfallLab {
         Cataclysm.register();
         Singularity.register();
         Clash.register();
+        Railgun.register();
     }
 
     private static void build(ResourceLocation id, float crater, float depth, float reach, java.util.Set<String> skip) {
@@ -269,6 +270,9 @@ public final class StarfallLab {
     /** {@code /vfxsample clash}: two beams struggle, then one breaks through. */
     public static LiteralArgumentBuilder<CommandSourceStack> clashCommand() { return Clash.command(); }
 
+    /** {@code /vfxsample railgun}: an orbital shot that erases a radius-200 column of the world. */
+    public static LiteralArgumentBuilder<CommandSourceStack> railgunCommand() { return Railgun.command(); }
+
     public static void clear() { LIVE.clear(); }
 
     public static boolean stop(ServerPlayer player) {
@@ -305,6 +309,7 @@ public final class StarfallLab {
             Cataclysm.Client.setup();
             Singularity.Client.setup();
             Clash.Client.setup();
+            Railgun.Client.setup();
             List<ResourceLocation> ids = new ArrayList<>(List.of(STARFALL, HUGE));
             if (DEBUG_LAYERS) for (String layer : LAYERS) if (!layer.equals("post")) ids.add(id("starfall_without_" + layer));
             for (ResourceLocation id : ids) {

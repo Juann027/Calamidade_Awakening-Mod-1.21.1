@@ -209,5 +209,11 @@
   "vfxsample.clash.rupture": "III · RUPTURE",
   "vfxsample.clash.title": "CLASH",
   "vfxsample.clash.subtitle": "two forces, one ground",
-  "vfxsample.clash.started": "Clash: two forces meet 70 blocks ahead"
+  "vfxsample.clash.started": "Clash: two forces meet 70 blocks ahead",
+  "vfxsample.railgun.lock": "I · LOCK ON",
+  "vfxsample.railgun.charge": "II · CHARGE",
+  "vfxsample.railgun.fire": "III · FIRE",
+  "vfxsample.railgun.title": "RAILGUN",
+  "vfxsample.railgun.subtitle": "radius 200, from the sky to the void",
+  "vfxsample.railgun.started": "Railgun: locking on 230 blocks ahead (needs terrainMaxVolume 50,000,000 and terrainChunkPackets)"
 }
